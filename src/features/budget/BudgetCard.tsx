@@ -38,6 +38,21 @@ export function BudgetCard({ budget, s, period, txs, prevTxs, onOpenCategory }: 
 
   const mom = compareWithPrev(s.usage, prevTxs, period);
 
+  // 📊 항목별 예산도 하루 · 이번 주 · 이번 달을 따라가요
+  // 하루 = 하루치 예산(월 예산 ÷ 일수) vs 오늘 쓴 돈 · 이번 주 = 이번 주 날수만큼 vs 이번 주 쓴 돈 (위 칸과 같은 계산)
+  // 이번 달 = 지금처럼 한 달 예산 전체 vs 이번 달 쓴 돈
+  const scoped = effective !== "month";
+  const scopeOf = (key: string) => {
+    if (!scoped) return { spent: s.usage[key as keyof typeof s.usage] || 0, budget: budgetOf(budget, key) };
+    const a = computeAllowance(budgetOf(budget, key), txs, period, effective, (t) => normalizeCategory(t.category) === key);
+    return { spent: a.spent, budget: a.limit };
+  };
+  const scopeLabel = effective === "day" ? "오늘" : effective === "week" ? "이번 주" : `${period.m}월`;
+  // 오늘 위치: 이번 달은 한 달 중, 이번 주는 한 주 중, 하루는 없음
+  const weekMarker = effective === "week" && period.state === "current" ? Math.round(((period.day - all.from + 1) / all.days) * 100) : null;
+  const rowMarker = effective === "day" ? null : effective === "week" ? weekMarker : marker;
+  const statusPeriod = effective === "week" && weekMarker !== null ? { ...period, elapsedPct: weekMarker } : period;
+
   return (
     <Card>
       <div className="flex items-center justify-between mb-3">
@@ -54,18 +69,18 @@ export function BudgetCard({ budget, s, period, txs, prevTxs, onOpenCategory }: 
 
       <div className="pt-4 border-t border-toss-border">
         <div className="flex items-center justify-between mb-1">
-          <span className="text-base font-bold text-toss-text">항목별 예산</span>
-          {marker !== null && <span className="text-xs text-toss-sub flex items-center gap-1"><span className="inline-block w-0.5 h-3 bg-toss-text/50" />오늘 위치</span>}
+          <span className="text-base font-bold text-toss-text">항목별 예산 <span className="budget-scope text-sm font-semibold text-toss-sub">· {scopeLabel}</span></span>
+          {rowMarker !== null && <span className="text-xs text-toss-sub flex items-center gap-1"><span className="inline-block w-0.5 h-3 bg-toss-text/50" />오늘 위치</span>}
         </div>
         <div className="mb-3" />
         {(() => {
           // 🍩 도넛: 처음엔 예산을 정한 항목만 · 이름을 눌러 넣고 빼요 (계정에 저장돼서 폰 · 웹 같아요)
           const shown = CATEGORIES.filter((c) => !isHiddenCategory(c.key) || budgetOf(budget, c.key) > 0 || s.usage[c.key] !== 0);
-          const cats = shown.map((c) => ({ key: c.key, label: c.label, short: c.short || c.label, group: c.group,
-            spent: Math.max(0, s.usage[c.key] || 0), budget: budgetOf(budget, c.key),
-            color: DONUT_COLORS[CATEGORIES.indexOf(c) % DONUT_COLORS.length] }));
+          const cats = shown.map((c) => { const sc = scopeOf(c.key); return { key: c.key, label: c.label, short: c.short || c.label, group: c.group,
+            spent: Math.max(0, sc.spent), budget: sc.budget,
+            color: DONUT_COLORS[CATEGORIES.indexOf(c) % DONUT_COLORS.length] }; });
           if (!cats.length) return null;
-          const selected = new Set(donutPick ?? cats.filter((c) => c.budget > 0).map((c) => c.key));
+          const selected = new Set(donutPick ?? CATEGORIES.filter((c) => budgetOf(budget, c.key) > 0).map((c) => c.key));
           const save = (next: Set<string>) => setPref("donutPick", [...next]);
           return <CategoryDonut cats={cats} showBudget={donutBudget !== false}
             onToggleBudget={() => setPref("donutBudget", donutBudget === false)} groups={GROUPS.map((g) => ({ key: g.key, label: g.shortLabel }))} selected={selected}
@@ -79,8 +94,8 @@ export function BudgetCard({ budget, s, period, txs, prevTxs, onOpenCategory }: 
             // 숨긴 항목은 예산이나 지출이 있을 때만
             const cats = CATEGORIES.filter((c) => c.group === g.key && (!isHiddenCategory(c.key) || budgetOf(budget, c.key) > 0 || s.usage[c.key] !== 0));
             if (!cats.length) return null;
-            const gBudget = cats.reduce((t, c) => t + budgetOf(budget, c.key), 0);
-            const gSpent = cats.reduce((t, c) => t + s.usage[c.key], 0);
+            const gBudget = cats.reduce((t, c) => t + scopeOf(c.key).budget, 0);
+            const gSpent = cats.reduce((t, c) => t + scopeOf(c.key).spent, 0);
             return (
               <div key={g.key}>
                 <div className="flex items-center justify-between mb-2.5">
@@ -90,14 +105,17 @@ export function BudgetCard({ budget, s, period, txs, prevTxs, onOpenCategory }: 
                 </div>
                 <div className="space-y-3.5">
                   {cats.map((cat) => {
-                    const b = budgetOf(budget, cat.key);
-                    const spent = s.usage[cat.key];
+                    const sc = scopeOf(cat.key);
+                    const b = sc.budget;
+                    const spent = sc.spent;
                     const remain = b - spent;
                     const pct = Math.max(0, b > 0 ? Math.round((spent / b) * 100) : spent > 0 ? 100 : 0);
-                    const st = getStatus(spent, b, period, cat.paced);
-                    const prev = mom?.prev[cat.key] ?? 0;
-                    const change = mom ? pctChange(spent, prev) : null;
-                    const prevNote = mom && (prev > 0 ? `지난달 ${formatKRW(prev)}` : spent > 0 ? "지난달엔 안 썼어요" : "");
+                    const st = getStatus(spent, b, statusPeriod, cat.paced && effective !== "day");
+                    // 지난달 비교는 이번 달 화면에서만
+                    const cmp = scoped ? null : mom;
+                    const prev = cmp?.prev[cat.key] ?? 0;
+                    const change = cmp ? pctChange(spent, prev) : null;
+                    const prevNote = cmp && (prev > 0 ? `지난달 ${formatKRW(prev)}` : spent > 0 ? "지난달엔 안 썼어요" : "");
                     // 예산을 안 정한 항목(통신비·교통비 등): 막대 없이 쓴 돈만
                     if (b <= 0) return (
                       <button type="button" key={cat.key} onClick={() => onOpenCategory?.([cat.key], cat.label)}
@@ -107,7 +125,7 @@ export function BudgetCard({ budget, s, period, txs, prevTxs, onOpenCategory }: 
                           <span className="ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-bold bg-white text-toss-sub align-middle">기록만</span>
                           {prevNote && <span className="block text-xs text-toss-sub num">{prevNote}</span>}
                         </div>
-                        <span className="text-sm font-bold num shrink-0 text-toss-text">{spent > 0 ? `${formatKRW(spent)} 썼어요` : "아직 없어요"}</span>
+                        <span className="text-sm font-bold num shrink-0 text-toss-text">{spent > 0 ? `${formatKRW(spent)} 썼어요` : effective === "day" ? "오늘은 없어요" : "아직 없어요"}</span>
                       </button>
                     );
                     return (
@@ -119,12 +137,12 @@ export function BudgetCard({ budget, s, period, txs, prevTxs, onOpenCategory }: 
                             {remain < 0 ? `${formatKRW(-remain)} 넘었어요` : `${formatKRW(remain)} 남음`}
                           </span>
                         </div>
-                        <ProgressBar pct={pct} barClass={st.bar} marker={cat.paced ? marker : null} />
+                        <ProgressBar pct={pct} barClass={st.bar} marker={cat.paced ? rowMarker : null} />
                         <div className="flex justify-between items-center text-xs text-toss-sub num mt-1 gap-2">
                           <span className="truncate">
                             {formatKRW(spent)} / {formatKRW(b)}
                             {change !== null && change !== 0 && <> · <span className={change > 0 ? "text-toss-red" : "text-toss-green"}>지난달 {change > 0 ? "▲" : "▼"}{Math.abs(change)}%</span></>}
-                            {mom && prev === 0 && spent > 0 && <> · 지난달엔 안 썼어요</>}
+                            {cmp && prev === 0 && spent > 0 && <> · 지난달엔 안 썼어요</>}
                           </span>
                           <span className={`font-bold shrink-0 ${st.text}`}>{st === STATUS.fast ? "빨라요 · " : ""}{pct}%</span>
                         </div>
@@ -175,7 +193,7 @@ function AllowanceBox({ title, a, mode, period, help, onHelp, blue }: {
         {/* 금액 · 문구 · 이모지를 한 줄로: 칸이 좁으면 글자가 칸 너비에 맞춰 작아져요.
             그래도 안 들어가면(아주 좁은 폰 · 큰 금액) 금액 / "덜 썼어요 👍" 두 덩어리로만 나뉘어요 (👍 혼자 내려가지 않게) */}
         <span className="block [container-type:inline-size]">
-          <span className="flex flex-wrap gap-x-1 text-[clamp(10px,10cqw,14px)] tracking-tight">
+          <span className="flex flex-wrap gap-x-1 text-[clamp(10px,7.6cqw,14px)] tracking-tight">
             {a.diff === 0 ? <span className="whitespace-nowrap">딱 맞게 썼어요 👌</span> : <>
               <span className="whitespace-nowrap">{formatKRW(Math.abs(a.diff))}</span>
               <span className="whitespace-nowrap">{over ? "더 썼어요" : "덜 썼어요 👍"}</span>
