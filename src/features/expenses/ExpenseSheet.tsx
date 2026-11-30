@@ -105,8 +105,8 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
   const save = async (): Promise<boolean> => {
     if (offlineBlocked()) return false;
     if (amount <= 0) { toast("금액을 입력해 주세요"); return false; }
-    // 회사 돈은 태형이만 (다른 사람으로 바꾸면 자동으로 꺼져요)
-    const isCompany = spender === "태형" && company;
+    // 회사 돈은 태형 · 경은 각자 (공동으로 바꾸면 자동으로 꺼져요)
+    const isCompany = spender !== "공동" && company;
     const signed = refund ? -amount : amount;
     let linkTo = refundOf;
     // ↩️ 남은 금액보다 많이 환불하면 거의 실수예요 (같은 환불을 두 번 적었거나 다른 결제에 연결)
@@ -392,7 +392,7 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
               <button key={sp} type="button" onClick={() => setSpender(sp)} className={`${chip(sp === spender)} py-2.5 font-bold`}>{sp}</button>
             ))}
           </div>
-          {spender === "태형" && (
+          {spender !== "공동" && (
             <button type="button" role="switch" aria-checked={company} onClick={() => setCompany((c) => !c)}
               className={`mt-2 w-full flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border transition ${company ? "bg-indigo-50 border-indigo-300" : "bg-white border-toss-border"}`}>
               <span className="text-left">

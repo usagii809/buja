@@ -33,7 +33,7 @@ export interface YearReport {
   places: { memo: string; count: number; total: number }[];
   biggest: Transaction[];
   refund: { count: number; total: number };
-  company: { count: number; total: number };
+  company: { count: number; total: number; byPerson: { who: string; count: number; total: number }[] };
   noSpendDays: number;
   /** 무지출을 센 날 수 (분모) */
   noSpendOf: number;
@@ -171,7 +171,14 @@ export function buildYearReport(
     places,
     biggest,
     refund: { count: refunds.length, total: -refunds.reduce((s, t) => s + (Number(t.amount) || 0), 0) },
-    company: { count: companyTxs.length, total: companyTxs.reduce((s, t) => s + (Number(t.amount) || 0), 0) },
+    company: {
+      count: companyTxs.length, total: companyTxs.reduce((s, t) => s + (Number(t.amount) || 0), 0),
+      // 회사 돈은 사람마다 따로 정산하니까 사람별로도
+      byPerson: (["태형", "경은"] as const).map((who) => {
+        const mine = companyTxs.filter((t) => normalizeSpender(t.spender) === who);
+        return { who, count: mine.length, total: mine.reduce((s, t) => s + (Number(t.amount) || 0), 0) };
+      }).filter((p) => p.count > 0)
+    },
     noSpendDays,
     noSpendOf,
     savings,

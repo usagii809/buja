@@ -196,7 +196,7 @@ describe("연간 결산", () => {
     expect(r.places.map((p) => p.memo)).toEqual(["이마트"]);
     expect(r.biggest[0].amount).toBe(700000);
     expect(r.refund).toEqual({ count: 1, total: 100000 });
-    expect(r.company).toEqual({ count: 1, total: 30000 });
+    expect(r.company).toMatchObject({ count: 1, total: 30000 });
     expect(r.lottery).toMatchObject({ jackpot: 1, bomb: 1, total: 2 });
     // 1/1 ~ 3/10 = 69일, 지출한 날 4일 (환불만 있는 날은 무지출)
     expect(r.noSpendOf).toBe(69);
