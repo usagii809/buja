@@ -16,6 +16,8 @@ SEED = """() => { const S=window.__store, B='ledgers/shared_household/';
   add('마트',2,'foodIngredients',52000); add('카페',2,'foodCafe',6500); add('치킨',3,'foodDining',28000);
   add('지하철',3,'livingTransport',1450); add('회사점심',3,'foodDining',12000,{company:true}); add('다이소',5,'livingOther',8000);
   S.set(B+'goals/btc',{name:'비트코인', emoji:'📈', target:10000000, saved:500000, history:[{at:new Date(ym+'-03').getTime(),amount:500000}], createdAt:new Date(ym+'-01').getTime()});
+  const w=new Date(now.getTime()-7*86400000), d7=w.getFullYear()+'-'+String(w.getMonth()+1).padStart(2,'0')+'-'+String(w.getDate()).padStart(2,'0');
+  S.set(B+'lottery/bomb_'+d7, {date:d7, uid:'u2', name:'경은', tier:'bomb', revealed:true, createdAt:w.getTime()});
   window.__fire(); }"""
 
 async def main(width=390):
@@ -36,6 +38,26 @@ async def main(width=390):
         pct = await pg.locator(".category-donut span.text-xl").inner_text()
         exp = await pg.evaluate("""() => { const t=document.querySelector('.category-donut .donut-sub').textContent; return t; }""")
         log("도넛 가운데 퍼센트 · 쓴 돈/예산", pct.strip().endswith("%") and "/" in exp, pct+" "+exp)
+
+        # 🍩 넣고 빼기: 이름을 누르면 빠지고(회색) 다시 누르면 들어가요 · 계정에 저장
+        sub0 = await pg.locator(".category-donut .donut-sub").inner_text()
+        log("남은 예산 표시", "남은 예산" in await pg.locator(".category-donut .donut-rest").inner_text() or "넘은 돈" in await pg.locator(".category-donut .donut-rest").inner_text())
+        chip = pg.locator(".donut-chip", has_text="식재료")
+        await chip.click(); await pg.wait_for_timeout(300)
+        off = await chip.get_attribute("aria-pressed")
+        sub1 = await pg.locator(".category-donut .donut-sub").inner_text()
+        saved = await pg.evaluate("()=>window.__store.get('ledgers/shared_household/profiles/u1').prefs?.donutPick||null")
+        log("식재료 빼기 → 회색 · 합계 바뀜 · 계정 저장", off=="false" and sub0!=sub1 and saved is not None and "foodIngredients" not in saved, f"{sub0!r}→{sub1!r}")
+        tel = pg.locator(".donut-chip", has_text="통신비")
+        was = await tel.get_attribute("aria-pressed")
+        await tel.click(); await pg.wait_for_timeout(300)
+        now_ = await tel.get_attribute("aria-pressed"); log("통신비 넣고 빼기 (누를 때마다 바뀜)", was != now_, f"{was}→{now_}")
+        await pg.locator(".donut-group", has_text="식비").click(); await pg.wait_for_timeout(300)
+        food = await pg.evaluate("()=>[...document.querySelectorAll('.donut-chip')].filter(b=>/식재료|외식|카페/.test(b.textContent)).map(b=>b.getAttribute('aria-pressed'))")
+        log("식비 묶음 누르면 묶음째", all(x=="true" for x in food) or all(x=="false" for x in food), str(food))
+        await pg.evaluate("()=>{const S=window.__store,k='ledgers/shared_household/profiles/u1',v=S.get(k);const p={...(v.prefs||{})};delete p.donutPick;S.set(k,{...v,prefs:p});window.__fire();}")
+        await pg.wait_for_timeout(400)
+        await pg.locator(".category-donut").first.screenshot(path=f"{OUT}/{tag}_donut2.png")
 
         # 4. 항목 누르면 그 항목 기록
         await pg.locator(".budget-row", has_text="외식").first.click(); await pg.wait_for_timeout(500)
@@ -59,8 +81,8 @@ async def main(width=390):
         await pg.keyboard.press("Escape"); await pg.wait_for_timeout(400)
 
         # 도넛 조각/범례 누르기
-        await pg.locator(".category-donut button").first.click(); await pg.wait_for_timeout(400)
-        log("도넛 범례 누르면 내역", await pg.locator("[role=dialog]").count()==1)
+        await pg.locator(".category-donut .donut-seg").first.dispatch_event("click"); await pg.wait_for_timeout(400)
+        log("도넛 조각 누르면 내역", await pg.locator("[role=dialog]").count()==1)
         await pg.keyboard.press("Escape"); await pg.wait_for_timeout(400)
 
         # 5. 무지출 달력 날짜 누르기
@@ -74,6 +96,35 @@ async def main(width=390):
         t = await pg.locator("[role=dialog]").inner_text()
         log("4일 빈 날: 쓴 돈 없음", "쓴 돈이 없어요" in t)
         await pg.keyboard.press("Escape"); await pg.wait_for_timeout(400)
+
+        # 💣 금지 띠: 복권 창 대신 폭탄 · 눈물
+        await pg.evaluate("window.scrollTo(0,0)")
+        strip = pg.locator(".ban-strip")
+        if await strip.count():
+            await strip.first.click(); await pg.wait_for_timeout(250)
+            rain = await pg.locator(".emoji-rain").count(); dlg = await pg.locator("[role=dialog]").count()
+            log("금지 띠 → 폭탄 비 · 창 안 열림", rain > 0 and dlg == 0, f"rain={rain} dialog={dlg}")
+        else:
+            print("  (금지 띠 없음 · 건너뜀)")
+        # 3. 문구
+        basis = await pg.evaluate("()=>[...document.querySelectorAll('.allowance-diff > span:first-child')].map(e=>e.textContent)")
+        log("예산보다 문구", any("변동지출 예산보다" in b for b in basis) and any("식비 예산보다" in b for b in basis), str(basis))
+
+        # 🔔 알림 켜짐은 계정 하나로: 다른 기기에서 켜면 이 기기도 켜짐 + '이 기기에서도 받기'
+        await pg.evaluate("()=>{const S=window.__store,k='ledgers/shared_household/profiles/u1',v=S.get(k);S.set(k,{...v,prefs:{...(v.prefs||{}),pushOn:true}});window.__fire();}")
+        await pg.wait_for_timeout(400)
+        await pg.click("[aria-label='내 프로필과 설정']"); await pg.wait_for_timeout(600)
+        sw = pg.locator("#notifyRow [role=switch]")
+        if await sw.count():
+            log("다른 기기에서 켠 알림 → 여기도 켜짐 · 이 기기에서도 받기", await sw.get_attribute("aria-checked")=="true" and await pg.locator("#pushHereBtn").count()==1)
+            await sw.click(); await pg.wait_for_timeout(600)
+            v = await pg.evaluate("()=>window.__store.get('ledgers/shared_household/profiles/u1').prefs.pushOn")
+            log("여기서 끄면 계정도 꺼짐", v is False and await sw.get_attribute("aria-checked")=="false", str(v))
+        else:
+            print("  (알림 스위치 없음 · 건너뜀)")
+        for _ in range(3):
+            if await pg.locator("[role=dialog]").count()==0: break
+            await pg.keyboard.press("Escape"); await pg.wait_for_timeout(350)
 
         # 1. 덜 썼어요 줄바꿈
         lines = await pg.evaluate("""() => { const el=document.querySelector('.allowance-diff .flex'); if(!el) return 'none'; const r=el.getBoundingClientRect(), box=el.closest('.allowance-diff').parentElement.getBoundingClientRect(); return {h:r.height, text:el.textContent, spill: Math.round(r.right-box.right)}; }""")
