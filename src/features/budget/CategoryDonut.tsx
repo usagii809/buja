@@ -103,11 +103,9 @@ export function CategoryDonut({ cats, groups, selected, showBudget, onToggle, on
           <button type="button" onClick={onToggleBudget} aria-pressed={showBudget}
             className={`donut-chip donut-budget flex items-center gap-1 whitespace-nowrap px-2 py-1 rounded-lg text-xs transition active:scale-95 ${showBudget ? "bg-toss-bg text-toss-text" : "text-toss-muted"}`}>
             <span className="w-2 h-2 rounded-full shrink-0" style={{ background: showBudget ? REST : "transparent", boxShadow: showBudget ? "inset 0 0 0 1px rgb(var(--toss-sub) / 0.4)" : "inset 0 0 0 1.5px currentColor" }} />
-            {over ? "넘은 돈" : "남은 예산"}
-            <span className={`num font-semibold ${over && showBudget ? "text-toss-red" : ""}`}>{won(over ? spent - budget : rest)}</span>
+            {over ? <span className={showBudget ? "text-toss-red font-semibold" : ""}>예산 넘음</span> : "남은 예산"}
             {showBudget && !over && budget > 0 && <span className="text-toss-sub num">{share(rest)}</span>}
           </button>
-          <span className="py-1 text-xs text-toss-muted num whitespace-nowrap">예산 {won(budget)}</span>
           </div>
         </div>
       </div>
