@@ -12,7 +12,7 @@ export const FILTERS: [FilterKey, string][] = [
   ["FOOD", "🍽️ 식비"],
   ["LIVING", "🚌 생활"],
   ["ESSENTIALS", "🧻 생필품·의류"],
-  ["AUTO", "🔁 자동 기록"]
+  ["AUTO", "🔁 정기 결제"]
 ];
 
 /** 필터 + 검색어(사용처·품목·카테고리)로 거르기 */

@@ -34,7 +34,7 @@ export function tokenMatches(tx: Transaction, token: string): boolean {
   const fields = [tx.memo || "", tx.items || "", cat.label, cat.short, normalizeSpender(tx.spender)];
   if (tx.company) fields.push("회사 돈", "영업활동비");
   if ((Number(tx.amount) || 0) < 0) fields.push("환불", "취소");
-  if (tx.auto) fields.push("자동");
+  if (tx.auto) fields.push("자동", "정기 결제", "정기결제", "구독");
   return fields.some((f) => f && matchScore(f, token) > 0);
 }
 

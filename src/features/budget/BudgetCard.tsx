@@ -5,11 +5,16 @@ import { formatKRW, formatShort } from "../../lib/format";
 import { setPref, usePref } from "../../lib/prefs";
 import type { Transaction } from "../../lib/types";
 import { Card, ProgressBar, Segmented } from "../../ui/controls";
+import { CategoryDonut, DONUT_COLORS } from "./CategoryDonut";
 import { compareWithPrev, computeAllowance, getStatus, pctChange, STATUS, type Allowance, type AvailableMode, type Summary } from "./calc";
 
 const TITLES: Record<AvailableMode, string> = { day: "하루 가용 예산", week: "이번 주 가용 예산", month: "이번 달 가용 예산" };
 
-export function BudgetCard({ budget, s, period, txs, prevTxs }: { budget: Budget; s: Summary; period: PeriodInfo; txs: Transaction[]; prevTxs: Transaction[] }) {
+export function BudgetCard({ budget, s, period, txs, prevTxs, onOpenCategory }: {
+  budget: Budget; s: Summary; period: PeriodInfo; txs: Transaction[]; prevTxs: Transaction[];
+  /** 항목(이나 묶음)을 누르면 그 기록 보기 */
+  onOpenCategory?: (keys: string[], title: string) => void;
+}) {
   const saved = usePref("periodMode");
   const [mode, setMode] = useState<AvailableMode>(() => {
     const v = saved || "day";
@@ -51,6 +56,15 @@ export function BudgetCard({ budget, s, period, txs, prevTxs }: { budget: Budget
           {marker !== null && <span className="text-xs text-toss-sub flex items-center gap-1"><span className="inline-block w-0.5 h-3 bg-toss-text/50" />오늘 위치</span>}
         </div>
         <div className="mb-3" />
+        {(() => {
+          // 🍩 예산을 정한 항목만 (기록만 하는 항목은 예산이 없으니 빼요)
+          const items = CATEGORIES.filter((c) => budgetOf(budget, c.key) > 0)
+            .map((c, i) => ({ key: c.key, label: c.label, spent: Math.max(0, s.usage[c.key]), color: DONUT_COLORS[i % DONUT_COLORS.length] }));
+          const total = items.reduce((t, c) => t + budgetOf(budget, c.key), 0);
+          if (!items.length || total <= 0) return null;
+          return <CategoryDonut items={items} budget={total}
+            onPick={(k) => onOpenCategory?.([k], CATEGORY_MAP[k as keyof typeof CATEGORY_MAP]?.label ?? k)} />;
+        })()}
 
         <div className="space-y-5">
           {GROUPS.map((g) => {
@@ -62,7 +76,8 @@ export function BudgetCard({ budget, s, period, txs, prevTxs }: { budget: Budget
             return (
               <div key={g.key}>
                 <div className="flex items-center justify-between mb-2.5">
-                  <span className={`px-2 py-0.5 rounded-md text-xs font-bold ${g.badge}`}>{g.label}</span>
+                  <button type="button" onClick={() => onOpenCategory?.(cats.map((c) => c.key), g.label)}
+                    className={`budget-group px-2 py-0.5 rounded-md text-xs font-bold active:opacity-60 ${g.badge}`}>{g.label} ›</button>
                   <span className="text-xs text-toss-sub num">{gBudget > 0 ? `${formatKRW(gSpent)} / ${formatKRW(gBudget)}` : `${formatKRW(gSpent)} 썼어요`}</span>
                 </div>
                 <div className="space-y-3.5">
@@ -77,17 +92,19 @@ export function BudgetCard({ budget, s, period, txs, prevTxs }: { budget: Budget
                     const prevNote = mom && (prev > 0 ? `지난달 ${formatKRW(prev)}` : spent > 0 ? "지난달엔 안 썼어요" : "");
                     // 예산을 안 정한 항목(통신비·교통비 등): 막대 없이 쓴 돈만
                     if (b <= 0) return (
-                      <div key={cat.key} className="flex items-center justify-between gap-2 py-1 px-3 -mx-1 rounded-xl bg-toss-bg/70">
+                      <button type="button" key={cat.key} onClick={() => onOpenCategory?.([cat.key], cat.label)}
+                        className="budget-row w-full text-left flex items-center justify-between gap-2 py-1 px-3 -mx-1 rounded-xl bg-toss-bg/70 active:opacity-70">
                         <div className="min-w-0">
                           <span className="text-sm font-semibold text-toss-text">{cat.label}</span>
                           <span className="ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-bold bg-white text-toss-sub align-middle">기록만</span>
                           {prevNote && <span className="block text-xs text-toss-sub num">{prevNote}</span>}
                         </div>
                         <span className="text-sm font-bold num shrink-0 text-toss-text">{spent > 0 ? `${formatKRW(spent)} 썼어요` : "아직 없어요"}</span>
-                      </div>
+                      </button>
                     );
                     return (
-                      <div key={cat.key}>
+                      <button type="button" key={cat.key} onClick={() => onOpenCategory?.([cat.key], cat.label)}
+                        className="budget-row block w-full text-left rounded-xl -mx-1 px-1 py-0.5 active:bg-toss-bg transition">
                         <div className="flex items-center justify-between text-sm mb-1.5">
                           <span className="font-semibold text-toss-text truncate min-w-0">{cat.label}</span>
                           <span className={`font-bold num shrink-0 ml-2 ${remain < 0 ? "text-toss-red" : "text-toss-text"}`}>
@@ -103,7 +120,7 @@ export function BudgetCard({ budget, s, period, txs, prevTxs }: { budget: Budget
                           </span>
                           <span className={`font-bold shrink-0 ${st.text}`}>{st === STATUS.fast ? "빨라요 · " : ""}{pct}%</span>
                         </div>
-                      </div>
+                      </button>
                     );
                   })}
                 </div>
@@ -145,7 +162,16 @@ function AllowanceBox({ title, a, mode, period, help, onHelp, blue }: {
       <span className="text-xs text-toss-sub num mt-1.5 block leading-snug">{spentLabel} {formatKRW(a.spent)} 썼어요</span>
       <span className={`allowance-diff text-sm font-bold num block mt-0.5 leading-snug ${over ? "text-toss-red" : "text-toss-green"}`}>
         {mode === "month" && <span className="block text-[11px] font-medium text-toss-sub">{basis}</span>}
-        {a.diff === 0 ? "딱 맞게 썼어요 👌" : over ? `${formatKRW(-a.diff)} 더 썼어요` : `${formatKRW(a.diff)} 덜 썼어요 👍`}
+        {/* 금액 · 문구 · 이모지를 한 줄로: 칸이 좁으면 글자가 칸 너비에 맞춰 작아져요.
+            그래도 안 들어가면(아주 좁은 폰 · 큰 금액) 금액 / "덜 썼어요 👍" 두 덩어리로만 나뉘어요 (👍 혼자 내려가지 않게) */}
+        <span className="block [container-type:inline-size]">
+          <span className="flex flex-wrap gap-x-1 text-[clamp(10px,10cqw,14px)] tracking-tight">
+            {a.diff === 0 ? <span className="whitespace-nowrap">딱 맞게 썼어요 👌</span> : <>
+              <span className="whitespace-nowrap">{formatKRW(Math.abs(a.diff))}</span>
+              <span className="whitespace-nowrap">{over ? "더 썼어요" : "덜 썼어요 👍"}</span>
+            </>}
+          </span>
+        </span>
       </span>
     </div>
   );

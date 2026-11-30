@@ -5,7 +5,7 @@ import type { PeriodInfo } from "../../lib/dates";
 import { formatKRW } from "../../lib/format";
 import { MoneyInput, primaryButton } from "../../ui/controls";
 import { useFeedback } from "../../ui/feedback";
-import { Sheet } from "../../ui/Sheet";
+import { Sheet, useSubmitOnce } from "../../ui/Sheet";
 import { offlineBlocked } from "../../lib/online";
 
 const inputCls = "w-36 shrink-0 bg-white text-right text-base font-bold num rounded-xl px-3 py-2 outline-none focus:ring-2 focus:ring-toss-blue placeholder:text-toss-muted placeholder:font-medium";
@@ -34,7 +34,7 @@ export function BudgetSheet({ period, budget, onClose }: { period: PeriodInfo; b
   const planned = plannedSavingsOf(draft);
   const rate = draft.income > 0 ? ` (${((planned / draft.income) * 100).toFixed(1)}%)` : "";
 
-  const submit = async (e: React.FormEvent) => {
+  const submit = useSubmitOnce(async (e: React.FormEvent) => {
     e.preventDefault();
     if (offlineBlocked()) return;
     setBusy(true);
@@ -48,7 +48,7 @@ export function BudgetSheet({ period, budget, onClose }: { period: PeriodInfo; b
     } finally {
       setBusy(false);
     }
-  };
+  });
 
   return (
     <Sheet title="예산 설정" subtitle={`${period.y}년 ${period.m}월에 적용돼요`} onClose={onClose}

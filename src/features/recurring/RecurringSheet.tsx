@@ -5,7 +5,7 @@ import { formatKRW } from "../../lib/format";
 import type { RecurringRule } from "../../lib/types";
 import { MoneyInput } from "../../ui/controls";
 import { useFeedback } from "../../ui/feedback";
-import { Sheet } from "../../ui/Sheet";
+import { Sheet, useSubmitOnce } from "../../ui/Sheet";
 import { offlineBlocked } from "../../lib/online";
 
 export const dayLabel = (day: number) => (Number(day) >= 31 ? "말일" : `${day}일`);
@@ -24,7 +24,7 @@ export function RecurringSheet({ rules, onClose }: { rules: RecurringRule[]; onC
     setForm({ memo: r.memo || "", amount: Number(r.amount) || 0, day: Math.min(31, Number(r.day) || 1), category: normalizeCategory(r.category), spender: normalizeSpender(r.spender) });
   };
 
-  const submit = async (e: React.FormEvent) => {
+  const submit = useSubmitOnce(async (e: React.FormEvent) => {
     e.preventDefault();
     if (offlineBlocked()) return;
     if (form.amount <= 0) { toast("금액을 입력해 주세요"); return; }
@@ -32,7 +32,7 @@ export function RecurringSheet({ rules, onClose }: { rules: RecurringRule[]; onC
     try {
       if (editingId) {
         await updateRecurring(editingId, data);
-        toast("자동 기록을 수정했어요");
+        toast("정기 결제를 수정했어요");
       } else {
         const { startsNextMonth } = await addRecurring(data);
         toast(startsNextMonth ? `다음 달 ${dayLabel(data.day)}부터 자동으로 기록돼요` : `이번 달 ${dayLabel(data.day)}부터 자동으로 기록돼요`);
@@ -42,25 +42,25 @@ export function RecurringSheet({ rules, onClose }: { rules: RecurringRule[]; onC
       console.error("자동 기록 저장 오류:", err);
       toast("저장하지 못했어요. 다시 시도해 주세요");
     }
-  };
+  });
 
   const remove = async (id: string) => {
     if (offlineBlocked()) return;
-    if (!(await confirm({ title: "자동 기록을 그만할까요?", message: "이미 기록된 내역은 그대로 남아요.", okText: "그만하기" }))) return;
+    if (!(await confirm({ title: "이 정기 결제를 그만 기록할까요?", message: "이미 기록된 내역은 그대로 남아요.", okText: "그만하기" }))) return;
     try {
       await deleteRecurring(id);
       if (editingId === id) reset();
-      toast("자동 기록을 껐어요");
+      toast("정기 결제를 껐어요");
     } catch { toast("지우지 못했어요"); }
   };
 
   const select = "bg-white text-toss-text text-base font-medium rounded-xl px-2 py-2.5 outline-none focus:ring-2 focus:ring-toss-blue";
   return (
-    <Sheet title="매달 자동 기록 🔁" subtitle="정해진 날이 되면 앱을 열 때 알아서 기록돼요" onClose={onClose}>
+    <Sheet title="정기 결제 🔁" subtitle="정해진 날이 되면 앱을 열 때 알아서 기록돼요" onClose={onClose}>
       <div className="space-y-4">
         {rules.length === 0 ? (
           <div className="py-6 text-center">
-            <p className="text-base font-bold text-toss-text">아직 자동 기록이 없어요</p>
+            <p className="text-base font-bold text-toss-text">아직 정기 결제가 없어요</p>
             <p className="text-sm text-toss-sub mt-1">휴대폰 요금, OTT 구독료를 등록해 보세요</p>
           </div>
         ) : (
@@ -83,7 +83,7 @@ export function RecurringSheet({ rules, onClose }: { rules: RecurringRule[]; onC
         )}
 
         <form onSubmit={submit} className="p-4 rounded-2xl bg-toss-bg space-y-3">
-          <p className="text-sm font-bold text-toss-text">{editingId ? "자동 기록 수정" : "새 자동 기록 추가"}</p>
+          <p className="text-sm font-bold text-toss-text">{editingId ? "정기 결제 수정" : "새 정기 결제 추가"}</p>
           <input id="recMemo" maxLength={30} placeholder="이름 (예: 휴대폰 요금)" autoComplete="off" value={form.memo} onChange={(e) => set("memo", e.target.value)}
             className="w-full bg-white text-toss-text text-base font-medium rounded-xl px-3.5 py-2.5 outline-none focus:ring-2 focus:ring-toss-blue" />
           <div className="relative">

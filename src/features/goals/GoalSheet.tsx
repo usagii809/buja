@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { addGoal, deleteGoal, moveGoalMoney, updateGoal } from "../../data/db";
+import { addGoal, deleteGoal, moveGoalMoney, updateGoal, userMessage } from "../../data/db";
 import { formatKRW, formatShort } from "../../lib/format";
 import type { Goal } from "../../lib/types";
 import { BigMoneyInput, MoneyInput, ProgressBar, inputClass, primaryButton } from "../../ui/controls";
 import { useFeedback } from "../../ui/feedback";
-import { Sheet } from "../../ui/Sheet";
+import { Sheet, useOnce, useSubmitOnce } from "../../ui/Sheet";
 import { confetti } from "../fun/confetti";
 import { GOAL_EMOJIS, goalEta, goalPct } from "./calc";
 import { notify } from "../feed/notify";
@@ -35,7 +35,8 @@ function DepositView({ goal, prefill, planned, now, onEdit, onClose }:
   const eta = goalEta(goal, planned, now);
   const history = (goal.history || []).filter((h) => h && h.at).sort((a, b) => b.at - a.at).slice(0, 5);
 
-  const move = async (sign: 1 | -1) => {
+  // 넣기/꺼내기를 두 번 눌러도 한 번만 (두 번 들어가던 일 막기)
+  const move = useOnce(async (sign: 1 | -1) => {
     if (offlineBlocked()) return;
     if (amount <= 0) { toast("금액을 입력해 주세요"); return; }
     const saved = Number(goal.saved) || 0;
@@ -50,9 +51,9 @@ function DepositView({ goal, prefill, planned, now, onEdit, onClose }:
       else toast(`${formatShort(amount)} 꺼냈어요`);
     } catch (err) {
       console.error("목표 저장 오류:", err);
-      toast("저장하지 못했어요. 다시 시도해 주세요");
+      toast(userMessage(err, "저장하지 못했어요. 다시 시도해 주세요"));
     }
-  };
+  });
 
   return (
     <Sheet title={`${goal.emoji || "💰"} ${goal.name}`} onClose={onClose}>
@@ -117,7 +118,7 @@ function EditView({ goal, onClose }: { goal: Goal | null; onClose: () => void })
   const [saved, setSaved] = useState(goal?.saved || 0);
   const [monthly, setMonthly] = useState(goal?.monthly || 0);
 
-  const submit = async (e: React.FormEvent) => {
+  const submit = useSubmitOnce(async (e: React.FormEvent) => {
     e.preventDefault();
     if (offlineBlocked()) return;
     const n = name.trim();
@@ -129,9 +130,9 @@ function EditView({ goal, onClose }: { goal: Goal | null; onClose: () => void })
       onClose();
     } catch (err) {
       console.error("목표 저장 오류:", err);
-      toast("저장하지 못했어요. 다시 시도해 주세요");
+      toast(userMessage(err, "저장하지 못했어요. 다시 시도해 주세요"));
     }
-  };
+  });
 
   const remove = async () => {
     if (offlineBlocked()) return;

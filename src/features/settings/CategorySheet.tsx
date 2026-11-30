@@ -6,7 +6,7 @@ import {
 } from "../../lib/categories";
 import { inputClass, primaryButton } from "../../ui/controls";
 import { useFeedback } from "../../ui/feedback";
-import { Sheet } from "../../ui/Sheet";
+import { Sheet, useSubmitOnce } from "../../ui/Sheet";
 import { offlineBlocked } from "../../lib/online";
 
 interface Props {
@@ -50,7 +50,7 @@ export function CategorySheet({ config, onClose }: Props) {
     save({ ...cfg, hidden }, isHiddenCategory(c.key) ? `${c.short} 다시 보여요` : `${c.short} 숨겼어요 (지난 기록은 그대로예요)`);
   };
 
-  const submitDraft = async (e: React.FormEvent) => {
+  const submitDraft = useSubmitOnce(async (e: React.FormEvent) => {
     e.preventDefault();
     if (offlineBlocked()) return;
     if (!draft) return;
@@ -78,7 +78,7 @@ export function CategorySheet({ config, onClose }: Props) {
       ? cfg.custom.map((c) => (c.key === item.key ? { ...c, ...item, ...(draft.emoji.trim() ? {} : { emoji: undefined }) } : c)).map(stripUndefined)
       : [...cfg.custom, { ...item, createdAt: Date.now() }];
     if (await save({ ...cfg, custom }, exists ? "바꿨어요" : `'${label}' 항목을 만들었어요 🎉 예산 설정에서 예산도 정할 수 있어요`)) setDraft(null);
-  };
+  });
 
   const startRemove = async (c: Category) => {
     if (offlineBlocked()) return;
@@ -128,7 +128,7 @@ export function CategorySheet({ config, onClose }: Props) {
           <button type="button" onClick={confirmRemove} disabled={busy} className="flex-1 py-3.5 rounded-2xl bg-toss-red text-white text-base font-bold disabled:opacity-60">{busy ? "옮기는 중..." : "옮기고 지우기"}</button>
         </>}>
         <p className="text-sm text-toss-text leading-relaxed">
-          이 항목으로 남긴 기록 <b className="num">{txs}건</b>{rules ? <>, 매달 자동 기록 <b className="num">{rules}개</b></> : null}이 있어요.
+          이 항목으로 남긴 기록 <b className="num">{txs}건</b>{rules ? <>, 정기 결제 <b className="num">{rules}개</b></> : null}이 있어요.
           <br />어느 항목으로 옮길까요? 예산도 같이 옮겨져요.
         </p>
         <p className="text-xs text-toss-sub mt-1.5">지우기 싫으면 목록에서 <b>숨기기</b>만 해도 돼요. 숨기면 지난 기록은 그대로 남아요.</p>

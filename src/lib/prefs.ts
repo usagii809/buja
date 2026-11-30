@@ -6,7 +6,7 @@ import { useSyncExternalStore } from "react";
 
 export interface Prefs {
   /** 🌙 화면 모드 */
-  theme?: "auto" | "light" | "dark";
+  theme?: "light" | "dark";
   /** 가용 예산: 하루 · 이번 주 · 이번 달 */
   periodMode?: "day" | "week" | "month";
   /** 지출 흐름 그래프: 일별 · 주별 · 월별 / 몇 개월 */

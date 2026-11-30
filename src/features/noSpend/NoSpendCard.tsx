@@ -14,6 +14,8 @@ interface Props {
   start: string | null;
   /** 지금까지 최장 연속 무지출 */
   best: StreakRecord | null;
+  /** 날짜를 누르면 그날 기록 보기 */
+  onOpenDay?: (date: string) => void;
 }
 
 const md = (d: string) => `${Number(d.slice(5, 7))}월 ${Number(d.slice(8))}일`;
@@ -22,7 +24,7 @@ const md = (d: string) => `${Number(d.slice(5, 7))}월 ${Number(d.slice(8))}일`
  * 무지출 챌린지: 기록이 없는 날 = 무지출, 쓴 날 = 금액.
  * 연속 무지출 하루마다 한 단계씩 자라서 8일째에 한강뷰 🌉
  */
-export function NoSpendCard({ period, txs, prevTxs, now, start, best }: Props) {
+export function NoSpendCard({ period, txs, prevTxs, now, start, best, onOpenDay }: Props) {
   if (period.state === "future") return null;
   const monthEnd = `${period.key}-${String(period.dim).padStart(2, "0")}`;
   if (period.state === "past" && (!start || start > monthEnd)) return null; // 가계부를 쓰기 전의 달
@@ -95,20 +97,20 @@ export function NoSpendCard({ period, txs, prevTxs, now, start, best }: Props) {
           const spent = map[ds] || 0;
           const run = runs[ds];
           return (
-            <div key={d}
-              className={`aspect-square rounded-xl flex flex-col items-center justify-center gap-0.5 ${run ? "bg-green-50" : before ? "bg-transparent" : "bg-toss-bg/70"} ${ds === today ? "ring-2 ring-toss-blue" : ""}`}>
+            <button type="button" key={d} disabled={future || before} onClick={() => onOpenDay?.(ds)} aria-label={`${md(ds)} 기록 보기`}
+              className={`nospend-day aspect-square rounded-xl active:scale-95 transition disabled:active:scale-100 flex flex-col items-center justify-center gap-0.5 ${run ? "bg-green-50" : before ? "bg-transparent" : "bg-toss-bg/70"} ${ds === today ? "ring-2 ring-toss-blue" : ""}`}>
               <span className={`text-[11px] num leading-none ${future || before ? "text-toss-muted" : "text-toss-sub"}`}>{d}</span>
               {spent > 0 && !future
                 ? <span className="text-[11px] font-semibold text-toss-sub num leading-none">{compactKRW(spent)}</span>
                 : run ? <span className="text-base leading-none">{sproutEmoji(run)}</span> : null}
-            </div>
+            </button>
           );
         })}
       </div>
 
       <p className="text-xs text-toss-sub mt-3 leading-relaxed">
         기록이 없는 날은 무지출로 쳐요{start ? ` · ${md(start)}부터 세는 중` : ""}
-        <br />자동 기록·회사 돈은 무지출 계산에서 빼요
+        <br />정기 결제·회사 돈은 무지출 계산에서 빼요
       </p>
     </Card>
   );

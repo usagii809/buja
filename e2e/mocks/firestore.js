@@ -77,6 +77,8 @@ const fire = (l) => setTimeout(() => {
 export const onSnapshot = (ref, a, b) => { const cb = typeof a === "function" ? a : b; const l = { ref, cb }; listeners.add(l); fire(l); return () => listeners.delete(l); };
 export const getDocs = async (q) => { if (SLOW) await sleep(SLOW); const s = qsnap(q); countRead("get:" + labelOf(q), s.docs.length || 1); return s; };
 const apply = (path, data, merge) => {
+  // 문서 버전 올리기 (트랜잭션이 '그사이 바뀌었나' 알 수 있게)
+  const V = (window.__ver = window.__ver || new Map()); V.set(path, (V.get(path) || 0) + 1);
   const cur = merge ? { ...(store.get(path) || {}) } : {};
   for (let [k, v] of Object.entries(data)) {
     // updateDoc의 "reactions.u1" 같은 점 경로
@@ -100,7 +102,27 @@ const apply = (path, data, merge) => {
 export const setDoc = async (r, d, o) => apply(r.path, d, o && o.merge);
 export const updateDoc = async (r, d) => apply(r.path, d, true);
 export const addDoc = async (c, d) => apply(c.path + "/n" + (++auto), d, false);
-export const deleteDoc = async (r) => { store.delete(r.path); listeners.forEach(fire); };
+export const deleteDoc = async (r) => { const V = (window.__ver = window.__ver || new Map()); V.set(r.path, (V.get(r.path) || 0) + 1); store.delete(r.path); listeners.forEach(fire); };
+// 트랜잭션: 진짜 Firestore처럼 '읽은 문서가 그사이 바뀌었으면 처음부터 다시' (최대 5번)
+const versions = { get: (p) => (window.__ver && window.__ver.get(p)) || 0 };
+const bump = () => {};
+export const runTransaction = async (_db, fn) => {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const ops = [], seen = new Map();
+    const tr = {
+      get: async (r) => { countRead("get:" + labelOf(r), 1); seen.set(r.path, versions.get(r.path) || 0); await sleep(30); return dsnap(r); },
+      set(r, d, o) { ops.push(() => { apply(r.path, d, o && o.merge); bump(r.path); }); return tr; },
+      update(r, d) { ops.push(async () => { await updateDoc(r, d); bump(r.path); }); return tr; },
+      delete(r) { ops.push(async () => { await deleteDoc(r); bump(r.path); }); return tr; }
+    };
+    const out = await fn(tr);
+    const changed = [...seen].some(([p, v]) => (versions.get(p) || 0) !== v);
+    if (changed) { window.__txRetries = (window.__txRetries || 0) + 1; continue; }
+    for (const op of ops) await op();
+    return out;
+  }
+  throw new Error("transaction failed after retries");
+};
 export const writeBatch = () => {
   const ops = [];
   return {

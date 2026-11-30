@@ -158,7 +158,7 @@ function SpendChart({ ym, txs, recentTxs, pendingBefore, today }: { ym: string; 
                 : sel.total <= avg ? ` · 평균보다 ${formatShort(avg - sel.total)} 적게 👏` : ` · 평균보다 ${formatShort(sel.total - avg)} 많이`) : ""}</>
           : mode === "month" ? "기록이 없어요" : "무지출 🌱"}
       </p>
-      <p className="text-xs text-toss-muted mt-1">막대를 누르면 자세히 볼 수 있어요 · 자동 기록을 포함한 변동지출 기준이에요</p>
+      <p className="text-xs text-toss-muted mt-1">막대를 누르면 자세히 볼 수 있어요 · 정기 결제를 포함한 변동지출 기준이에요</p>
     </div>
   );
 }

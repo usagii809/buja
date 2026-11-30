@@ -83,3 +83,22 @@ export function monthlyPlan(goals: Goal[], income: number, fixedTotal: number, v
     perDay: daysLeft && daysLeft > 0 ? Math.floor(Math.max(0, left) / daysLeft / 100) * 100 : null
   };
 }
+
+/**
+ * 지난 달 화면용: 그 달 말일 기준 목표 모습
+ * - 그 달이 끝난 뒤에 만든 목표는 빼요 (예: 11월에 만든 목표는 10월 화면에 없어요)
+ * - 모은 돈은 그 달 이후에 넣고 뺀 걸 되돌려서 계산해요
+ */
+export function goalsAsOf(goals: Goal[], monthEnd: number): Goal[] {
+  return goals
+    .filter((g) => !g.createdAt || Number(g.createdAt) < monthEnd)
+    .map((g) => {
+      const later = (g.history || []).filter((h) => h && Number(h.at) >= monthEnd).reduce((s, h) => s + (Number(h.amount) || 0), 0);
+      return { ...g, saved: Math.max(0, (Number(g.saved) || 0) - later), history: (g.history || []).filter((h) => h && Number(h.at) < monthEnd) };
+    });
+}
+
+/** 보고 있는 달이 끝난 뒤에 생긴 목표 (지난 달 화면에서 "○월부터 모으는 중"으로 알려줘요) */
+export function goalsStartedAfter(goals: Goal[], monthEnd: number): Goal[] {
+  return goals.filter((g) => g.createdAt && Number(g.createdAt) >= monthEnd);
+}

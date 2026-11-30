@@ -5,6 +5,8 @@ import base from "../vite.config";
 
 const mock = (f: string) => fileURLToPath(new URL(`./mocks/${f}`, import.meta.url));
 export default mergeConfig(base, defineConfig({
+  // import.meta.env.MODE === "e2e" → 시험용 도구(window.__buja)를 열어요
+  mode: "e2e",
   root: fileURLToPath(new URL("..", import.meta.url)),
   resolve: {
     alias: {

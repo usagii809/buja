@@ -103,7 +103,7 @@ export function SettingsSheet({ uid, me, nameLocked, email, ym, txs, defaultBudg
     const ok = await confirm({
       title: "백업을 불러올까요?",
       message: [
-        `기록 ${parsed.transactions.length}건, 월별 예산 ${parsed.months.length}개, 자동 기록 ${parsed.recurring.length}개, 저축 목표 ${parsed.goals.length}개${parsed.defaultBudget ? ", 기본 예산" : ""}`,
+        `기록 ${parsed.transactions.length}건, 월별 예산 ${parsed.months.length}개, 정기 결제 ${parsed.recurring.length}개, 저축 목표 ${parsed.goals.length}개${parsed.defaultBudget ? ", 기본 예산" : ""}`,
         [parsed.settlements.length && `정산 ${parsed.settlements.length}개`, parsed.lottery.length && `복권 ${parsed.lottery.length}장`,
           parsed.profiles.length && `프로필 ${parsed.profiles.length}개`, parsed.categories && "카테고리 설정", parsed.noSpendBest && "무지출 최장 기록"].filter(Boolean).join(", "),
       ].filter(Boolean).join("\n") + "을 불러와요.\n이미 있는 기록은 덮어써서 중복되지 않아요.",
@@ -167,7 +167,7 @@ export function SettingsSheet({ uid, me, nameLocked, email, ym, txs, defaultBudg
 
         <button type="button" id="openRecurringBtn" onClick={onOpenRecurring} className={`${item} !bg-toss-blueLight`}>
           <div>
-            <p className="text-sm font-bold text-toss-text">🔁 매달 자동 기록</p>
+            <p className="text-sm font-bold text-toss-text">🔁 정기 결제</p>
             <p className="text-xs text-toss-sub">{recurringSub}</p>
           </div>
           <span className="text-sm font-bold text-toss-blue">→</span>
@@ -320,9 +320,9 @@ function ThemeRow() {
     <div id="themeRow" className="flex items-center justify-between gap-3 px-4 py-3.5 rounded-2xl bg-toss-bg">
       <div className="min-w-0">
         <p className="text-sm font-bold text-toss-text">🌙 화면 모드</p>
-        <p className="text-xs text-toss-sub">자동은 아이폰 설정 따라가요</p>
+        <p className="text-xs text-toss-sub">폰 · 웹 똑같이 바뀌어요</p>
       </div>
-      <Segmented options={[["auto", "자동"], ["light", "밝게"], ["dark", "어둡게"]]} value={pref}
+      <Segmented options={[["light", "밝게"], ["dark", "어둡게"]]} value={pref}
         onChange={(v) => setThemePref(v)} />
     </div>
   );

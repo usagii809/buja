@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { settleMonth, skipSettlement } from "../../data/db";
+import { settleMonth, skipSettlement, userMessage } from "../../data/db";
 import { formatKRW, formatShort } from "../../lib/format";
 import { josa } from "../../lib/josa";
 import type { Goal, Settlement } from "../../lib/types";
@@ -54,7 +54,7 @@ export function SettlePanel({ ym, options, settlement, goals, myName, standalone
       toast(`💰 ${goal.name}에 ${formatShort(amount)} 넣었어요! ${m}월 정산 끝`);
     } catch (err) {
       console.error("정산 오류:", err);
-      toast("정산하지 못했어요. 다시 시도해 주세요");
+      toast(userMessage(err, "정산하지 못했어요. 다시 시도해 주세요"));
     } finally {
       setBusy(false);
     }
@@ -62,7 +62,7 @@ export function SettlePanel({ ym, options, settlement, goals, myName, standalone
   const skip = async () => {
     if (offlineBlocked()) return;
     const ok = await confirm({ title: `${m}월 정산을 넘어갈까요?`, message: "저축 목표에 넣지 않고 정산을 끝내요.", okText: "넘어가기" });
-    if (ok) skipSettlement(ym, myName).catch(() => toast("저장하지 못했어요"));
+    if (ok) skipSettlement(ym, myName).catch((err) => toast(userMessage(err, "저장하지 못했어요")));
   };
 
   const chip = (k: "leftover" | "actual", label: string) => (

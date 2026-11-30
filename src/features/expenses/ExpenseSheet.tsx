@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { addExpense, deleteExpense, deleteExpenses, localFirst, restoreExpenses, updateExpense } from "../../data/db";
 import { CATEGORY_MAP, GROUPS, SPENDERS, normalizeCategory, normalizeSpender, visibleCategories, type CategoryKey } from "../../lib/categories";
 import { defaultDateForMonth, todayStr } from "../../lib/dates";
@@ -90,10 +90,21 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
   const suggestions = useMemo(() => suggestMemos(memoIndex, memo), [memoIndex, memo]);
   const itemSuggestions = useMemo(() => suggestItems(history, memo, items), [history, memo, items]);
 
+  // 🔒 저장은 한 번만: 폰 키보드의 '이동/완료'(엔터)와 '기록하기'를 같이 누르면 저장이 두 번 시작됐어요.
+  //    두 번째 저장이 방금 저장한 기록을 보고 "같은 지출이 이미 있어요"를 띄워서, 취소를 눌러도 이미 저장된 것처럼 보였어요.
+  //    busy(state)는 다음 화면 그리기 전까지 안 바뀌어서 ref로 바로 잠가요. 저장에 성공하면 창이 닫힐 때까지 계속 잠가둬요.
+  const submitLock = useRef(false);
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (offlineBlocked()) return;
-    if (amount <= 0) { toast("금액을 입력해 주세요"); return; }
+    if (submitLock.current) return;
+    submitLock.current = true;
+    let saved = false;
+    try { saved = await save(); } finally { if (!saved) submitLock.current = false; }
+  };
+
+  const save = async (): Promise<boolean> => {
+    if (offlineBlocked()) return false;
+    if (amount <= 0) { toast("금액을 입력해 주세요"); return false; }
     // 회사 돈은 태형이만 (다른 사람으로 바꾸면 자동으로 꺼져요)
     const isCompany = spender === "태형" && company;
     const signed = refund ? -amount : amount;
@@ -110,8 +121,8 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
           { key: "unlink", label: "연결 안 하고 기록" }
         ]
       });
-      if (pick === "fix") { onClose(); onEditOriginal?.(original); return; }
-      if (pick !== "unlink") return;
+      if (pick === "fix") { onClose(); onEditOriginal?.(original); return false; }
+      if (pick !== "unlink") return false;
       linkTo = null;
     }
     // 환불이 연결된 결제의 금액을 줄이면 → 환불과 함께 두 번 빠질 수 있어요
@@ -122,7 +133,7 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
         okText: "그래도 저장",
         danger: false
       });
-      if (!ok) return;
+      if (!ok) return false;
     }
     const input = {
       date, category, spender, amount: signed, memo: memo.trim(), items: items.trim(), company: isCompany,
@@ -142,7 +153,7 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
           okText: "그래도 추가",
           danger: false
         });
-        if (!ok) return;
+        if (!ok) return false;
       }
     }
     // 💣 외식 금지 주간에 외식·배달을 새로 적으려 하면 한 번 더 물어봐요 (회사 돈·환불은 괜찮아요)
@@ -153,7 +164,7 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
         message: `${ban.by}의 폭탄 때문에 ${Number(ban.to.slice(5, 7))}월 ${Number(ban.to.slice(8))}일(일)까지 외식·배달은 봉인이에요.\n그래도 기록할까요?`,
         okText: "그래도 기록"
       });
-      if (!ok) return;
+      if (!ok) return false;
     }
     // ⚠️ 저장하면 항목 예산 80% · 100%를 넘는지 (저장 전 숫자로 계산해 둬요)
     const alert = !refund && !isCompany && budgetAlertFor
@@ -186,9 +197,11 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
       // 🤫 새 기록에 숨은 반응
       const egg = tx || refund ? null : expenseEgg(amount, input.memo, input.items);
       if (egg) setTimeout(() => { toast(egg.text); if (egg.confetti) confetti(); }, alert ? 4200 : 1500);
+      return true;
     } catch (err) {
       console.error("지출 저장 오류:", err);
       toast("저장하지 못했어요. 다시 시도해 주세요");
+      return false;
     } finally {
       setBusy(false);
     }

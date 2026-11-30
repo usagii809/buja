@@ -15,3 +15,10 @@ createRoot(document.getElementById("root")!).render(
     </FeedbackProvider>
   </StrictMode>
 );
+
+// 🧪 화면 시험 빌드에서만: 앱이 쓰는 저장 함수를 그대로 불러볼 수 있게 (진짜 배포에는 안 들어가요)
+if (import.meta.env.MODE === "e2e") {
+  Promise.all([import("./data/db"), import("./features/lottery/ticket")]).then(([db, ticket]) => {
+    (window as unknown as { __buja: unknown }).__buja = { ...db, drawTicket: ticket.drawTicket, runRecurringUnlocked: db.postRecurring };
+  });
+}

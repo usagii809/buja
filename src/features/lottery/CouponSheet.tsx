@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { markCouponUsed } from "../../data/db";
+import { markCouponUsed, userMessage } from "../../data/db";
 import { josa } from "../../lib/josa";
 import type { LotteryTicket, Profile } from "../../lib/types";
 import { useFeedback } from "../../ui/feedback";
@@ -38,7 +38,7 @@ export function CouponSheet({ uid, coupons, profiles, onClose }: Props) {
       toast(`🎫 ${couponLabel(t)} 사용 완료! ${partnerName} 님, 부탁해요 🙏`);
     } catch (err) {
       console.error("쿠폰 사용 오류:", err);
-      toast("쿠폰을 쓰지 못했어요. 다시 시도해 주세요");
+      toast(userMessage(err, "쿠폰을 쓰지 못했어요. 다시 시도해 주세요"));
     }
   };
 
