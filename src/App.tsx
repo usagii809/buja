@@ -22,6 +22,7 @@ import { BudgetSheet } from "./features/budget/BudgetSheet";
 import { budgetAlert, computeSummary } from "./features/budget/calc";
 import { SavingsCard } from "./features/budget/SavingsCard";
 import { ExpenseSheet } from "./features/expenses/ExpenseSheet";
+import { useUpdateAvailable } from "./lib/version";
 import { TxListSheet } from "./features/expenses/TxListSheet";
 import { TransactionList } from "./features/expenses/TransactionList";
 import { GoalSheet } from "./features/goals/GoalSheet";
@@ -59,7 +60,7 @@ type SheetKind =
   | { type: "year"; year: number }
   | { type: "categories" }
   | { type: "budget" }
-  | { type: "settings" }
+  | { type: "settings"; toVersion?: boolean }
   | { type: "recurring" }
   | { type: "lottery" }
   | { type: "coupons" }
@@ -248,6 +249,8 @@ function Dashboard({ user }: { user: User }) {
     const partnerName = shared.profiles.find((p) => p.uid !== user.uid)?.name || "상대";
     toast(`💌 ${partnerName} 님 새 소식 ${unseen}건이 있어요`);
   }, [unseen, me, feedLoaded, shared.profiles, user.uid, toast]);
+  // 🔴 새 버전이 올라왔는지 (프로필 사진 빨간 점)
+  const updateReady = useUpdateAvailable();
   const markFeedSeen = () => {
     const t = Date.now();
     setOpenedFeedAt(t);
@@ -494,9 +497,11 @@ function Dashboard({ user }: { user: User }) {
           💌
           {unseen > 0 && <span className="feed-badge absolute -top-1 -right-1 min-w-5 h-5 px-1 rounded-full bg-toss-red text-white text-[11px] font-bold flex items-center justify-center num">{unseen > 9 ? "9+" : unseen}</span>}
         </button>
-        <button type="button" aria-label="내 프로필과 설정" onClick={() => setSheet({ type: "settings" })}
+        <button type="button" aria-label="내 프로필과 설정" onClick={() => setSheet({ type: "settings", toVersion: updateReady })}
           className="relative w-12 h-12 shrink-0 rounded-full active:scale-95 transition">
           <Avatar profile={me} size={48} className="ring-2 ring-white shadow-sm" />
+          {/* 🔴 새 버전이 있으면 빨간 점 → 설정 맨 아래 '지금 업데이트' */}
+          {updateReady && <span className="update-dot absolute top-0 right-0 w-3.5 h-3.5 rounded-full bg-toss-red ring-2 ring-white dark:ring-[rgb(var(--toss-bg))]" aria-label="새 버전이 있어요" />}
         </button>
         </div>
 
@@ -568,7 +573,7 @@ function Dashboard({ user }: { user: User }) {
       )}
       {view?.type === "budget" && <BudgetSheet period={period} budget={month.budget} onClose={closeSheet} />}
       {view?.type === "settings" && (
-        <SettingsSheet uid={user.uid} me={me} nameLocked={!!emailName} email={user.email} ym={ym} txs={month.txs} defaultBudget={month.defaultBudget} rules={shared.recurring}
+        <SettingsSheet uid={user.uid} me={me} toVersion={view.toVersion} nameLocked={!!emailName} email={user.email} ym={ym} txs={month.txs} defaultBudget={month.defaultBudget} rules={shared.recurring}
           onOpenRecurring={() => openOver({ type: "recurring" })} onOpenCategories={() => openOver({ type: "categories" })} onClose={closeSheet} />
       )}
       {view?.type === "categories" && <CategorySheet config={shared.categoryConfig} onClose={closeSheet} />}

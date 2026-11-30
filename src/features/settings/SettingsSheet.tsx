@@ -28,6 +28,8 @@ function download(blob: Blob, filename: string) {
 }
 
 interface Props {
+  /** 새 버전 알림(빨간 점)을 보고 열었는지 */
+  toVersion?: boolean;
   uid: string;
   me: Profile | null;
   /** 로그인 계정으로 이름이 정해졌으면 고르는 버튼을 숨겨요 */
@@ -42,7 +44,13 @@ interface Props {
   onClose: () => void;
 }
 
-export function SettingsSheet({ uid, me, nameLocked, email, ym, txs, defaultBudget, rules, onOpenRecurring, onOpenCategories, onClose }: Props) {
+export function SettingsSheet({ uid, me, nameLocked, email, ym, txs, defaultBudget, rules, onOpenRecurring, onOpenCategories, onClose, toVersion }: Props) {
+  // 🔴 빨간 점을 보고 들어왔으면 맨 아래 '지금 업데이트'로 바로 내려가요
+  useEffect(() => {
+    if (!toVersion) return;
+    const t = window.setTimeout(() => document.getElementById("appVersion")?.scrollIntoView({ behavior: "smooth", block: "center" }), 450);
+    return () => window.clearTimeout(t);
+  }, [toVersion]);
   const { toast, confirm } = useFeedback();
   const fileRef = useRef<HTMLInputElement>(null);
   const photoRef = useRef<HTMLInputElement>(null);

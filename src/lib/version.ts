@@ -1,4 +1,5 @@
 // 지금 보고 있는 앱 버전 · 서버에 올라간 최신 버전 확인
+import { useEffect, useState } from "react";
 declare const __APP_VERSION__: string;
 declare const __APP_SHA__: string;
 declare const __APP_BUILT_AT__: number;
@@ -53,4 +54,22 @@ export function builtAtLabel(at: number): string {
   if (!at) return "";
   const k = new Date(at + 9 * 3600000).toISOString();
   return `${Number(k.slice(5, 7))}/${Number(k.slice(8, 10))} ${k.slice(11, 16)}`;
+}
+
+/**
+ * 🔴 새 버전이 올라왔는지 (프로필 사진 오른쪽 위 빨간 점)
+ * 앱을 열 때 · 다시 볼 때(탭/앱 전환) · 30분마다 확인해요
+ */
+export function useUpdateAvailable(): boolean {
+  const [newer, setNewer] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    const check = () => { if (navigator.onLine) fetchServerVersion().then((v) => { if (alive) setNewer(isNewer(v)); }); };
+    check();
+    const onVisible = () => { if (document.visibilityState === "visible") check(); };
+    document.addEventListener("visibilitychange", onVisible);
+    const timer = window.setInterval(check, 30 * 60 * 1000);
+    return () => { alive = false; document.removeEventListener("visibilitychange", onVisible); window.clearInterval(timer); };
+  }, []);
+  return newer;
 }
