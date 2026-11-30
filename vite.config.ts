@@ -5,13 +5,11 @@ import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
 
-// 버전: v{큰 변화}.{기능 추가}.{배포 번호}  예) v2.1.57
-// - 앞 두 자리는 package.json의 version에서 (큰 기능을 넣으면 직접 2.0.0 → 2.1.0처럼 올려요)
-// - 마지막 자리는 GitHub Actions 배포 번호라 올릴 때마다 저절로 1씩 커져요 (내 컴퓨터 빌드는 dev)
+// 버전: package.json의 version 그대로  예) v2.8.76
+// - README "업데이트 내역"의 번호와 똑같이 맞춰요 (바꿀 때마다 package.json 셋째 자리를 1 올리고 README에 같은 번호로 한 줄)
+// - 예전엔 셋째 자리가 GitHub Actions 배포 번호라 커밋을 두 번 나눠 올리면 숫자가 README와 어긋났어요
 const pkg = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")) as { version: string };
-const [major = "0", minor = "0"] = pkg.version.split(".");
-const build = process.env.GITHUB_RUN_NUMBER || "dev";
-const version = `v${major}.${minor}.${build}`;
+const version = `v${pkg.version}`;
 const sha = (process.env.GITHUB_SHA || (() => {
   try { return execSync("git rev-parse HEAD", { stdio: ["ignore", "pipe", "ignore"] }).toString().trim(); } catch { return "local"; }
 })()).slice(0, 7);
