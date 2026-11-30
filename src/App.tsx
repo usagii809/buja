@@ -22,7 +22,7 @@ import { BudgetSheet } from "./features/budget/BudgetSheet";
 import { budgetAlert, computeSummary } from "./features/budget/calc";
 import { SavingsCard } from "./features/budget/SavingsCard";
 import { ExpenseSheet } from "./features/expenses/ExpenseSheet";
-import { useUpdateAvailable } from "./lib/version";
+import { APP_VERSION, setAppUpdateBadge, takeJustUpdated, useUpdateAvailable } from "./lib/version";
 import { TxListSheet } from "./features/expenses/TxListSheet";
 import { TransactionList } from "./features/expenses/TransactionList";
 import { GoalSheet } from "./features/goals/GoalSheet";
@@ -250,7 +250,22 @@ function Dashboard({ user }: { user: User }) {
     toast(`💌 ${partnerName} 님 새 소식 ${unseen}건이 있어요`);
   }, [unseen, me, feedLoaded, shared.profiles, user.uid, toast]);
   // 🔴 새 버전이 올라왔는지 (프로필 사진 빨간 점)
-  const updateReady = useUpdateAvailable();
+  // 🔄 열 때 · 다시 볼 때 새 버전이면 자동으로 바꿔요 (창이 열려 있거나 글자를 쓰는 중이면 빨간 점만)
+  const newVersion = useUpdateAvailable(() => !view && !(document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement));
+  const updateReady = !!newVersion;
+  // 방금 업데이트돼서 열린 거면 한 번 알려줘요
+  useEffect(() => {
+    const done = takeJustUpdated();
+    if (done) setTimeout(() => toast(done.auto ? `✨ ${APP_VERSION}로 자동 업데이트됐어요` : `✨ ${APP_VERSION}로 업데이트됐어요`), 600);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // 새 버전이 나왔는데 바로 못 바꿀 때(창이 열려 있음 · 쓰는 중): 한 번 알려주고 프로필 · 앱 아이콘에 빨간 점
+  useEffect(() => {
+    setAppUpdateBadge(!!newVersion);
+    if (!newVersion) return;
+    const key = "buja_newVersionNoticed";
+    try { if (sessionStorage.getItem(key) === newVersion) return; sessionStorage.setItem(key, newVersion); } catch { /* 괜찮아요 */ }
+    toast(`🆕 새 버전(${newVersion})이 나왔어요 · 프로필 → 맨 아래에서 업데이트`);
+  }, [newVersion]); // eslint-disable-line react-hooks/exhaustive-deps
   const markFeedSeen = () => {
     const t = Date.now();
     setOpenedFeedAt(t);

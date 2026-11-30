@@ -230,7 +230,7 @@ function VersionRow() {
       {server === "checking" ? (
         <p className="text-xs text-toss-muted mt-0.5">최신 버전 확인 중…</p>
       ) : newer && server ? (
-        <button type="button" onClick={updateToLatest}
+        <button type="button" onClick={() => updateToLatest(server.version)}
           className="mt-2 w-full py-2.5 rounded-xl bg-toss-blueLight text-sm font-bold text-toss-blue active:scale-[0.99] transition">
           새 버전({server.version})이 있어요 · 지금 업데이트
         </button>
