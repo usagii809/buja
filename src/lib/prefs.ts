@@ -17,6 +17,8 @@ export interface Prefs {
   lastSpender?: string;
   /** 🍩 항목별 예산 도넛에 넣은 항목 (없으면 예산을 정한 항목) */
   donutPick?: string[];
+  /** 🍩 도넛에 남은 예산(회색)까지 넣을지 (기본 넣음) */
+  donutBudget?: boolean;
   /** 🔔 알림 켜짐/꺼짐 (계정 하나로 · 폰 · 웹 같아요. 기기마다 허락은 따로 받아야 해요) */
   pushOn?: boolean;
   /** 🔔 안 받을 알림 종류 (내 모든 기기에 똑같이) */

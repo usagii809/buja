@@ -17,6 +17,7 @@ export function BudgetCard({ budget, s, period, txs, prevTxs, onOpenCategory }: 
 }) {
   const saved = usePref("periodMode");
   const donutPick = usePref("donutPick");
+  const donutBudget = usePref("donutBudget");
   const [mode, setMode] = useState<AvailableMode>(() => {
     const v = saved || "day";
     return v === "week" || v === "month" ? v : "day";
@@ -66,7 +67,8 @@ export function BudgetCard({ budget, s, period, txs, prevTxs, onOpenCategory }: 
           if (!cats.length) return null;
           const selected = new Set(donutPick ?? cats.filter((c) => c.budget > 0).map((c) => c.key));
           const save = (next: Set<string>) => setPref("donutPick", [...next]);
-          return <CategoryDonut cats={cats} groups={GROUPS.map((g) => ({ key: g.key, label: g.shortLabel }))} selected={selected}
+          return <CategoryDonut cats={cats} showBudget={donutBudget !== false}
+            onToggleBudget={() => setPref("donutBudget", donutBudget === false)} groups={GROUPS.map((g) => ({ key: g.key, label: g.shortLabel }))} selected={selected}
             onToggle={(k) => { const n = new Set(selected); if (n.has(k)) n.delete(k); else n.add(k); save(n); }}
             onToggleGroup={(keys, on) => { const n = new Set(selected); keys.forEach((k) => (on ? n.add(k) : n.delete(k))); save(n); }}
             onPick={(k) => onOpenCategory?.([k], CATEGORY_MAP[k as keyof typeof CATEGORY_MAP]?.label ?? k)} />;

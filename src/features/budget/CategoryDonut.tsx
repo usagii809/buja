@@ -21,24 +21,28 @@ const REST = "rgb(var(--toss-border))";
 
 const won = (n: number) => `${compactKRW(n)}원`;
 
-export function CategoryDonut({ cats, groups, selected, onToggle, onToggleGroup, onPick }: {
+export function CategoryDonut({ cats, groups, selected, showBudget, onToggle, onToggleGroup, onToggleBudget, onPick }: {
   cats: DonutCat[]; groups: DonutGroup[]; selected: Set<string>;
-  onToggle: (key: string) => void; onToggleGroup: (keys: string[], on: boolean) => void; onPick?: (key: string) => void;
+  /** 남은 예산(회색)까지 넣어서 볼지: 넣으면 비율이 '예산 대비', 빼면 '쓴 돈 대비' */
+  showBudget: boolean;
+  onToggle: (key: string) => void; onToggleGroup: (keys: string[], on: boolean) => void; onToggleBudget: () => void; onPick?: (key: string) => void;
 }) {
   const used = cats.filter((c) => selected.has(c.key));
   const spent = used.reduce((s, c) => s + Math.max(0, c.spent), 0);
   const budget = used.reduce((s, c) => s + c.budget, 0);
+  const over = budget > 0 && spent > budget;
   const rest = Math.max(0, budget - spent);
-  // 예산을 넘으면 쓴 돈 전체를 한 바퀴로
-  const whole = Math.max(budget, spent, 1);
+  // 한 바퀴 = 예산을 넣으면 예산(넘으면 쓴 돈), 빼면 쓴 돈
+  const whole = Math.max(showBudget ? Math.max(budget, spent) : spent, 1);
   const pct = budget > 0 ? Math.round((spent / budget) * 100) : null;
+  const share = (n: number) => { const p = (n / whole) * 100; return p > 0 && p < 1 ? "1%" : `${Math.round(p)}%`; };
   const R = 52, C = 2 * Math.PI * R;
   let offset = 0;
   return (
     <div className="category-donut mb-4">
-      <div className="flex items-center gap-4">
-        <div className="relative w-32 h-32 shrink-0">
-          <svg viewBox="0 0 128 128" className="w-full h-full -rotate-90" role="img" aria-label={`고른 항목 예산 ${pct ?? 0}% 사용`}>
+      <div className="flex justify-center">
+        <div className="relative w-36 h-36 shrink-0">
+          <svg viewBox="0 0 128 128" className="w-full h-full -rotate-90" role="img" aria-label={showBudget ? `고른 항목 예산 ${pct ?? 0}% 사용` : "고른 항목 쓴 돈 비율"}>
             <circle cx="64" cy="64" r={R} fill="none" stroke={REST} strokeWidth="16" />
             {used.filter((c) => c.spent > 0).map((c) => {
               const len = (c.spent / whole) * C;
@@ -54,26 +58,18 @@ export function CategoryDonut({ cats, groups, selected, onToggle, onToggleGroup,
             })}
           </svg>
           <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-            {pct !== null
-              ? <span className={`donut-pct text-xl font-bold num ${pct > 100 ? "text-toss-red" : "text-toss-text"}`}>{pct}%</span>
-              : <span className="donut-pct text-base font-bold num text-toss-text">{won(spent)}</span>}
-            <span className="donut-sub text-[11px] leading-tight text-toss-sub num text-center">
-              {pct !== null ? <>{won(spent)}<br />/ {won(budget)}</> : used.length ? "예산 없는 항목" : "항목을 골라주세요"}
-            </span>
+            {showBudget && pct !== null ? <>
+              <span className={`donut-pct text-xl font-bold num ${over ? "text-toss-red" : "text-toss-text"}`}>{pct}%</span>
+              <span className="donut-sub text-[11px] leading-tight text-toss-sub num text-center">{won(spent)}<br />/ {won(budget)}</span>
+            </> : <>
+              <span className="donut-pct text-base font-bold num text-toss-text">{won(spent)}</span>
+              <span className="donut-sub text-[11px] leading-tight text-toss-sub text-center">{used.length ? "쓴 돈" : "항목을 골라주세요"}</span>
+            </>}
           </div>
-        </div>
-        <div className="min-w-0 flex-1 space-y-1.5 text-[clamp(12px,3.6vw,14px)]">
-          <div className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: "conic-gradient(#3182F6 0 40%, #F04452 0 70%, #FFB331 0 85%, #00B386 0)" }} />
-            <span className="text-toss-sub whitespace-nowrap">쓴 돈</span><span className="ml-auto pl-2 font-bold num text-toss-text">{won(spent)}</span></div>
-          <div className="donut-rest flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: REST }} />
-            <span className="text-toss-sub whitespace-nowrap">{spent > budget && budget > 0 ? "넘은 돈" : "남은 예산"}</span>
-            <span className={`ml-auto pl-2 font-bold num ${spent > budget && budget > 0 ? "text-toss-red" : "text-toss-text"}`}>{won(spent > budget ? spent - budget : rest)}</span></div>
-          <div className="flex items-center gap-1.5 text-xs text-toss-sub"><span className="w-2.5 shrink-0" />
-            <span>예산</span><span className="ml-auto num">{won(budget)}</span></div>
         </div>
       </div>
 
-      {/* 넣고 빼기: 이름을 누르면 바뀌어요 */}
+      {/* 넣고 빼기: 이름을 누르면 바뀌어요 · 마지막 줄 '예산'은 남은 예산(회색)을 넣고 빼요 */}
       <div className="mt-3 space-y-1.5">
         {groups.map((g) => {
           const list = cats.filter((c) => c.group === g.key);
@@ -92,7 +88,7 @@ export function CategoryDonut({ cats, groups, selected, onToggle, onToggleGroup,
                     className={`donut-chip flex items-center gap-1 px-2 py-1 rounded-lg text-xs transition active:scale-95 ${on ? "bg-toss-bg text-toss-text" : "text-toss-muted"}`}>
                     <span className="w-2 h-2 rounded-full shrink-0" style={{ background: on ? c.color : "transparent", boxShadow: on ? undefined : "inset 0 0 0 1.5px currentColor" }} />
                     {c.short}
-                    {on && c.spent > 0 && <span className="text-toss-sub num">{spent > 0 ? `${Math.max(1, Math.round((c.spent / spent) * 100))}%` : ""}</span>}
+                    {on && c.spent > 0 && <span className="text-toss-sub num">{share(c.spent)}</span>}
                   </button>
                 );
               })}
@@ -100,6 +96,20 @@ export function CategoryDonut({ cats, groups, selected, onToggle, onToggleGroup,
             </div>
           );
         })}
+        <div className="flex items-start gap-1">
+          <button type="button" onClick={onToggleBudget} aria-pressed={showBudget}
+            className={`donut-group donut-budget-label shrink-0 w-12 py-1 text-left text-xs font-bold active:opacity-60 ${showBudget ? "text-toss-text" : "text-toss-muted"}`}>예산</button>
+          <div className="flex flex-wrap items-center gap-x-1.5 min-w-0">
+          <button type="button" onClick={onToggleBudget} aria-pressed={showBudget}
+            className={`donut-chip donut-budget flex items-center gap-1 whitespace-nowrap px-2 py-1 rounded-lg text-xs transition active:scale-95 ${showBudget ? "bg-toss-bg text-toss-text" : "text-toss-muted"}`}>
+            <span className="w-2 h-2 rounded-full shrink-0" style={{ background: showBudget ? REST : "transparent", boxShadow: showBudget ? "inset 0 0 0 1px rgb(var(--toss-sub) / 0.4)" : "inset 0 0 0 1.5px currentColor" }} />
+            {over ? "넘은 돈" : "남은 예산"}
+            <span className={`num font-semibold ${over && showBudget ? "text-toss-red" : ""}`}>{won(over ? spent - budget : rest)}</span>
+            {showBudget && !over && budget > 0 && <span className="text-toss-sub num">{share(rest)}</span>}
+          </button>
+          <span className="py-1 text-xs text-toss-muted num whitespace-nowrap">예산 {won(budget)}</span>
+          </div>
+        </div>
       </div>
     </div>
   );
