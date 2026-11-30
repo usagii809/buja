@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, type ReactNode } from "react";
 
 interface SheetProps {
   title: ReactNode;
@@ -109,4 +109,26 @@ export function Sheet({ title, subtitle, onClose, children, footer }: SheetProps
       </div>
     </div>
   );
+}
+
+/**
+ * 🔒 저장은 한 번만: 키보드 엔터 + 저장 버튼을 같이 누르거나 두 번 눌러도 저장이 겹쳐 시작되지 않게.
+ * (state로 막으면 다음 화면 그리기 전까지 틈이 있어서 ref로 바로 잠가요. 닫히는 중인 창에서도 안 받아요)
+ */
+export function useOnce<A extends unknown[]>(fn: (...args: A) => Promise<unknown>) {
+  const lock = useRef(false);
+  const exiting = useContext(SheetExitContext);
+  const latest = useRef(fn);
+  latest.current = fn;
+  return useCallback(async (...args: A) => {
+    if (lock.current || exiting) return;
+    lock.current = true;
+    try { await latest.current(...args); } finally { lock.current = false; }
+  }, [exiting]);
+}
+
+/** form onSubmit용 (새로고침 막기는 잠겨 있어도 꼭 해요) */
+export function useSubmitOnce<E extends { preventDefault: () => void }>(fn: (e: E) => Promise<unknown>) {
+  const run = useOnce(fn);
+  return useCallback((e: E) => { e.preventDefault(); return run(e); }, [run]);
 }
