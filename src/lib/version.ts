@@ -4,7 +4,7 @@ declare const __APP_VERSION__: string;
 declare const __APP_SHA__: string;
 declare const __APP_BUILT_AT__: number;
 
-/** 예) v2.1.57 (큰 변화 · 기능 추가 · 배포 번호) */
+/** 예) v2.8.76 (package.json 버전 = README 업데이트 내역 번호) */
 export const APP_VERSION: string = typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "dev";
 /** 커밋 앞 7자리 (GitHub 커밋 목록과 맞춰볼 때) */
 export const APP_SHA: string = typeof __APP_SHA__ === "string" ? __APP_SHA__ : "";
