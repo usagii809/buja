@@ -11,7 +11,7 @@ def log(name, ok, info=""):
 SEED = """() => { const S=window.__store, B='ledgers/shared_household/';
   S.set(B+'profiles/u1',{name:'태형', prefs:{periodMode:'month'}}); S.set(B+'profiles/u2',{name:'경은'});
   S.set(B+'config/defaultBudget',{income:4000000, foodIngredients:400000, foodDining:300000, foodCafe:100000, livingTransport:150000, livingOther:200000});
-  const now=new Date(), ym=now.toISOString().slice(0,7), d=(n)=>ym+'-'+String(n).padStart(2,'0');
+  const now=new Date(), ym=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0'), d=(n)=>ym+'-'+String(n).padStart(2,'0');
   const add=(id,day,cat,amt,extra={})=>S.set(B+'transactions/'+id,{date:d(day),yearMonth:ym,category:cat,amount:amt,memo:id,spender:'태형',createdBy:'u1',createdAt:day*1000,...extra});
   add('마트',2,'foodIngredients',52000); add('카페',2,'foodCafe',6500); add('치킨',3,'foodDining',28000);
   add('지하철',3,'livingTransport',1450); add('회사점심',3,'foodDining',12000,{company:true}); add('다이소',5,'livingOther',8000);
@@ -26,6 +26,10 @@ async def main(width=390):
         ctx = await b.new_context(viewport={"width":width,"height":844}, device_scale_factor=2)
         pg = await ctx.new_page(); pg.set_default_timeout(5000)
         errs=[]; pg.on("pageerror", lambda e: errs.append(str(e)))
+        # 달 초(1~6일)엔 시험용 날짜(2·3·5일)가 아직 안 와서, 날짜를 이번 달 20일 낮으로 맞춰요
+        import datetime as _dt
+        _n = _dt.datetime.now()
+        if _n.day < 7: await pg.clock.set_system_time(_dt.datetime(_n.year, _n.month, 20, 12, 0))
         await pg.goto(URL); await pg.wait_for_timeout(1500)
         await pg.evaluate(SEED); await pg.wait_for_timeout(800)
         tag=str(width)
@@ -78,7 +82,7 @@ async def main(width=390):
         d_txt = await row(); d_lab = await pg.locator(".budget-scope").inner_text()
         await pg.get_by_role("button", name="이번 주", exact=True).first.click(); await pg.wait_for_timeout(400)
         w_lab = await pg.locator(".budget-scope").inner_text()
-        log("항목별도 하루 · 이번 주 · 이번 달 따라감", "월" in m_lab and "오늘" in d_lab and "이번 주" in w_lab and m_txt != d_txt, f"{m_lab}/{d_lab}/{w_lab} | {m_txt.splitlines()[-2:]} → {d_txt.splitlines()[-2:]}")
+        log("항목별: 이번 달은 한 달 · 하루와 이번 주는 이번 주 기준", "월" in m_lab and "이번 주" in d_lab and "이번 주" in w_lab and m_txt != d_txt, f"{m_lab}/{d_lab}/{w_lab} | {m_txt.splitlines()[-2:]} → {d_txt.splitlines()[-2:]}")
         await pg.locator(".category-donut").first.screenshot(path=f"{OUT}/{tag}_donut_day.png")
         await pg.get_by_role("button", name="이번 달", exact=True).first.click(); await pg.wait_for_timeout(400)
 

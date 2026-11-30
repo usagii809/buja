@@ -48,7 +48,7 @@ async def main():
           S.set(P+'recurring/rx', {memo:'시험 구독', amount:9900, day:1, category:'livingTelecom', spender:'공동', postedMonths:[], createdAt:1});
           const rule = {id:'rx', ...S.get(P+'recurring/rx')};
           const n = await Promise.all([f.runRecurringUnlocked([rule], 'u1'), f.runRecurringUnlocked([rule], 'u2')]);
-          const ym = new Date().toISOString().slice(0,7); const id = P+'transactions/rec_rx_'+ym;
+          const ym = (d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'))(new Date()); const id = P+'transactions/rec_rx_'+ym;
           const posted = !!S.get(id); S.delete(id);
           const again = await f.runRecurringUnlocked([{id:'rx', ...S.get(P+'recurring/rx'), postedMonths: []}], 'u1');
           return { postedCounts: n, recordMade: posted, revivedAfterDelete: !!S.get(id) }; }""")
