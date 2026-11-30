@@ -41,17 +41,20 @@ export function BudgetCard({ budget, s, period, txs, prevTxs, onOpenCategory }: 
   // 📊 항목별 예산도 하루 · 이번 주 · 이번 달을 따라가요
   // 하루 = 하루치 예산(월 예산 ÷ 일수) vs 오늘 쓴 돈 · 이번 주 = 이번 주 날수만큼 vs 이번 주 쓴 돈 (위 칸과 같은 계산)
   // 이번 달 = 지금처럼 한 달 예산 전체 vs 이번 달 쓴 돈
-  const scoped = effective !== "month";
+  // 하루를 골라도 항목별은 '이번 주'로 (하루치는 너무 작고 출렁여서 · 11/30 태형 결정)
+  const catMode: AvailableMode = effective === "month" ? "month" : "week";
+  const scoped = catMode !== "month";
   const scopeOf = (key: string) => {
     if (!scoped) return { spent: s.usage[key as keyof typeof s.usage] || 0, budget: budgetOf(budget, key) };
-    const a = computeAllowance(budgetOf(budget, key), txs, period, effective, (t) => normalizeCategory(t.category) === key);
+    const a = computeAllowance(budgetOf(budget, key), txs, period, catMode, (t) => normalizeCategory(t.category) === key);
     return { spent: a.spent, budget: a.limit };
   };
-  const scopeLabel = effective === "day" ? "오늘" : effective === "week" ? "이번 주" : `${period.m}월`;
-  // 오늘 위치: 이번 달은 한 달 중, 이번 주는 한 주 중, 하루는 없음
-  const weekMarker = effective === "week" && period.state === "current" ? Math.round(((period.day - all.from + 1) / all.days) * 100) : null;
-  const rowMarker = effective === "day" ? null : effective === "week" ? weekMarker : marker;
-  const statusPeriod = effective === "week" && weekMarker !== null ? { ...period, elapsedPct: weekMarker } : period;
+  const scopeLabel = scoped ? "이번 주" : `${period.m}월`;
+  // 오늘 위치: 이번 달은 한 달 중, 이번 주는 한 주 중
+  const weekRange = computeAllowance(0, [], period, "week");
+  const weekMarker = scoped && period.state === "current" ? Math.round(((period.day - weekRange.from + 1) / weekRange.days) * 100) : null;
+  const rowMarker = scoped ? weekMarker : marker;
+  const statusPeriod = scoped && weekMarker !== null ? { ...period, elapsedPct: weekMarker } : period;
 
   return (
     <Card>
@@ -110,7 +113,7 @@ export function BudgetCard({ budget, s, period, txs, prevTxs, onOpenCategory }: 
                     const spent = sc.spent;
                     const remain = b - spent;
                     const pct = Math.max(0, b > 0 ? Math.round((spent / b) * 100) : spent > 0 ? 100 : 0);
-                    const st = getStatus(spent, b, statusPeriod, cat.paced && effective !== "day");
+                    const st = getStatus(spent, b, statusPeriod, cat.paced);
                     // 지난달 비교는 이번 달 화면에서만
                     const cmp = scoped ? null : mom;
                     const prev = cmp?.prev[cat.key] ?? 0;
@@ -125,7 +128,7 @@ export function BudgetCard({ budget, s, period, txs, prevTxs, onOpenCategory }: 
                           <span className="ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-bold bg-white text-toss-sub align-middle">기록만</span>
                           {prevNote && <span className="block text-xs text-toss-sub num">{prevNote}</span>}
                         </div>
-                        <span className="text-sm font-bold num shrink-0 text-toss-text">{spent > 0 ? `${formatKRW(spent)} 썼어요` : effective === "day" ? "오늘은 없어요" : "아직 없어요"}</span>
+                        <span className="text-sm font-bold num shrink-0 text-toss-text">{spent > 0 ? `${formatKRW(spent)} 썼어요` : "아직 없어요"}</span>
                       </button>
                     );
                     return (
