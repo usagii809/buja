@@ -219,6 +219,23 @@ async def main(width=390):
         log("페이지 에러 없음", not errs, "; ".join(errs)[:200])
         await b.close()
 
+async def update_dot():
+    """새 버전이 올라오면 프로필 사진에 빨간 점 → 누르면 설정 맨 아래 '지금 업데이트'"""
+    async with async_playwright() as p:
+        b = await p.chromium.launch(**LAUNCH)
+        pg = await (await b.new_context(viewport={"width":390,"height":844}, device_scale_factor=2)).new_page()
+        await pg.goto(URL); await pg.wait_for_timeout(1500)
+        log("평소엔 빨간 점 없음", await pg.locator(".update-dot").count()==0)
+        await pg.route("**/version.json*", lambda r: r.fulfill(status=200, content_type="application/json", body='{"version":"v9.9.99","builtAt":9999999999999}'))
+        await pg.evaluate("document.dispatchEvent(new Event('visibilitychange'))"); await pg.wait_for_timeout(800)
+        log("새 버전이 올라오면 빨간 점", await pg.locator(".update-dot").count()==1)
+        await pg.locator(".update-dot").locator("..").screenshot(path=f"{OUT}/update_dot.png")
+        await pg.click("[aria-label='내 프로필과 설정']"); await pg.wait_for_timeout(1500)
+        btn = pg.get_by_text("지금 업데이트")
+        log("누르면 업데이트 버튼이 보이게 내려가요", await btn.count()==1 and await btn.is_visible() and await btn.evaluate("e=>{const r=e.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight}"))
+        await b.close()
+
 if __name__ == "__main__":
+    asyncio.run(update_dot())
     for w in (390, 360, 320): asyncio.run(main(w))
     print("ALL OK" if ok_all else "SOME FAILED")
