@@ -9,7 +9,7 @@ def log(name, ok, info=""):
     global ok_all; ok_all &= bool(ok); print(("✅" if ok else "❌"), name, info, flush=True)
 
 SEED = """() => { const S=window.__store, B='ledgers/shared_household/';
-  S.set(B+'profiles/u1',{name:'태형'}); S.set(B+'profiles/u2',{name:'경은'});
+  S.set(B+'profiles/u1',{name:'태형', prefs:{periodMode:'month'}}); S.set(B+'profiles/u2',{name:'경은'});
   S.set(B+'config/defaultBudget',{income:4000000, foodIngredients:400000, foodDining:300000, foodCafe:100000, livingTransport:150000, livingOther:200000});
   const now=new Date(), ym=now.toISOString().slice(0,7), d=(n)=>ym+'-'+String(n).padStart(2,'0');
   const add=(id,day,cat,amt,extra={})=>S.set(B+'transactions/'+id,{date:d(day),yearMonth:ym,category:cat,amount:amt,memo:id,spender:'태형',createdBy:'u1',createdAt:day*1000,...extra});
@@ -70,6 +70,17 @@ async def main(width=390):
         await pg.evaluate("()=>{const S=window.__store,k='ledgers/shared_household/profiles/u1',v=S.get(k);const p={...(v.prefs||{})};delete p.donutPick;delete p.donutBudget;S.set(k,{...v,prefs:p});window.__fire();}")
         await pg.wait_for_timeout(400)
         await pg.locator(".category-donut").first.screenshot(path=f"{OUT}/{tag}_donut2.png")
+
+        # 📊 항목별 예산도 하루 · 이번 주 · 이번 달을 따라가요
+        row = lambda: pg.locator(".budget-row", has_text="식재료").first.inner_text()
+        m_txt = await row(); m_lab = await pg.locator(".budget-scope").inner_text()
+        await pg.get_by_role("button", name="하루", exact=True).first.click(); await pg.wait_for_timeout(400)
+        d_txt = await row(); d_lab = await pg.locator(".budget-scope").inner_text()
+        await pg.get_by_role("button", name="이번 주", exact=True).first.click(); await pg.wait_for_timeout(400)
+        w_lab = await pg.locator(".budget-scope").inner_text()
+        log("항목별도 하루 · 이번 주 · 이번 달 따라감", "월" in m_lab and "오늘" in d_lab and "이번 주" in w_lab and m_txt != d_txt, f"{m_lab}/{d_lab}/{w_lab} | {m_txt.splitlines()[-2:]} → {d_txt.splitlines()[-2:]}")
+        await pg.locator(".category-donut").first.screenshot(path=f"{OUT}/{tag}_donut_day.png")
+        await pg.get_by_role("button", name="이번 달", exact=True).first.click(); await pg.wait_for_timeout(400)
 
         # 4. 항목 누르면 그 항목 기록
         await pg.locator(".budget-row", has_text="외식").first.click(); await pg.wait_for_timeout(500)
