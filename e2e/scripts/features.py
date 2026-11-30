@@ -173,6 +173,21 @@ async def main(width=390):
             if await pg.locator("[role=dialog]").count()==0: break
             await pg.keyboard.press("Escape"); await pg.wait_for_timeout(350)
 
+        # 🏢 경은 지출에도 회사 돈 (공동이면 안 보여요)
+        await pg.get_by_role("button", name="지출 기록").click(); await pg.wait_for_timeout(400)
+        await pg.fill("#expenseAmount","9000"); await pg.fill("#expenseMemo","경은회사점심")
+        dlg = pg.locator("[role=dialog]")
+        await dlg.get_by_role("button", name="공동", exact=True).click(); await pg.wait_for_timeout(150)
+        hidden_shared = await dlg.get_by_role("switch", name="회사 돈").count() == 0
+        await dlg.get_by_role("button", name="경은", exact=True).click(); await pg.wait_for_timeout(150)
+        await dlg.get_by_role("switch", name="회사 돈").click()
+        await pg.locator("button[type=submit][form=expenseForm]").click(); await pg.wait_for_timeout(900)
+        v = await pg.evaluate("()=>[...window.__store.values()].find(v=>v&&v.memo==='경은회사점심')")
+        log("경은 회사 돈 저장 · 공동엔 스위치 없음", v and v.get("company") is True and v.get("spender")=="경은" and hidden_shared, str(v and {k: v[k] for k in ("spender","company")}))
+        for _ in range(3):
+            if await pg.locator("[role=dialog]").count()==0: break
+            await pg.keyboard.press("Escape"); await pg.wait_for_timeout(350)
+
         # 정기 결제 추가: 버튼 + 엔터 → 규칙 1개
         await pg.click("[aria-label='내 프로필과 설정']"); await pg.wait_for_timeout(300); await pg.click("#openRecurringBtn"); await pg.wait_for_timeout(400)
         await pg.fill("#recMemo","두번구독"); await pg.fill("#recAmount","13900")
