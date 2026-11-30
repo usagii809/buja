@@ -1,6 +1,6 @@
 import { setActivityReaction, setReaction } from "../../data/db";
 import { CATEGORY_MAP, normalizeCategory, normalizeSpender } from "../../lib/categories";
-import { formatKRW } from "../../lib/format";
+import { formatKRW, moneyTone } from "../../lib/format";
 import { couponLabel } from "../lottery/coupons";
 import type { Profile, Reaction, Transaction } from "../../lib/types";
 import { notify } from "./notify";
@@ -143,9 +143,9 @@ export function FeedSheet({ uid, items, profiles, lastSeen, onClose, loading = f
  * - 경은이 공동 지출 기록 → "경은 님이 공동 지출을 기록했어요 · 이마트 52,000원"
  */
 function recordLine(recorder: string, spender: string, myName: string | undefined, place: string, amount: number) {
-  if (amount < 0) return <><b>{recorder}</b> 님이 <b>{place}</b>에서 <b className="num text-toss-green">{formatKRW(-amount)}</b> 환불받았어요 ↩️</>;
-  const money = <><b>{place}</b> <b className="num">{formatKRW(amount)}</b></>;
-  if (spender === recorder) return <><b>{recorder}</b> 님이 <b>{place}</b>에서 <b className="num">{formatKRW(amount)}</b> 썼어요</>;
+  if (amount < 0) return <><b>{recorder}</b> 님이 <b>{place}</b>에서 <b className="num text-toss-sub">{formatKRW(-amount)}</b> 환불받았어요 ↩️</>;
+  const money = <><b>{place}</b> <b className={`num ${moneyTone(amount)}`}>{formatKRW(amount)}</b></>;
+  if (spender === recorder) return <><b>{recorder}</b> 님이 <b>{place}</b>에서 <b className={`num ${moneyTone(amount)}`}>{formatKRW(amount)}</b> 썼어요</>;
   const whose = spender === "공동" ? <><span className="px-1 rounded bg-gray-100 font-bold">공동</span> 지출</>
     : spender === myName ? <><b>내</b> 지출</> : <><b>{spender}</b> 님 지출</>;
   return <><b>{recorder}</b> 님이 {whose}을 기록했어요 · {money}</>;
@@ -153,9 +153,9 @@ function recordLine(recorder: string, spender: string, myName: string | undefine
 
 /** 내가 남긴 기록 한 줄: "내가 이마트에서 5만원 썼어요" / "내가 경은 님 지출을 기록했어요" */
 function myRecordLine(spender: string, myName: string | undefined, partnerName: string, place: string, amount: number) {
-  if (amount < 0) return <><b>내가</b> <b>{place}</b>에서 <b className="num text-toss-green">{formatKRW(-amount)}</b> 환불받았어요 ↩️</>;
-  const money = <><b>{place}</b> <b className="num">{formatKRW(amount)}</b></>;
-  if (spender === myName) return <><b>내가</b> <b>{place}</b>에서 <b className="num">{formatKRW(amount)}</b> 썼어요</>;
+  if (amount < 0) return <><b>내가</b> <b>{place}</b>에서 <b className="num text-toss-sub">{formatKRW(-amount)}</b> 환불받았어요 ↩️</>;
+  const money = <><b>{place}</b> <b className={`num ${moneyTone(amount)}`}>{formatKRW(amount)}</b></>;
+  if (spender === myName) return <><b>내가</b> <b>{place}</b>에서 <b className={`num ${moneyTone(amount)}`}>{formatKRW(amount)}</b> 썼어요</>;
   const whose = spender === "공동" ? <><span className="px-1 rounded bg-gray-100 font-bold">공동</span> 지출</> : <><b>{spender === partnerName ? partnerName : spender}</b> 님 지출</>;
   return <><b>내가</b> {whose}을 기록했어요 · {money}</>;
 }

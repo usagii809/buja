@@ -35,3 +35,17 @@ export function formatAmountInput(num: number): string {
 }
 
 export const floor100 = (n: number) => Math.floor(Math.max(0, n) / 100) * 100;
+
+/**
+ * 💰 금액 자릿수 색 (메이플 상점처럼 큰 돈일수록 눈에 띄게)
+ * 천 단위: 기본 · 만: 파랑 · 십만: 초록 · 백만: 주황 · 천만 이상: 빨강
+ * 환불은 금액 색 대신 회색 글씨 + ↩️ 배지로 구분해요
+ */
+export function moneyTone(amount: number): string {
+  const n = Math.abs(Number(amount) || 0);
+  if (n >= 10_000_000) return "text-rose-600 dark:text-rose-400";
+  if (n >= 1_000_000) return "text-orange-500 dark:text-orange-400";
+  if (n >= 100_000) return "text-green-600 dark:text-green-400";
+  if (n >= 10_000) return "text-sky-600 dark:text-sky-400";
+  return "text-toss-text";
+}

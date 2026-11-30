@@ -1,5 +1,5 @@
 // 📋 골라 본 내역: 항목별 예산을 누르면 그 항목 기록 · 무지출 달력의 날짜를 누르면 그날 기록
-import { formatKRW } from "../../lib/format";
+import { formatKRW, moneyTone } from "../../lib/format";
 import type { Transaction } from "../../lib/types";
 import { Sheet } from "../../ui/Sheet";
 import type { RefundIndex } from "./refunds";
@@ -21,7 +21,7 @@ export function TxListSheet({ title, subtitle, txs, now, refundIndex, onEdit, on
       <div className="tx-list-summary flex items-baseline justify-between mb-3 px-1">
         <span className="text-sm text-toss-sub">{sorted.length}건</span>
         <span className="text-lg font-bold num text-toss-text">
-          {formatKRW(total)}
+          <span className={moneyTone(total)}>{formatKRW(total)}</span>
           {companyTotal > 0 && <span className="ml-1.5 text-xs font-semibold text-indigo-500">· 🏢 회사 돈 {formatKRW(companyTotal)} 별도</span>}
         </span>
       </div>

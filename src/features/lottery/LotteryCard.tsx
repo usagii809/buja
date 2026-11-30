@@ -1,3 +1,4 @@
+import { emojiRain } from "../fun/confetti";
 import type { LotteryTicket, Profile } from "../../lib/types";
 import { Avatar } from "../../ui/Avatar";
 import { prizeText, symbolsOf, type DiningBan } from "./ticket";
@@ -68,13 +69,16 @@ export function LotteryCard({ uid, today, tickets, profiles, ban, nextBan, banBr
       </div>
 
       {ban && (
-        <div className="mt-2 px-3 py-2 rounded-xl bg-gray-900 text-white text-sm font-semibold">
+        // 💣 금지 띠를 누르면 복권 창 대신 폭탄 · 눈물이 쏟아져요
+        <div role="button" aria-label="외식 금지 효과" onClick={(e) => { e.stopPropagation(); emojiRain(["💣", "😭"]); }}
+          className="ban-strip mt-2 px-3 py-2 rounded-xl bg-gray-900 text-white text-sm font-semibold active:scale-[0.98] transition">
           💣 이번 주 외식·배달 금지 <span className="font-normal text-white/70">~{md(ban.to)}(일) · {ban.by}의 폭탄</span>
           {banBroken > 0 && <span className="block text-xs font-normal text-amber-300 mt-0.5">😅 그런데 벌써 외식 {banBroken}번… 남은 날은 꼭 집밥!</span>}
         </div>
       )}
       {!ban && nextBan && (
-        <div className="mt-2 px-3 py-2 rounded-xl bg-gray-100 text-gray-800 text-sm font-semibold">
+        <div role="button" aria-label="외식 금지 예고 효과" onClick={(e) => { e.stopPropagation(); emojiRain(["💣", "😭"]); }}
+          className="ban-strip mt-2 px-3 py-2 rounded-xl bg-gray-100 text-gray-800 text-sm font-semibold active:scale-[0.98] transition">
           💣 다음 주 외식·배달 금지 예고 <span className="font-normal text-toss-sub">{md(nextBan.from)}(월)~{md(nextBan.to)}(일) · {nextBan.by}의 폭탄</span>
         </div>
       )}

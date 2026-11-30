@@ -4,7 +4,7 @@ import { HISTORY_DAYS, pinMonthBudget, runRecurring, saveNoSpendBest, saveProfil
 import { useAuthUser, useCoupons, useFeedReactions, useFeedTxs, useLottery, useMonthData, useNow, useRecentMonths, useSettlement, useSharedData } from "./data/hooks";
 import { buildFeed, countUnseen } from "./features/feed/calc";
 import { FeedSheet } from "./features/feed/FeedSheet";
-import { setPushSender } from "./lib/push";
+import { setPushSender, syncPushDevice } from "./lib/push";
 import { offlineBlocked, reportFromCache, setOfflineToaster, useOffline } from "./lib/online";
 import { getPrefs, setPref, syncPrefs } from "./lib/prefs";
 import { Splash } from "./ui/Splash";
@@ -248,11 +248,14 @@ function Dashboard({ user }: { user: User }) {
     const partnerName = shared.profiles.find((p) => p.uid !== user.uid)?.name || "상대";
     toast(`💌 ${partnerName} 님 새 소식 ${unseen}건이 있어요`);
   }, [unseen, me, feedLoaded, shared.profiles, user.uid, toast]);
-  const openFeed = () => {
-    setSheet({ type: "feed", lastSeen: feedSeen });
+  const markFeedSeen = () => {
     const t = Date.now();
     setOpenedFeedAt(t);
     saveProfile(user.uid, { feedSeenAt: t }).catch((err) => console.warn("읽은 시각 저장 참고:", err));
+  };
+  const openFeed = () => {
+    setSheet({ type: "feed", lastSeen: feedSeen });
+    markFeedSeen();
   };
 
   // 🔔 알림을 눌러서 들어오면 같이 보기를 바로 열어요 (?feed=1 · 이미 열린 앱이면 서비스 워커가 메시지로 알려줘요)
@@ -318,6 +321,13 @@ function Dashboard({ user }: { user: User }) {
   useEffect(() => {
     if (me) syncPrefs(user.uid, (patch) => saveProfile(user.uid, { prefs: patch }), me.prefs);
   }, [me, user.uid]);
+
+  // 🔔 알림 켜짐/꺼짐도 계정 하나로: 다른 기기에서 켜고 끄면 이 기기도 맞춰요
+  const pushWant = me ? (me.prefs?.pushOn as boolean | undefined) : null;
+  useEffect(() => {
+    if (pushWant === null) return;
+    syncPushDevice(user.uid, pushWant, (on) => setPref("pushOn", on)).catch((err) => console.warn("알림 맞추기 참고:", err));
+  }, [pushWant, user.uid]);
 
   // 알림 문구에 들어갈 내 이름
   useEffect(() => { setPushSender(me?.name); }, [me?.name]);
@@ -589,7 +599,7 @@ function Dashboard({ user }: { user: User }) {
       {view?.type === "recurring" && <RecurringSheet rules={shared.recurring} onClose={closeSheet} />}
       {view?.type === "lottery" && <LotterySheet uid={user.uid} myName={me?.name} today={today} onClose={closeSheet} onOpenCoupons={() => openOver({ type: "coupons" })} />}
       {view?.type === "coupons" && <CouponSheet uid={user.uid} coupons={coupons} profiles={shared.profiles} onClose={closeSheet} />}
-      {view?.type === "feed" && <FeedSheet loading={!feedLoaded} uid={user.uid} items={feed} profiles={shared.profiles} lastSeen={view.lastSeen} onClose={closeSheet} />}
+      {view?.type === "feed" && <FeedSheet loading={!feedLoaded} uid={user.uid} items={feed} profiles={shared.profiles} lastSeen={view.lastSeen} onClose={() => { markFeedSeen(); closeSheet(); }} />}
       {view?.type === "goal" && (
         <GoalSheet key={view.goalId ?? "new"} goal={goal} mode={view.mode} prefill={view.prefill} planned={planned} now={now} onClose={closeSheet} />
       )}

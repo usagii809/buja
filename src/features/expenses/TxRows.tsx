@@ -1,7 +1,7 @@
 // 📋 날짜별로 묶은 기록 줄 (지출 내역 · 항목별 내역 · 그날 내역이 같이 써요)
 import { CATEGORY_MAP, normalizeCategory, normalizeSpender } from "../../lib/categories";
 import { formatDateHeader } from "../../lib/dates";
-import { formatKRW, formatShort } from "../../lib/format";
+import { formatKRW, formatShort, moneyTone } from "../../lib/format";
 import { isRefund, type Spender, type Transaction } from "../../lib/types";
 import { refundStatus, type RefundIndex } from "./refunds";
 
@@ -37,8 +37,8 @@ export function TxDayGroups({ groups, now, refundIndex, onEdit, isFresh, showDat
             {showDate && <div className="flex items-center justify-between text-xs font-semibold text-toss-sub pb-1 border-b border-toss-border">
               <span>{formatDateHeader(g.date, now)}</span>
               <span className="num">
-                {dayHousehold > 0 && `-${formatKRW(dayHousehold)}`}
-                {dayHousehold < 0 && <span className="text-toss-green">+{formatKRW(-dayHousehold)}</span>}
+                {dayHousehold > 0 && <span className={moneyTone(dayHousehold)}>-{formatKRW(dayHousehold)}</span>}
+                {dayHousehold < 0 && <span className="text-toss-sub">↩️ +{formatKRW(-dayHousehold)}</span>}
                 {dayHousehold !== 0 && dayCompany > 0 && " · "}
                 {dayCompany > 0 && <span className="text-indigo-600">🏢 {formatKRW(dayCompany)}</span>}
               </span>
@@ -61,8 +61,8 @@ export function TxDayGroups({ groups, now, refundIndex, onEdit, isFresh, showDat
                         {tx.company && <span className="px-1.5 py-0.5 rounded text-xs font-bold bg-indigo-50 text-indigo-600">🏢 회사</span>}
                         <span className="text-xs font-medium text-toss-sub truncate">{cat.label}</span>
                         {tx.auto && <span className="px-1.5 py-0.5 rounded text-xs font-bold bg-green-50 text-toss-green">🔁 정기 결제</span>}
-                        {isRefund(tx) && <span className="px-1.5 py-0.5 rounded text-xs font-bold bg-green-50 text-toss-green whitespace-nowrap">↩️ {orig ? `${Number(orig.date.slice(5, 7))}/${Number(orig.date.slice(8))} 결제 환불` : "환불"}</span>}
-                        {rs && <span className="px-1.5 py-0.5 rounded text-xs font-bold bg-green-50 text-toss-green whitespace-nowrap">↩️ {rs.full ? "전액 환불됨" : `${formatShort(rs.refunded)} 환불됨`}</span>}
+                        {isRefund(tx) && <span className="px-1.5 py-0.5 rounded text-xs font-bold bg-toss-bg text-toss-sub whitespace-nowrap">↩️ {orig ? `${Number(orig.date.slice(5, 7))}/${Number(orig.date.slice(8))} 결제 환불` : "환불"}</span>}
+                        {rs && <span className="px-1.5 py-0.5 rounded text-xs font-bold bg-toss-bg text-toss-sub whitespace-nowrap">↩️ {rs.full ? "전액 환불됨" : `${formatShort(rs.refunded)} 환불됨`}</span>}
                         {tx.pending && <span className="px-1.5 py-0.5 rounded text-xs font-bold bg-amber-50 text-amber-700" title="연결되면 올라가요">⏳ 올리는 중</span>}
                         {tx.reactions && Object.values(tx.reactions).some((r) => r?.e) && (
                           <span className="px-1.5 py-0.5 rounded-full text-xs bg-rose-50 leading-none">{Object.values(tx.reactions).map((r) => r?.e).filter(Boolean).join("")}</span>
@@ -70,7 +70,7 @@ export function TxDayGroups({ groups, now, refundIndex, onEdit, isFresh, showDat
                       </div>
                     </div>
                     <span className="shrink-0 text-right">
-                      <span className={`block text-base font-bold num ${isRefund(tx) ? "text-toss-green" : rs?.full ? "text-toss-muted line-through" : tx.company ? "text-indigo-500" : "text-toss-text"}`}>{isRefund(tx) ? "+" : "-"}{formatKRW(Math.abs(Number(tx.amount) || 0))}</span>
+                      <span className={`block text-base font-bold num ${isRefund(tx) ? "text-toss-sub" : rs?.full ? "text-toss-muted line-through" : tx.company ? "text-indigo-500" : moneyTone(Number(tx.amount))}`}>{isRefund(tx) ? "+" : "-"}{formatKRW(Math.abs(Number(tx.amount) || 0))}</span>
                       {rs && !rs.full && <span className="block text-xs text-toss-sub num">실제 {formatKRW(rs.remaining)}</span>}
                     </span>
                   </button>

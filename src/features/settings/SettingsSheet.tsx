@@ -15,7 +15,7 @@ import { APP_BUILT_AT, APP_SHA, APP_VERSION, builtAtLabel, fetchServerVersion, i
 import { Sheet } from "../../ui/Sheet";
 import { Segmented } from "../../ui/controls";
 import { setPref, usePref } from "../../lib/prefs";
-import { disablePush, enablePush, isPushOn, PUSH_KINDS, pushReady, pushSupport, setPushMute, type PushKind } from "../../lib/push";
+import { disableAllPush, disablePush, enablePush, isPushOn, myPushDevices, PUSH_KINDS, pushReady, pushSupport, setPushMute, type PushKind } from "../../lib/push";
 import { offlineBlocked } from "../../lib/online";
 
 function download(blob: Blob, filename: string) {
@@ -234,66 +234,87 @@ function VersionRow() {
 }
 
 /**
- * 🔔 알림: 이 기기에서 상대 소식(기록 · 반응 · 복권 · 쿠폰 · 저축) 알림 받기
- * 켜고 끄기와 종류는 기기마다 따로예요
+ * 🔔 알림: 상대 소식(기록 · 반응 · 복권 · 쿠폰 · 저축) 알림 받기
+ * 켜짐/꺼짐과 종류는 계정 하나로 → 폰 · 웹이 같아요.
+ * 다만 알림 허락은 기기마다 한 번씩 받아야 해서, 켜져 있는데 이 기기가 아직이면 '이 기기에서도 받기' 버튼이 나와요.
  */
 function NotifyRow({ uid }: { uid: string }) {
   const { toast } = useFeedback();
   const support = pushSupport();
-  const [on, setOn] = useState<boolean | null>(null);
+  const want = usePref("pushOn");
+  const [here, setHere] = useState<boolean | null>(null);
+  const [devices, setDevices] = useState<{ id: string; device: string; here: boolean }[]>([]);
   const [busy, setBusy] = useState(false);
   // 안 받을 알림 종류는 계정에 저장 → 내 폰 · 웹 모든 기기에 똑같이
   const mute = (usePref("pushMute") || []) as PushKind[];
-  useEffect(() => { isPushOn().then(setOn).catch(() => setOn(false)); }, []);
-  const denied = support === "ok" && Notification.permission === "denied";
-
-  const toggle = async () => {
-    if (offlineBlocked()) return;
-    if (busy) return;
-    setBusy(true);
-    try {
-      if (on) {
-        await disablePush();
-        setOn(false);
-        toast("🔕 이 기기에서 알림을 껐어요");
-      } else {
-        const r = await enablePush(uid, mute);
-        if (r === "on") { setOn(true); toast("🔔 알림을 켰어요. 상대 소식이 오면 알려줄게요"); }
-        else if (r === "denied") toast("알림을 허락하지 않았어요. 기기 설정에서 켤 수 있어요");
-        else toast("알림을 켜지 못했어요. 잠시 후 다시 해주세요");
-      }
-    } finally {
-      setBusy(false);
-    }
+  const refresh = () => {
+    isPushOn().then(setHere).catch(() => setHere(false));
+    myPushDevices(uid).then(setDevices).catch(() => setDevices([]));
   };
+  // 다른 기기에서 켜고 끄면(want가 바뀌면) 다시 확인
+  useEffect(refresh, [uid, want]); // eslint-disable-line react-hooks/exhaustive-deps
+  const denied = support === "ok" && Notification.permission === "denied";
+  const on = want === true || (want === undefined && !!here);
+
+  const turnOnHere = async () => {
+    const r = await enablePush(uid, mute);
+    if (r === "on") { setPref("pushOn", true); toast("🔔 알림을 켰어요. 상대 소식이 오면 알려줄게요"); }
+    else if (r === "denied") toast("알림을 허락하지 않았어요. 기기 설정에서 켤 수 있어요");
+    else toast("알림을 켜지 못했어요. 잠시 후 다시 해주세요");
+  };
+  const run = async (fn: () => Promise<void>) => {
+    if (offlineBlocked() || busy) return;
+    setBusy(true);
+    try { await fn(); } finally { setBusy(false); refresh(); }
+  };
+  const toggle = () => run(async () => {
+    if (on) {
+      setPref("pushOn", false);
+      await disableAllPush(uid).catch((err) => console.warn("알림 끄기 참고:", err));
+      toast("🔕 알림을 껐어요 (폰 · 웹 모두)");
+    } else if (support === "ok" && !denied) {
+      await turnOnHere();
+    } else {
+      // 이 기기는 알림을 못 받아도 계정은 켜둘 수 있어요 (다른 기기에서 받게)
+      setPref("pushOn", true);
+      toast("🔔 알림을 켰어요. 알림을 받을 수 있는 기기에서 '이 기기에서도 받기'를 눌러주세요");
+    }
+  });
   const flip = (k: PushKind) => {
     const next = mute.includes(k) ? mute.filter((m) => m !== k) : [...mute, k];
     setPref("pushMute", next);
     setPushMute(uid, next).catch((err) => console.warn("알림 종류 저장 참고:", err));
   };
 
+  const where = devices.length ? `${devices.map((d) => d.device + (d.here ? "(이 기기)" : "")).join(" · ")}에서 받아요` : "";
   const sub = !pushReady() ? "알림 서버를 연결하면 켤 수 있어요"
-    : support === "install" ? "Safari 공유 버튼 → '홈 화면에 추가'한 앱에서 켤 수 있어요"
-    : support === "unsupported" ? "이 브라우저는 알림을 지원하지 않아요"
-    : denied ? "알림이 막혀 있어요 · 기기 설정 → 알림에서 '부자 가계부'를 켜주세요"
-    : on ? "상대가 기록하거나 반응하면 바로 알려줘요 (이 기기)"
-    : "상대 소식을 폰 알림으로 받아요";
-  const canToggle = pushReady() && support === "ok" && !denied && on !== null;
+    : !on ? "상대 소식을 알림으로 받아요 · 켜고 끄면 폰 · 웹 같이 바뀌어요"
+    : support === "install" ? `켜져 있어요 · 이 아이폰은 Safari 공유 → '홈 화면에 추가'한 앱에서 받을 수 있어요${where ? ` · ${where}` : ""}`
+    : support === "unsupported" ? `켜져 있어요 · 이 브라우저는 알림을 못 받아요${where ? ` · ${where}` : ""}`
+    : denied ? "켜져 있어요 · 이 기기는 알림이 막혀 있어요 (기기 설정 → 알림에서 '부자 가계부' 켜기)"
+    : where || "상대가 기록하거나 반응하면 바로 알려줘요";
+  const needHere = on && here === false && support === "ok" && !denied;
 
   return (
     <div id="notifyRow" className="px-4 py-3.5 rounded-2xl bg-toss-bg">
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
           <p className="text-sm font-bold text-toss-text">🔔 알림</p>
-          <p className="text-xs text-toss-sub">{sub}</p>
+          <p className="notify-sub text-xs text-toss-sub">{sub}</p>
         </div>
-        {canToggle && (
-          <button type="button" role="switch" aria-checked={!!on} aria-label="알림 받기" onClick={toggle} disabled={busy}
+        {pushReady() && here !== null && (
+          <button type="button" role="switch" aria-checked={on} aria-label="알림 받기" onClick={toggle} disabled={busy}
             className={`shrink-0 w-12 h-7 rounded-full p-0.5 transition ${on ? "bg-toss-blue" : "bg-gray-300 dark:bg-white/20"} ${busy ? "opacity-60" : ""}`}>
             <span className={`block w-6 h-6 rounded-full bg-white shadow transition-transform ${on ? "translate-x-5" : ""}`} />
           </button>
         )}
       </div>
+      {needHere && (
+        <button type="button" id="pushHereBtn" onClick={() => run(turnOnHere)} disabled={busy}
+          className="mt-2.5 w-full py-2.5 rounded-xl bg-toss-blue text-white text-sm font-bold active:scale-[0.99] transition">
+          📲 이 기기에서도 받기
+        </button>
+      )}
       {on && (
         <div className="flex flex-wrap gap-1.5 mt-2.5">
           {PUSH_KINDS.map(([k, label]) => {
@@ -311,7 +332,7 @@ function NotifyRow({ uid }: { uid: string }) {
   );
 }
 
-/** 🌙 화면 모드: 자동 · 밝게 · 어둡게 (이 기기에만 저장) */
+/** 🌙 화면 모드: 밝게 · 어둡게 (계정에 저장 · 폰 · 웹 같아요) */
 function ThemeRow() {
   // 계정에 저장된 값을 따라가요 (다른 기기에서 바꿔도 여기 표시가 바뀌어요)
   usePref("theme");

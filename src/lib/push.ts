@@ -111,6 +111,35 @@ export async function disablePush() {
   if (id) await deleteDoc(refs.pushSub(id)).catch((err) => console.warn("알림 기기 지우기 참고:", err));
 }
 
+/**
+ * 🔔 알림 켜짐/꺼짐은 계정 하나로 (prefs.pushOn) → 폰 · 웹이 같아요
+ * 이 기기를 계정 설정에 맞춰요. 앱을 열 때와 다른 기기에서 바꿨을 때 불러요.
+ * - 켜짐인데 이 기기가 아직 안 받고 있으면: 이미 허락한 기기면 조용히 등록 (허락 창은 버튼을 눌러야만 떠서 여기선 안 띄워요)
+ * - 꺼짐이면: 이 기기 등록을 지워요
+ * - 아직 정한 적 없으면(예전 버전): 이 기기가 받고 있으면 켜짐으로 저장
+ */
+export async function syncPushDevice(uid: string, want: boolean | undefined, save: (on: boolean) => void) {
+  if (!pushReady() || pushSupport() !== "ok") return;
+  const here = await isPushOn().catch(() => false);
+  if (want === undefined) { if (here) save(true); return; }
+  if (want && !here && Notification.permission === "granted") await enablePush(uid);
+  if (!want && here) await disablePush();
+}
+
+/** 내 모든 기기 알림 끄기 (계정에서 끄면 다른 기기 등록도 같이 지워요) */
+export async function disableAllPush(uid: string) {
+  await disablePush();
+  const snap = await getDocs(query(refs.pushSubs(), where("uid", "==", uid)));
+  await Promise.all(snap.docs.map((d) => deleteDoc(d.ref)));
+}
+
+/** 알림 받는 내 기기 이름들 (설정에 보여줘요) */
+export async function myPushDevices(uid: string): Promise<{ id: string; device: string; here: boolean }[]> {
+  const snap = await getDocs(query(refs.pushSubs(), where("uid", "==", uid)));
+  const mine = store.get(SUB_ID_KEY);
+  return snap.docs.map((d) => ({ id: d.id, device: String(d.data().device || "기기"), here: d.id === mine }));
+}
+
 /** 안 받을 알림 종류를 내 모든 기기(폰 · 웹)에 똑같이 적용 */
 export async function setPushMute(uid: string, mute: PushKind[]) {
   const snap = await getDocs(query(refs.pushSubs(), where("uid", "==", uid)));

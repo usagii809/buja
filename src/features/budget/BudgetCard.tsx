@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { CATEGORIES, CATEGORY_MAP, GROUPS, budgetOf, isHiddenCategory, normalizeCategory, type Budget } from "../../lib/categories";
 import type { PeriodInfo } from "../../lib/dates";
-import { formatKRW, formatShort } from "../../lib/format";
+import { formatKRW } from "../../lib/format";
 import { setPref, usePref } from "../../lib/prefs";
 import type { Transaction } from "../../lib/types";
 import { Card, ProgressBar, Segmented } from "../../ui/controls";
@@ -16,6 +16,7 @@ export function BudgetCard({ budget, s, period, txs, prevTxs, onOpenCategory }: 
   onOpenCategory?: (keys: string[], title: string) => void;
 }) {
   const saved = usePref("periodMode");
+  const donutPick = usePref("donutPick");
   const [mode, setMode] = useState<AvailableMode>(() => {
     const v = saved || "day";
     return v === "week" || v === "month" ? v : "day";
@@ -57,12 +58,17 @@ export function BudgetCard({ budget, s, period, txs, prevTxs, onOpenCategory }: 
         </div>
         <div className="mb-3" />
         {(() => {
-          // 🍩 예산을 정한 항목만 (기록만 하는 항목은 예산이 없으니 빼요)
-          const items = CATEGORIES.filter((c) => budgetOf(budget, c.key) > 0)
-            .map((c, i) => ({ key: c.key, label: c.label, spent: Math.max(0, s.usage[c.key]), color: DONUT_COLORS[i % DONUT_COLORS.length] }));
-          const total = items.reduce((t, c) => t + budgetOf(budget, c.key), 0);
-          if (!items.length || total <= 0) return null;
-          return <CategoryDonut items={items} budget={total}
+          // 🍩 도넛: 처음엔 예산을 정한 항목만 · 이름을 눌러 넣고 빼요 (계정에 저장돼서 폰 · 웹 같아요)
+          const shown = CATEGORIES.filter((c) => !isHiddenCategory(c.key) || budgetOf(budget, c.key) > 0 || s.usage[c.key] !== 0);
+          const cats = shown.map((c) => ({ key: c.key, label: c.label, short: c.short || c.label, group: c.group,
+            spent: Math.max(0, s.usage[c.key] || 0), budget: budgetOf(budget, c.key),
+            color: DONUT_COLORS[CATEGORIES.indexOf(c) % DONUT_COLORS.length] }));
+          if (!cats.length) return null;
+          const selected = new Set(donutPick ?? cats.filter((c) => c.budget > 0).map((c) => c.key));
+          const save = (next: Set<string>) => setPref("donutPick", [...next]);
+          return <CategoryDonut cats={cats} groups={GROUPS.map((g) => ({ key: g.key, label: g.shortLabel }))} selected={selected}
+            onToggle={(k) => { const n = new Set(selected); if (n.has(k)) n.delete(k); else n.add(k); save(n); }}
+            onToggleGroup={(keys, on) => { const n = new Set(selected); keys.forEach((k) => (on ? n.add(k) : n.delete(k))); save(n); }}
             onPick={(k) => onOpenCategory?.([k], CATEGORY_MAP[k as keyof typeof CATEGORY_MAP]?.label ?? k)} />;
         })()}
 
@@ -145,7 +151,9 @@ function AllowanceBox({ title, a, mode, period, help, onHelp, blue }: {
   const pct = barBase > 0 ? Math.round((a.spent / barBase) * 100) : a.spent > 0 ? 100 : 0;
   const over = a.diff < 0;
   const spentLabel = mode === "day" ? "오늘" : mode === "week" ? `이번 주 (${a.from}~${a.to}일)` : past ? "이 달" : "지금까지";
-  const basis = mode === "month" ? (past ? "예산보다" : `오늘까지 기준 ${formatShort(a.limit)}보다`) : "";
+  // "이번 달 변동지출 예산보다" · "이번 주 식비 예산보다" · "하루 변동지출 예산보다" (지난 달은 "이 달")
+  const name = title.replace(/^\P{L}+/u, "").trim();
+  const basis = `${mode === "month" && past ? "이 달" : PERIOD_WORD[mode]} ${name} 예산보다`;
   return (
     <div className={`allowance rounded-2xl p-3.5 ${blue ? "bg-toss-blueLight/80" : "bg-toss-bg"}`}>
       <span className={`text-sm block ${blue ? "font-semibold text-toss-blue" : "font-medium text-toss-sub"}`}>
@@ -161,7 +169,7 @@ function AllowanceBox({ title, a, mode, period, help, onHelp, blue }: {
       </div>
       <span className="text-xs text-toss-sub num mt-1.5 block leading-snug">{spentLabel} {formatKRW(a.spent)} 썼어요</span>
       <span className={`allowance-diff text-sm font-bold num block mt-0.5 leading-snug ${over ? "text-toss-red" : "text-toss-green"}`}>
-        {mode === "month" && <span className="block text-[11px] font-medium text-toss-sub">{basis}</span>}
+        <span className="block text-[11px] font-medium text-toss-sub">{basis}</span>
         {/* 금액 · 문구 · 이모지를 한 줄로: 칸이 좁으면 글자가 칸 너비에 맞춰 작아져요.
             그래도 안 들어가면(아주 좁은 폰 · 큰 금액) 금액 / "덜 썼어요 👍" 두 덩어리로만 나뉘어요 (👍 혼자 내려가지 않게) */}
         <span className="block [container-type:inline-size]">
