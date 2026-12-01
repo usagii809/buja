@@ -1,0 +1,735 @@
+// 부자 되기 프로젝트 💰 — Scriptable 위젯 v4
+// 여러 화면을 넘겨 보려면: 위젯을 여러 개 만들고(Parameter만 다르게) 하나를 다른 위젯 위로 끌어다 놓으면 '스택'이 돼요. 위아래로 스와이프.
+// 크기 (홈 화면 앱 아이콘 칸 기준): 2×2 · 4×2 · 4×4(전체 대시보드)
+// 위젯 편집 → Parameter 칸에 보기 모드를 적어요:
+//   4×2: (비워두기) 요약 · "오늘" 오늘 지출 · "무지출" 무지출 챌린지 · "항목" 항목별 예산 · "목표" 저축 목표 · "최근" 최근 기록
+//   2×2: (비워두기) 요약 · "오늘" · "무지출"
+// 처음 한 번은 Scriptable 앱 안에서 ▶ 실행 → 가계부 로그인 이메일/비밀번호 입력 (아이폰 키체인에만 저장).
+
+const API_KEY = "AIzaSyAL_8BaNFTt41TYh2Y7xJyRTKMBjteP3Vo";
+const PROJECT = "keth-buza-gogo";
+const BASE = "ledgers/shared_household";
+const APP_URL = "https://usagii809.github.io/buja/";
+const DOCS = `https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/documents`;
+const KC_EMAIL = "buja_widget_email";
+const KC_PW = "buja_widget_pw";
+
+// 앱의 categories.ts와 같은 기본 항목
+const FIXED_KEYS = ["fixedLoan", "fixedMaintenance", "fixedEvents"];
+const BUILTIN = [
+  { key: "foodIngredients", short: "식재료", paced: true },
+  { key: "foodDining", short: "외식·배달", paced: true },
+  { key: "foodCafe", short: "카페·디저트", paced: true },
+  { key: "livingTelecom", short: "통신비", paced: false },
+  { key: "livingTransport", short: "교통비", paced: true },
+  { key: "livingOther", short: "기타 생활", paced: true },
+  { key: "essentialConsumables", short: "정기 소모품", paced: false },
+  { key: "essentialClothing", short: "의류", paced: false }
+];
+const STAGES = [["🌱", "새싹"], ["🌿", "풀잎"], ["🌷", "꽃"], ["🌳", "나무"], ["🍎", "열매"], ["🏠", "내 집"], ["🏢", "빌딩"], ["🌉", "한강뷰"]];
+const LEGACY = { miscLiving: "livingOther", misc_living: "livingOther", essentialReserve: "essentialClothing" };
+
+const C = {
+  text: Color.dynamic(new Color("#191F28"), new Color("#F2F4F6")),
+  sub: Color.dynamic(new Color("#8B95A1"), new Color("#8B95A1")),
+  track: Color.dynamic(new Color("#E5E8EB"), new Color("#333D4B")),
+  line: Color.dynamic(new Color("#F2F4F6"), new Color("#2B2B33")),
+  bg: Color.dynamic(new Color("#FFFFFF"), new Color("#17171C")),
+  blue: new Color("#3182F6"),
+  amber: new Color("#FF9F00"),
+  red: new Color("#F04452"),
+  green: new Color("#00B37E")
+};
+
+// ── 로그인 ──
+async function askLogin() {
+  const a = new Alert();
+  a.title = "가계부 로그인";
+  a.message = "웹앱에서 쓰는 이메일과 비밀번호를 넣어주세요. 아이폰 키체인에만 저장돼요.";
+  a.addTextField("이메일", Keychain.contains(KC_EMAIL) ? Keychain.get(KC_EMAIL) : "");
+  a.addSecureTextField("비밀번호", "");
+  a.addAction("저장");
+  a.addCancelAction("취소");
+  if ((await a.presentAlert()) === -1) return false;
+  Keychain.set(KC_EMAIL, a.textFieldValue(0).trim());
+  Keychain.set(KC_PW, a.textFieldValue(1));
+  return true;
+}
+
+async function signIn() {
+  const req = new Request(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${API_KEY}`);
+  req.method = "POST";
+  req.headers = { "Content-Type": "application/json", Referer: APP_URL };
+  req.body = JSON.stringify({ email: Keychain.get(KC_EMAIL), password: Keychain.get(KC_PW), returnSecureToken: true });
+  const res = await req.loadJSON();
+  if (!res.idToken) throw new Error("로그인 실패: " + (res.error?.message || "알 수 없음"));
+  return { token: res.idToken, uid: res.localId };
+}
+
+// ── Firestore REST ──
+function decode(v) {
+  if (!v) return undefined;
+  if ("integerValue" in v) return Number(v.integerValue);
+  if ("doubleValue" in v) return Number(v.doubleValue);
+  if ("stringValue" in v) return v.stringValue;
+  if ("booleanValue" in v) return v.booleanValue;
+  if ("nullValue" in v) return null;
+  if ("mapValue" in v) return decodeFields(v.mapValue.fields || {});
+  if ("arrayValue" in v) return (v.arrayValue.values || []).map(decode);
+  return undefined;
+}
+const decodeFields = (f) => Object.fromEntries(Object.entries(f || {}).map(([k, v]) => [k, decode(v)]));
+
+async function get(token, path) {
+  const req = new Request(`${DOCS}/${BASE}/${path}`);
+  req.headers = { Authorization: `Bearer ${token}`, Referer: APP_URL };
+  const res = await req.loadJSON();
+  if (res.error) {
+    if (res.error.code === 404) return null;
+    throw new Error(`${path}: ${res.error.message}`);
+  }
+  return res;
+}
+const getDoc = async (token, path) => { const r = await get(token, path); return r ? decodeFields(r.fields) : null; };
+const listDocs = async (token, path) => { const r = await get(token, `${path}?pageSize=50`); return (r?.documents || []).map((d) => decodeFields(d.fields)); };
+
+async function runQuery(token, structuredQuery) {
+  const req = new Request(`${DOCS}/${BASE}:runQuery`);
+  req.method = "POST";
+  req.headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json", Referer: APP_URL };
+  req.body = JSON.stringify({ structuredQuery });
+  const res = await req.loadJSON();
+  if (!Array.isArray(res)) throw new Error("지출 조회 실패: " + (res.error?.message || JSON.stringify(res).slice(0, 80)));
+  if (res[0]?.error) throw new Error("지출 조회 실패: " + res[0].error.message);
+  return res.filter((r) => r.document).map((r) => ({ id: String(r.document.name || "").split("/").pop(), ...decodeFields(r.document.fields) }));
+}
+const monthTxs = (token, ym) => runQuery(token, {
+  from: [{ collectionId: "transactions" }],
+  where: { fieldFilter: { field: { fieldPath: "yearMonth" }, op: "EQUAL", value: { stringValue: ym } } }
+});
+/** 가계부 첫 기록 날짜 (무지출 챌린지 시작일) */
+async function firstRecordDate(token) {
+  const r = await runQuery(token, { from: [{ collectionId: "transactions" }], orderBy: [{ field: { fieldPath: "date" }, direction: "ASCENDING" }], limit: 1 });
+  return r[0]?.date || null;
+}
+
+// ── 계산 (앱의 budget/calc.ts · dates.ts와 같은 규칙) ──
+const pad = (n) => String(n).padStart(2, "0");
+const num = (v) => Number(v) || 0;
+const spenderOf = (s) => (s === "남편" || s === "태형" ? "태형" : s === "아내" || s === "경은" ? "경은" : "공동");
+
+/** config/categories(이름 바꾸기 · 이모지 · 직접 추가한 항목)를 반영한 항목 목록 */
+function buildCategories(cfg) {
+  const ov = (cfg && cfg.overrides) || {};
+  const list = BUILTIN.map((c) => {
+    const o = ov[c.key] || {};
+    const label = String(o.label || "").trim() || c.short;
+    return { key: c.key, label: o.emoji ? `${o.emoji} ${label}` : label, paced: typeof o.paced === "boolean" ? o.paced : c.paced };
+  });
+  const seen = new Set();
+  ((cfg && Array.isArray(cfg.custom) && cfg.custom) || []).forEach((c) => {
+    if (!c || !/^c_[a-z0-9]{3,20}$/.test(String(c.key)) || seen.has(c.key)) return;
+    const label = String(c.label || "").trim();
+    if (!label) return;
+    seen.add(c.key);
+    list.push({ key: c.key, label: c.emoji ? `${c.emoji} ${label}` : label, paced: c.paced !== false });
+  });
+  return list;
+}
+
+const dateStr = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+
+/**
+ * 날짜별 지출 (앱의 noSpend/calc.ts spentByDate와 같은 규칙)
+ * 정기 결제는 빼고, 같은 날 취소한 결제는 그만큼 빼요 (전액 취소면 그날 무지출 유지).
+ * 다른 날 결제의 환불은 빼지 않아요.
+ */
+function spentByDate(txs) {
+  const paid = txs.filter((t) => !t.auto && num(t.amount) > 0);
+  const byId = new Map(paid.map((t) => [t.id, t]));
+  const cancelled = new Map();
+  const memoOf = (t) => String(t.memo || "").trim();
+  const left = (t) => num(t.amount) - (cancelled.get(t.id) || 0);
+  for (const r of txs) {
+    if (r.auto || num(r.amount) >= 0) continue;
+    let orig = r.refundOf ? byId.get(r.refundOf) : undefined;
+    if (!r.refundOf && memoOf(r)) orig = paid.find((t) => t.date === r.date && memoOf(t) === memoOf(r) && left(t) > 0);
+    if (!orig || orig.date !== r.date) continue;
+    cancelled.set(orig.id, (cancelled.get(orig.id) || 0) - num(r.amount));
+  }
+  const m = {};
+  paid.forEach((t) => { const v = Math.max(0, left(t)); if (v > 0) m[t.date] = (m[t.date] || 0) + v; });
+  return m;
+}
+
+/** 무지출 챌린지 (앱의 noSpend/calc.ts와 같은 규칙) */
+function noSpend(txs, prevTxs, firstRecord, best, now) {
+  const ym = `${now.getFullYear()}-${pad(now.getMonth() + 1)}`;
+  const today = dateStr(now);
+  const all = txs.concat(prevTxs).filter((t) => !t.company);
+  const map = spentByDate(all);
+  const dates = all.map((t) => t.date).filter(Boolean);
+  if (firstRecord) dates.push(firstRecord);
+  const start = dates.length ? dates.sort()[0] : null;
+  if (!start) return { start: null, count: 0, streak: 0, spentToday: false, best, msg: "첫 지출을 기록한 날부터 무지출을 세기 시작해요 🌱" };
+
+  let count = 0;
+  for (let d = 1; d <= now.getDate(); d++) {
+    const ds = `${ym}-${pad(d)}`;
+    if (ds >= start && !map[ds]) count++;
+  }
+  const spentToday = map[today] > 0;
+  let streak = 0;
+  if (!spentToday) {
+    const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    const loaded = dateStr(prev);
+    const limit = start > loaded ? start : loaded;
+    const cur = new Date(now);
+    for (;;) {
+      const ds = dateStr(cur);
+      if (ds < limit || map[ds] > 0) break;
+      streak++;
+      cur.setDate(cur.getDate() - 1);
+    }
+  }
+  const goal = STAGES.length;
+  const stage = STAGES[Math.min(Math.max(streak, 1), goal) - 1];
+  let msg;
+  if (spentToday) msg = "오늘은 지출이 있었어요. 내일 새싹부터 다시 💪";
+  else if (streak >= goal) msg = `${streak}일 연속 무지출! 한강뷰 입성 🌉`;
+  else if (streak >= 2) msg = `${streak}일 연속 무지출! 지금은 ${stage[0]} ${stage[1]} 단계`;
+  else msg = "오늘 하루 무지출 도전 중 🌱";
+  const breaking = !!(best && streak > 0 && streak >= num(best.days));
+  return { start, count, streak, spentToday, best, breaking, msg };
+}
+
+/** 이번 주(월요일~오늘) 쓴 돈. 주가 지난달에 걸치면 지난달 기록도 합쳐요. 회사 돈은 빼요 */
+function weekSpent(all, now) {
+  const mon = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7));
+  const from = dateStr(mon), to = dateStr(now);
+  return all.filter((t) => !t.company && t.date >= from && t.date <= to).reduce((s, t) => s + num(t.amount), 0);
+}
+
+/** 무지출 일수에 맞는 성장 단계 이모지 (0일 = 💸) */
+const stageEmoji = (n) => (n > 0 ? STAGES[Math.min(n, STAGES.length) - 1][0] : "💸");
+
+function summarize({ defaultBudget, monthBudget, catConfig, txs, prevTxs = [], firstRecord = null, best = null, goals, me = null, uid = null }, now = new Date()) {
+  const ym = `${now.getFullYear()}-${pad(now.getMonth() + 1)}`;
+  const today = `${ym}-${pad(now.getDate())}`;
+  const dim = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  const day = now.getDate();
+  const daysLeft = dim - day + 1;
+  const elapsedPct = Math.round((day / dim) * 100);
+
+  const budget = { ...(defaultBudget || {}), ...(monthBudget || {}) };
+  const cats = buildCategories(catConfig);
+  const catKeys = new Set(cats.map((c) => c.key));
+  const norm = (k) => { const x = LEGACY[k] || k || ""; return catKeys.has(x) ? x : "livingOther"; };
+
+  const house = txs.filter((t) => !t.company); // 회사 돈은 계산에서 빼요
+  const usage = Object.fromEntries(cats.map((c) => [c.key, 0]));
+  const by = { 태형: 0, 경은: 0, 공동: 0 };
+  let spent = 0, todaySpent = 0, myToday = 0, myMonth = 0;
+  // "나" = 프로필 이름(태형/경은)이 지출한 사람으로 적힌 기록. 이름을 모르면 내가 입력한 기록
+  const isMine = (t) => (me ? spenderOf(t.spender) === me : t.createdBy === uid);
+  const todayList = [];
+  house.forEach((t) => {
+    const a = num(t.amount);
+    usage[norm(t.category)] += a;
+    by[spenderOf(t.spender)] += a;
+    spent += a;
+    if (isMine(t)) myMonth += a;
+    if (t.date === today) {
+      todaySpent += a;
+      todayList.push(t);
+      if (isMine(t)) myToday += a;
+    }
+  });
+  todayList.sort((a, b) => num(b.createdAt) - num(a.createdAt));
+
+  const statusOf = (s, b, paced) => {
+    if (b <= 0) return s > 0 ? "over" : "ok";
+    const p = (s / b) * 100;
+    if (p > 100) return "over";
+    if (paced && p > elapsedPct + 10) return "fast";
+    return "ok";
+  };
+  const catRows = cats
+    .map((c) => ({ ...c, spent: usage[c.key], budget: num(budget[c.key]) }))
+    .filter((c) => c.spent !== 0 || c.budget > 0)
+    .map((c) => ({ ...c, pct: c.budget > 0 ? (c.spent / c.budget) * 100 : c.spent > 0 ? 100 : 0, status: statusOf(c.spent, c.budget, c.paced) }))
+    // 초과 → 빠름 → 사용률 높은 순
+    .sort((a, b) => ({ over: 0, fast: 1, ok: 2 }[a.status] - { over: 0, fast: 1, ok: 2 }[b.status]) || b.pct - a.pct);
+
+  const varBudget = cats.reduce((s, c) => s + num(budget[c.key]), 0);
+  const fixed = FIXED_KEYS.reduce((s, k) => s + num(budget[k]), 0);
+  const income = num(budget.income);
+  const projectedVariable = cats.reduce((s, c) => s + Math.max(num(budget[c.key]), usage[c.key]), 0);
+  const plannedSavings = income - fixed - varBudget;
+  const projectedSavings = income - fixed - projectedVariable;
+
+  const paced = cats.filter((c) => c.paced);
+  const pacedSpent = paced.reduce((s, c) => s + usage[c.key], 0);
+  const pacedBudget = paced.reduce((s, c) => s + num(budget[c.key]), 0);
+  const pct = varBudget > 0 ? (spent / varBudget) * 100 : spent > 0 ? 999 : 0;
+  let status = pct > 100 ? "over" : statusOf(pacedSpent, pacedBudget, true) === "fast" ? "fast" : "ok";
+
+  const remaining = varBudget - spent;
+  const recent = house.filter((t) => num(t.amount) !== 0).sort((a, b) => num(b.createdAt) - num(a.createdAt)).slice(0, 4);
+  const goalRows = (goals || []).filter((g) => num(g.target) > 0).map((g) => ({ ...g, pct: (num(g.saved) / num(g.target)) * 100 })).sort((a, b) => num(a.createdAt) - num(b.createdAt));
+
+  return {
+    weekSpent: weekSpent(txs.concat(prevTxs), now),
+    me: me || "나", myToday, myMonth, todayList, ns: noSpend(txs, prevTxs, firstRecord, best, now),
+    m: now.getMonth() + 1, varBudget, spent, remaining, todaySpent, by, recent, catRows, goalRows,
+    daysLeft, elapsedPct, pct, status, income, plannedSavings, projectedSavings,
+    perDay: daysLeft > 0 ? Math.max(0, Math.floor(remaining / daysLeft)) : 0,
+    catNames: Object.fromEntries(cats.map((c) => [c.key, c.label])), norm
+  };
+}
+
+// ── 그리기 ──
+const krw = (n) => `${Math.round(n).toLocaleString("ko-KR")}원`;
+function compact(n) {
+  const sign = n < 0 ? "-" : "";
+  const a = Math.abs(Math.round(n));
+  if (a < 10000) return sign + a.toLocaleString("ko-KR");
+  const v = a / 10000;
+  return `${sign}${v >= 10 ? Math.round(v) : Math.round(v * 10) / 10}만`;
+}
+const colorOf = (s) => (s === "over" ? C.red : s === "fast" ? C.amber : C.blue);
+
+function barImage(width, height, pct, color, markerPct = null) {
+  const ctx = new DrawContext();
+  const extra = markerPct === null ? 0 : 4;
+  ctx.size = new Size(width, height + extra);
+  ctx.opaque = false;
+  ctx.respectScreenScale = true;
+  const r = height / 2, y = extra / 2;
+  const track = new Path();
+  track.addRoundedRect(new Rect(0, y, width, height), r, r);
+  ctx.addPath(track); ctx.setFillColor(C.track); ctx.fillPath();
+  if (pct > 0) {
+    const fill = new Path();
+    fill.addRoundedRect(new Rect(0, y, Math.max(height, Math.min(1, pct / 100) * width), height), r, r);
+    ctx.addPath(fill); ctx.setFillColor(color); ctx.fillPath();
+  }
+  if (markerPct !== null) {
+    ctx.setFillColor(C.text);
+    ctx.fillRect(new Rect(Math.min(width - 2, (markerPct / 100) * width) - 1, 0, 2, height + extra));
+  }
+  return ctx.getImage();
+}
+
+function label(stack, text, size, color, bold = false) {
+  const t = stack.addText(String(text));
+  t.font = bold ? Font.boldSystemFont(size) : Font.systemFont(size);
+  t.textColor = color;
+  t.lineLimit = 1;
+  t.minimumScaleFactor = 0.6;
+  return t;
+}
+function stat(row, name, value, color = C.text, width = 0) {
+  const col = row.addStack();
+  col.layoutVertically();
+  if (!width) {
+    label(col, name, 10, C.sub);
+    col.addSpacer(1);
+    label(col, value, 13, color, true);
+    return;
+  }
+  // 너비를 고정하고 글자를 왼쪽에 붙여서, 위아래 칸의 시작선이 맞아요
+  col.size = new Size(width, 0);
+  const top = col.addStack();
+  label(top, name, 10, C.sub);
+  top.addSpacer();
+  col.addSpacer(1);
+  const bottom = col.addStack();
+  label(bottom, value, 13, color, true);
+  bottom.addSpacer();
+}
+function addBar(stack, width, height, pct, color, marker = null) {
+  const img = stack.addImage(barImage(width, height, pct, color, marker));
+  img.imageSize = new Size(width, height + (marker === null ? 0 : 4));
+}
+function sectionTitle(w, text, right = "") {
+  const s = w.addStack();
+  s.centerAlignContent();
+  label(s, text, 11, C.sub, true);
+  if (right) { s.addSpacer(); label(s, right, 10, C.sub); }
+  w.addSpacer(4);
+}
+
+function header(w, s, title) {
+  const head = w.addStack();
+  head.centerAlignContent();
+  label(head, title || `💰 ${s.m}월 생활비`, 12, C.sub, true);
+  head.addSpacer();
+  label(head, `${s.daysLeft}일 남음`, 11, C.sub);
+}
+
+function hero(w, s, width, big = 24) {
+  const over = s.remaining < 0;
+  label(w, over ? `${krw(-s.remaining)} 초과` : `${krw(s.remaining)} 남음`, big, over ? C.red : C.text, true);
+  w.addSpacer(2);
+  label(w, `생활비 ${compact(s.spent)} / 예산 ${compact(s.varBudget)} · ${Math.min(999, Math.round(s.pct))}% 사용`, 11, C.sub);
+  w.addSpacer(6);
+  addBar(w, width, 7, s.pct, colorOf(s.status), s.elapsedPct);
+}
+
+/** 저금 가능 = 앱의 '예상 저축액' (수입 − 고정비 − 항목마다 예산과 실제 중 큰 값) */
+const savingsText = (s) => (s.income > 0 ? compact(s.projectedSavings) : "수입 미입력");
+const savingsColor = (s) => (s.income <= 0 ? C.sub : s.projectedSavings < s.plannedSavings ? C.red : C.green);
+
+function statsRow(w, s) {
+  const row = w.addStack();
+  stat(row, "이번 달 쓴 돈", compact(s.spent)); row.addSpacer();
+  stat(row, "저금 가능", savingsText(s), savingsColor(s)); row.addSpacer();
+  stat(row, "오늘 쓴 돈", compact(s.todaySpent), s.todaySpent > 0 ? C.text : C.green); row.addSpacer();
+  stat(row, "하루 가능", compact(s.perDay), s.perDay > 0 ? C.green : C.red); row.addSpacer();
+  stat(row, "🌱 연속", `${s.ns.streak}일`, s.ns.streak > 0 ? C.green : C.sub);
+}
+
+/** 큰 사이즈용: 이번 달 사람별 */
+function peopleRow(w, s) {
+  const row = w.addStack();
+  [["태형", s.by.태형], ["경은", s.by.경은], ["공동", s.by.공동]].forEach(([n, v], i) => {
+    if (i) row.addSpacer();
+    label(row, `${n} ${compact(v)}`, 11, n === s.me ? C.text : C.sub, n === s.me);
+  });
+}
+
+/** 성장 단계 이모지 줄 (도달 못 한 단계는 흐리게) */
+function stagesRow(w, streak, size = 16) {
+  const r = w.addStack();
+  r.centerAlignContent();
+  STAGES.forEach(([e], i) => {
+    if (i) r.addSpacer();
+    const t = r.addText(e);
+    t.font = Font.systemFont(i === Math.min(streak, STAGES.length) - 1 ? size + 4 : size);
+    t.textOpacity = i < streak ? 1 : 0.22;
+  });
+}
+
+function bestLine(w, ns) {
+  if (!ns.best || !num(ns.best.days)) return;
+  const md = (d) => `${Number(String(d).slice(5, 7))}/${Number(String(d).slice(8))}`;
+  label(w, ns.breaking ? `🔥 최장 기록 경신 중! (${ns.best.days}일)` : `🏆 최장 ${ns.best.days}일 · ${md(ns.best.from)}~${md(ns.best.to)}`, 10, ns.breaking ? C.amber : C.sub, ns.breaking);
+}
+
+function todayRow(w, t, s) {
+  const r = w.addStack();
+  r.centerAlignContent();
+  const who = spenderOf(t.spender);
+  label(r, `${t.memo || t.items || s.catNames[s.norm(t.category)]}`, 11, C.text);
+  r.addSpacer(4);
+  label(r, who, 10, who === s.me ? C.blue : C.sub, who === s.me);
+  r.addSpacer();
+  label(r, num(t.amount) < 0 ? `환불 ${compact(-num(t.amount))}` : krw(num(t.amount)), 11, num(t.amount) < 0 ? C.green : C.text, true);
+  w.addSpacer(4);
+}
+
+function catRow(w, c, width) {
+  const r = w.addStack();
+  r.centerAlignContent();
+  const name = r.addStack();
+  name.size = new Size(78, 14);
+  label(name, c.label, 11, C.text);
+  name.addSpacer();
+  r.addSpacer(6);
+  addBar(r, width - 78 - 6 - 6 - 74, 6, c.pct, colorOf(c.status));
+  r.addSpacer(6);
+  const val = r.addStack();
+  val.size = new Size(74, 14);
+  val.addSpacer();
+  label(val, c.budget > 0 ? `${compact(c.spent)}/${compact(c.budget)}` : compact(c.spent), 10, c.status === "ok" ? C.sub : colorOf(c.status), c.status !== "ok");
+  w.addSpacer(5);
+}
+
+function goalRow(w, g, width) {
+  const r = w.addStack();
+  r.centerAlignContent();
+  const name = r.addStack();
+  name.size = new Size(78, 14);
+  label(name, `${g.emoji || "🎯"} ${g.name || "목표"}`, 11, C.text);
+  name.addSpacer();
+  r.addSpacer(6);
+  addBar(r, width - 78 - 6 - 6 - 74, 6, g.pct, C.green);
+  r.addSpacer(6);
+  const val = r.addStack();
+  val.size = new Size(74, 14);
+  val.addSpacer();
+  label(val, `${Math.floor(g.pct)}% · ${compact(num(g.saved))}`, 10, C.sub);
+  w.addSpacer(5);
+}
+
+function recentRow(w, t, s) {
+  const r = w.addStack();
+  r.centerAlignContent();
+  const d = String(t.date || "").slice(5).replace("-", "/");
+  label(r, d, 10, C.sub);
+  r.addSpacer(6);
+  const who = spenderOf(t.spender);
+  label(r, `${t.memo || t.items || s.catNames[s.norm(t.category)]}`, 11, C.text);
+  r.addSpacer(4);
+  label(r, who, 10, C.sub);
+  r.addSpacer();
+  label(r, num(t.amount) < 0 ? `환불 ${compact(-num(t.amount))}` : compact(num(t.amount)), 11, num(t.amount) < 0 ? C.green : C.text, true);
+  w.addSpacer(4);
+}
+
+function footer(w) {
+  const foot = w.addStack();
+  foot.addSpacer();
+  const df = new DateFormatter();
+  df.dateFormat = "HH:mm";
+  label(foot, `${df.string(new Date())} 업데이트`, 9, C.sub);
+}
+
+function newWidget() {
+  const w = new ListWidget();
+  w.backgroundColor = C.bg;
+  w.url = APP_URL;
+  w.refreshAfterDate = new Date(Date.now() + 15 * 60 * 1000);
+  return w;
+}
+
+/**
+ * 이 아이폰에서 위젯의 실제 가로 크기(pt). 아이폰마다 달라서 화면 크기로 찾아요
+ * (막대·칸 너비를 고정값으로 두면 큰 아이폰에서 오른쪽이 비어 왼쪽으로 치우쳐 보여요)
+ */
+function widgetWidth(family) {
+  const sz = Device.screenSize();
+  const w = Math.round(Math.min(sz.width, sz.height));
+  const h = Math.round(Math.max(sz.width, sz.height));
+  const table = { // 화면 가로: [2×2, 4×2·4×4]
+    440: [170, 364], 430: [170, 364], 428: [170, 364], 402: [162, 344],
+    393: [158, 338], 390: [158, 338], 360: [155, 329], 320: [141, 292],
+    414: h >= 896 ? [169, 360] : [159, 348],
+    375: h >= 812 ? [155, 329] : [148, 321]
+  };
+  const [small, wide] = table[w] || [Math.round(w * 0.405), Math.round(w * 0.865)];
+  return family === "small" ? small : wide;
+}
+
+// 2×2 (작은 사이즈)
+function small(s, mode) {
+  const w = newWidget();
+  w.setPadding(14, 14, 12, 14);
+  if (mode === "무지출") {
+    label(w, `🌱 무지출 · ${s.m}월 ${s.ns.count}일`, 11, C.sub, true);
+    w.addSpacer(6);
+    const st = STAGES[Math.min(Math.max(s.ns.streak, 1), STAGES.length) - 1];
+    label(w, s.ns.spentToday ? "💸" : st[0], 34, C.text);
+    w.addSpacer(2);
+    label(w, s.ns.spentToday ? "오늘은 지출 있음" : `${s.ns.streak}일 연속`, 17, s.ns.spentToday ? C.sub : C.green, true);
+    w.addSpacer();
+    bestLine(w, s.ns);
+    return w;
+  }
+  if (mode === "오늘") {
+    label(w, `☀️ 오늘 ${s.me}`, 11, C.sub, true);
+    w.addSpacer(4);
+    label(w, krw(s.myToday), 22, s.myToday > 0 ? C.text : C.green, true);
+    w.addSpacer(2);
+    label(w, s.myToday > 0 ? `${s.todayList.filter((t) => spenderOf(t.spender) === s.me).length}건` : "아직 무지출 🌱", 11, C.sub);
+    w.addSpacer();
+    const row = w.addStack();
+    stat(row, "우리 오늘", compact(s.todaySpent));
+    row.addSpacer();
+    stat(row, "하루 가능", compact(s.perDay), s.perDay > 0 ? C.green : C.red);
+    return w;
+  }
+  label(w, `💰 ${s.m}월 예산 · ${s.daysLeft}일 남음`, 11, C.sub, true);
+  w.addSpacer(3);
+  const over = s.remaining < 0;
+  label(w, over ? `${krw(-s.remaining)} 초과` : `${krw(s.remaining)} 남음`, 18, over ? C.red : C.text, true);
+  w.addSpacer(4);
+  const inner = widgetWidth("small") - 28; // 좌우 여백 14씩
+  addBar(w, inner, 6, s.pct, colorOf(s.status), s.elapsedPct);
+  w.addSpacer(6);
+  // 2×2 숫자: 이번 주 쓴 돈 · 이번 달 사용량 / 오늘 쓴 돈 · 연속 무지출
+  const r1 = w.addStack();
+  // 오른쪽 칸은 오른쪽 끝에 붙이고(너비 60) 글자는 왼쪽 정렬 → 두 줄 시작선이 맞고 좌우 균형도 맞아요
+  const Rw = 68, L = inner - Rw - 4; // "이번 달 사용량"이 한 줄에 들어가게 68
+  stat(r1, "이번 주 쓴 돈", compact(s.weekSpent), C.text, L);
+  r1.addSpacer();
+  stat(r1, "이번 달 사용량", compact(s.spent), s.remaining < 0 ? C.red : C.text, Rw);
+  w.addSpacer(4);
+  const r2 = w.addStack();
+  stat(r2, "오늘 쓴 돈", compact(s.todaySpent), C.text, L);
+  r2.addSpacer();
+  stat(r2, "무지출", `${s.ns.streak}일 ${stageEmoji(s.ns.streak)}`, s.ns.streak > 0 ? C.green : C.sub, Rw);
+  return w;
+}
+
+// 4×2 (중간 사이즈, Parameter로 모드 선택)
+function medium(s, mode) {
+  const w = newWidget();
+  w.setPadding(14, 16, 12, 16);
+  const W = widgetWidth("medium") - 32;
+  if (mode === "오늘") {
+    header(w, s, `☀️ 오늘 지출`);
+    w.addSpacer(4);
+    const top = w.addStack();
+    top.bottomAlignContent();
+    label(top, `${s.me} ${krw(s.myToday)}`, 20, s.myToday > 0 ? C.text : C.green, true);
+    top.addSpacer();
+    label(top, `우리 ${krw(s.todaySpent)}`, 12, C.sub, true);
+    w.addSpacer(8);
+    s.todayList.slice(0, 3).forEach((t) => todayRow(w, t, s));
+    if (!s.todayList.length) label(w, "오늘은 아직 기록이 없어요. 이대로 무지출 🌱", 11, C.sub);
+  } else if (mode === "무지출") {
+    header(w, s, `🌱 무지출 챌린지 · ${s.m}월 ${s.ns.count}일`);
+    w.addSpacer(6);
+    label(w, s.ns.msg, 13, C.text, true);
+    w.addSpacer(8);
+    stagesRow(w, s.ns.streak, 18);
+    w.addSpacer(8);
+    const b = w.addStack();
+    b.centerAlignContent();
+    label(b, `오늘 ${s.me} ${compact(s.myToday)} · 우리 ${compact(s.todaySpent)}`, 10, C.sub);
+    b.addSpacer();
+    const bw = b.addStack();
+    bestLine(bw, s.ns);
+  } else if (mode === "항목") {
+    header(w, s, `📊 ${s.m}월 항목별 예산`);
+    w.addSpacer(8);
+    s.catRows.slice(0, 4).forEach((c) => catRow(w, c, W));
+    if (!s.catRows.length) label(w, "이번 달 예산·기록이 없어요", 11, C.sub);
+  } else if (mode === "목표") {
+    header(w, s, "🎯 저축 목표");
+    w.addSpacer(8);
+    s.goalRows.slice(0, 4).forEach((g) => goalRow(w, g, W));
+    if (!s.goalRows.length) label(w, "아직 저축 목표가 없어요", 11, C.sub);
+  } else if (mode === "최근") {
+    header(w, s, `🧾 최근 기록 · 오늘 ${compact(s.todaySpent)}`);
+    w.addSpacer(8);
+    s.recent.forEach((t) => recentRow(w, t, s));
+    if (!s.recent.length) label(w, "이번 달 기록이 없어요", 11, C.sub);
+  } else {
+    header(w, s);
+    w.addSpacer(4);
+    hero(w, s, W);
+    w.addSpacer(8);
+    statsRow(w, s);
+  }
+  w.addSpacer();
+  footer(w);
+  return w;
+}
+
+// 4×4 (큰 사이즈) = 전체 대시보드
+function large(s) {
+  // 높이가 꽉 차서 업데이트 시각은 생략해요
+  const w = newWidget();
+  w.setPadding(16, 16, 12, 16);
+  const W = widgetWidth("large") - 32;
+  header(w, s);
+  w.addSpacer(4);
+  hero(w, s, W);
+  w.addSpacer(8);
+  statsRow(w, s);
+  w.addSpacer(6);
+  peopleRow(w, s);
+
+  w.addSpacer(8);
+  const nsHead = w.addStack();
+  nsHead.centerAlignContent();
+  label(nsHead, `무지출 챌린지 · ${s.m}월 ${s.ns.count}일`, 11, C.sub, true);
+  nsHead.addSpacer();
+  bestLine(nsHead, s.ns);
+  w.addSpacer(4);
+  stagesRow(w, s.ns.streak, 14);
+
+  w.addSpacer(8);
+  sectionTitle(w, "항목별 예산", "초과·빠름 먼저");
+  s.catRows.slice(0, s.goalRows.length ? 3 : 4).forEach((c) => catRow(w, c, W));
+
+  if (s.goalRows.length) {
+    w.addSpacer(4);
+    sectionTitle(w, "저축 목표");
+    s.goalRows.slice(0, 2).forEach((g) => goalRow(w, g, W));
+  }
+
+  // 높이가 모자라서 저축 목표가 없을 때만 최근 기록을 보여줘요
+  if (s.recent.length && !s.goalRows.length) {
+    w.addSpacer(4);
+    sectionTitle(w, "최근 기록");
+    s.recent.slice(0, 2).forEach((t) => recentRow(w, t, s));
+  }
+  w.addSpacer();
+  return w;
+}
+
+function errorWidget(msg) {
+  const w = newWidget();
+  w.refreshAfterDate = new Date(Date.now() + 30 * 60 * 1000);
+  label(w, "💰 가계부 위젯", 12, C.sub, true);
+  w.addSpacer(6);
+  const t = w.addText(msg);
+  t.font = Font.systemFont(11);
+  t.textColor = C.red;
+  return w;
+}
+
+// ── 실행 ──
+async function main() {
+  let family = config.widgetFamily || "medium";
+  let mode = String(args.widgetParameter || "").trim();
+
+  if (config.runsInApp) {
+    const hasLogin = Keychain.contains(KC_EMAIL) && Keychain.contains(KC_PW);
+    if (!hasLogin && !(await askLogin())) return;
+    const a = new Alert();
+    a.title = "가계부 위젯 미리보기";
+    // 이름 = 크기(앱 아이콘 칸) · 보기 모드 · [Parameter에 적을 말]
+    const opts = [
+      ["2×2 · 요약  [비워두기]", "small", ""], ["2×2 · 오늘  [오늘]", "small", "오늘"], ["2×2 · 무지출  [무지출]", "small", "무지출"],
+      ["4×2 · 요약  [비워두기]", "medium", ""], ["4×2 · 오늘  [오늘]", "medium", "오늘"], ["4×2 · 무지출  [무지출]", "medium", "무지출"],
+      ["4×2 · 항목별 예산  [항목]", "medium", "항목"], ["4×2 · 저축 목표  [목표]", "medium", "목표"], ["4×2 · 최근 기록  [최근]", "medium", "최근"],
+      ["4×4 · 전체 대시보드", "large", ""]
+    ];
+    opts.forEach((o) => a.addAction(o[0]));
+    a.addAction("로그인 다시 하기");
+    a.addCancelAction("닫기");
+    const pick = await a.presentSheet();
+    if (pick === -1) return;
+    if (pick === opts.length) { await askLogin(); return; }
+    [, family, mode] = opts[pick];
+  }
+
+  let widget;
+  try {
+    if (!Keychain.contains(KC_EMAIL)) throw new Error("Scriptable 앱에서 이 스크립트를 한 번 실행해서 로그인해 주세요.");
+    const { token, uid } = await signIn();
+    const now = new Date();
+    const ym = `${now.getFullYear()}-${pad(now.getMonth() + 1)}`;
+    const p = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    const prevYm = `${p.getFullYear()}-${pad(p.getMonth() + 1)}`;
+    const [defaultBudget, monthBudget, catConfig, txs, prevTxs, goals, best, profile, firstRecord] = await Promise.all([
+      getDoc(token, "config/defaultBudget"),
+      getDoc(token, `months/${ym}`),
+      getDoc(token, "config/categories").catch(() => null),
+      monthTxs(token, ym),
+      monthTxs(token, prevYm).catch(() => []),
+      listDocs(token, "goals").catch(() => []),
+      getDoc(token, "config/noSpendBest").catch(() => null),
+      getDoc(token, `profiles/${uid}`).catch(() => null),
+      firstRecordDate(token).catch(() => null)
+    ]);
+    const me = profile && (profile.name === "태형" || profile.name === "경은") ? profile.name : null;
+    const s = summarize({ defaultBudget, monthBudget, catConfig, txs, prevTxs, firstRecord, best, goals, me, uid }, now);
+    widget = family === "large" || family === "extraLarge" ? large(s) : family === "small" ? small(s, mode) : medium(s, mode);
+  } catch (e) {
+    widget = errorWidget(String(e.message || e));
+  }
+
+  if (config.runsInWidget) Script.setWidget(widget);
+  else if (family === "large") await widget.presentLarge();
+  else if (family === "small") await widget.presentSmall();
+  else await widget.presentMedium();
+}
+
+await main();
+Script.complete();

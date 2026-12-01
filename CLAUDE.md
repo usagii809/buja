@@ -32,6 +32,7 @@
 | 오프라인이면 보기만 해요 | 저장은 `offlineBlocked()`로 막아요. 오프라인 저장은 쓰지 않아요 |
 | 기념일 4개(경은 생일 2/12 · 결혼기념일 6/28 · 탱이 생일 8/9 · 사귄 날 12/12)는 꽃가루 + 누르면 이모지 효과 | 문구는 `src/features/fun/eggs.ts` |
 | 목록 금액 색은 `moneyTone()` (lib/format) | 천 남색(blue-900) · 만 하늘색(sky-600) · 십만 초록 · 백만 주황 · 천만 빨강. 환불은 회색 글씨 + ↩️ 배지 |
+| 아이폰 위젯은 `widget/buja-widget.js` (Scriptable) | 앱 항목 · 계산이 바뀌면 위젯도 맞추고, 사용자에게 Scriptable에 다시 붙여넣으라고 알려요 |
 | 알림 켜짐/꺼짐은 `prefs.pushOn` (계정 하나) | 기기 등록은 `syncPushDevice`가 맞춰요. 허락 창은 버튼을 눌러야만 띄울 수 있어요 |
 | 저장은 ref 잠금으로 한 번만 (`useSubmitOnce` · `useOnce` in `ui/Sheet.tsx`, 지출은 `submitLock`) | busy state만으론 엔터 + 버튼 동시 입력 · 두 번 탭을 못 막아요. 새 저장 창 · 버튼도 꼭 감싸요 |
 | 매달 나가는 돈 기능의 이름은 **정기 결제** | 코드 이름은 그대로 `recurring` · `tx.auto` |
@@ -47,7 +48,7 @@
 - **알림 서버:** Cloudflare Worker `https://buja-push.wooth809.workers.dev` (코드: `worker/push-worker.js`, 대시보드에 붙여넣어 배포).
   - 설정값 이름은 README "알림 서버"에 있어요.
   - **VAPID 비밀키는 Cloudflare Secret에만 있어요. 레포에 넣지 마세요.** 공개키는 `src/lib/pushConfig.ts`에 있어요.
-- **아이폰 위젯:** Scriptable용 스크립트를 따로 만들어 줬어요 (레포 밖).
+- **아이폰 위젯:** Scriptable용 스크립트는 `widget/buja-widget.js` (설치 · 보기 모드는 `widget/README.md`).
 
 ## 가짜 DB로 화면 점검하기
 
