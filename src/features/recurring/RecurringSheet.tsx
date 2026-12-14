@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { addRecurring, deleteRecurring, updateRecurring, type RecurringInput } from "../../data/db";
+import { addRecurring, catchUpRecurring, deleteRecurring, updateRecurring, type RecurringInput } from "../../data/db";
+import { dueDateInMonth, todayStr, todayYm } from "../../lib/dates";
 import { CATEGORY_MAP, SPENDERS, normalizeCategory, normalizeSpender, visibleCategories } from "../../lib/categories";
 import { formatKRW } from "../../lib/format";
-import type { RecurringRule } from "../../lib/types";
+import type { RecurringRule, Transaction } from "../../lib/types";
 import { MoneyInput } from "../../ui/controls";
 import { useFeedback } from "../../ui/feedback";
 import { Sheet, useSubmitOnce } from "../../ui/Sheet";
@@ -12,12 +13,36 @@ export const dayLabel = (day: number) => (Number(day) >= 31 ? "말일" : `${day}
 
 const emptyForm = (): RecurringInput => ({ memo: "", amount: 0, day: new Date().getDate(), category: "livingTelecom", spender: "공동" });
 
-export function RecurringSheet({ rules, onClose }: { rules: RecurringRule[]; onClose: () => void }) {
+/**
+ * @param monthTxs 이번 달 기록 (이번 달 화면일 때만) → 이번 달을 건너뛴 정기 결제를 알려주고 지금 기록할 수 있어요
+ */
+export function RecurringSheet({ rules, monthTxs, onClose }: { rules: RecurringRule[]; monthTxs?: Transaction[]; onClose: () => void }) {
   const { toast, confirm } = useFeedback();
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<RecurringInput>(emptyForm);
+  // 이번 달 날짜가 지난 새 정기 결제: 이번 달 것도 기록할지 (null = 알아서: 직접 쓴 같은 기록이 없으면 켜요)
+  const [postNow, setPostNow] = useState<boolean | null>(null);
   const set = <K extends keyof RecurringInput>(k: K, v: RecurringInput[K]) => setForm((f) => ({ ...f, [k]: v }));
-  const reset = () => { setEditingId(null); setForm(emptyForm()); };
+  const reset = () => { setEditingId(null); setForm(emptyForm()); setPostNow(null); };
+
+  const ym = todayYm();
+  const today = todayStr();
+  const mm = Number(ym.slice(5));
+  /** 이번 달에 직접 쓴 같은 항목 · 같은 금액 기록 (자동 기록 말고) */
+  const manualMatch = (category: string, amount: number) => !!monthTxs?.some((t) =>
+    !t.auto && String(t.date || "").startsWith(ym) && normalizeCategory(t.category) === normalizeCategory(category) && (Number(t.amount) || 0) === (Number(amount) || 0));
+  /** 이번 달을 건너뛴 규칙 (추가할 때 날짜가 지나서): 기록이 없을 때만 */
+  const skippedThisMonth = (r: RecurringRule) => !!monthTxs && (r.postedMonths || []).includes(ym)
+    && dueDateInMonth(r.day, ym) <= today && !monthTxs.some((t) => t.recurringId === r.id);
+  const formPassed = !editingId && dueDateInMonth(form.day, ym) < today;
+  const postNowOn = postNow ?? !manualMatch(form.category, form.amount);
+
+  const catchUp = async (r: RecurringRule) => {
+    if (offlineBlocked()) return;
+    try {
+      await catchUpRecurring(r.id);
+    } catch { toast("기록하지 못했어요. 다시 시도해 주세요"); }
+  };
 
   const startEdit = (r: RecurringRule) => {
     setEditingId(r.id);
@@ -34,8 +59,9 @@ export function RecurringSheet({ rules, onClose }: { rules: RecurringRule[]; onC
         await updateRecurring(editingId, data);
         toast("정기 결제를 수정했어요");
       } else {
-        const { startsNextMonth } = await addRecurring(data);
-        toast(startsNextMonth ? `다음 달 ${dayLabel(data.day)}부터 자동으로 기록돼요` : `이번 달 ${dayLabel(data.day)}부터 자동으로 기록돼요`);
+        const { startsNextMonth, postedNow } = await addRecurring(data, formPassed && postNowOn);
+        toast(postedNow ? `${mm}월 ${dayLabel(data.day)} 것도 기록하고, 다음 달부터 자동으로 기록돼요`
+          : startsNextMonth ? `다음 달 ${dayLabel(data.day)}부터 자동으로 기록돼요` : `이번 달 ${dayLabel(data.day)}부터 자동으로 기록돼요`);
       }
       reset();
     } catch (err) {
@@ -67,8 +93,11 @@ export function RecurringSheet({ rules, onClose }: { rules: RecurringRule[]; onC
           <div className="space-y-2">
             {rules.map((r) => {
               const cat = CATEGORY_MAP[normalizeCategory(r.category)];
+              const skipped = skippedThisMonth(r);
+              const manual = skipped && manualMatch(r.category, r.amount);
               return (
-                <div key={r.id} className={`flex items-center gap-2 p-3 rounded-2xl border border-toss-border ${editingId === r.id ? "ring-2 ring-toss-blue" : ""}`}>
+                <div key={r.id} className={`rec-rule p-3 rounded-2xl border border-toss-border ${editingId === r.id ? "ring-2 ring-toss-blue" : ""}`}>
+                <div className="flex items-center gap-2">
                   <button type="button" onClick={() => startEdit(r)} className="flex-1 min-w-0 text-left">
                     <p className="text-base font-bold text-toss-text truncate">{r.memo || cat.label}</p>
                     <p className="text-xs text-toss-sub mt-0.5">매달 {dayLabel(r.day)} · {cat.short} · {normalizeSpender(r.spender)}</p>
@@ -76,6 +105,19 @@ export function RecurringSheet({ rules, onClose }: { rules: RecurringRule[]; onC
                   <span className="text-base font-bold text-toss-text num shrink-0">{formatKRW(r.amount)}</span>
                   <button type="button" onClick={() => remove(r.id)} aria-label="삭제"
                     className="w-8 h-8 shrink-0 rounded-lg bg-toss-bg text-toss-sub hover:text-toss-red flex items-center justify-center">✕</button>
+                </div>
+                {/* 추가할 때 날짜가 지나서 이번 달은 건너뛴 규칙 */}
+                {skipped && (
+                  <div className="rec-skipped mt-2.5 flex items-center justify-between gap-2 rounded-xl bg-toss-bg px-3 py-2">
+                    <span className="text-xs text-toss-sub min-w-0">
+                      {manual ? `${mm}월 것은 직접 쓴 기록이 있어서 건너뛰었어요` : `${mm}월 ${dayLabel(r.day)} 것은 아직 기록 안 됐어요`}
+                    </span>
+                    <button type="button" onClick={() => catchUp(r)}
+                      className="rec-catchup shrink-0 text-xs font-bold text-toss-blue bg-white px-2.5 py-1.5 rounded-lg active:scale-95 transition">
+                      {manual ? "그래도 기록" : "지금 기록"}
+                    </button>
+                  </div>
+                )}
                 </div>
               );
             })}
@@ -102,6 +144,18 @@ export function RecurringSheet({ rules, onClose }: { rules: RecurringRule[]; onC
               {SPENDERS.map((sp) => <option key={sp} value={sp}>{sp}</option>)}
             </select>
           </div>
+          {formPassed && (
+            <label className="flex items-start gap-2.5 cursor-pointer px-1">
+              <input type="checkbox" id="recPostNow" checked={postNowOn} onChange={(e) => setPostNow(e.target.checked)}
+                className="w-4 h-4 mt-0.5 rounded text-toss-blue focus:ring-toss-blue shrink-0" />
+              <span className="min-w-0">
+                <span className="block text-sm font-semibold text-toss-text">{mm}월 {dayLabel(form.day)} 것도 지금 기록하기</span>
+                <span className="block text-xs text-toss-sub mt-0.5">
+                  {manualMatch(form.category, form.amount) ? "이번 달에 직접 쓴 같은 기록이 있어요 · 끄면 다음 달부터" : "이번 달 날짜가 지났어요 · 끄면 다음 달부터 기록돼요"}
+                </span>
+              </span>
+            </label>
+          )}
           <div className="flex gap-2">
             {editingId && <button type="button" onClick={reset} className="px-4 py-3 rounded-xl bg-white text-sm font-bold text-toss-sub">취소</button>}
             <button type="submit" id="recSubmitBtn" className="flex-1 py-3 rounded-xl bg-toss-blue hover:bg-toss-blueDark text-white text-base font-bold transition">

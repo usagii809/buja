@@ -46,6 +46,7 @@ export const where = (f, o, v) => ({ f, o, v });
 export const query = (c, ...conds) => ({ path: c.path, col: true, conds });
 export const increment = (n) => ({ __inc: n });
 export const arrayUnion = (...v) => ({ __union: v });
+export const arrayRemove = (...v) => ({ __remove: v });
 export const deleteField = () => ({ __del: true });
 const pass = (d, c) => c.o === "==" ? d[c.f] === c.v : c.o === ">=" ? d[c.f] >= c.v : c.o === "<=" ? d[c.f] <= c.v : true;
 const clone = (d) => JSON.parse(JSON.stringify(d));
@@ -92,6 +93,7 @@ const apply = (path, data, merge) => {
     if (v && v.__del) delete cur[k];
     else if (v && v.__inc !== undefined) cur[k] = (cur[k] || 0) + v.__inc;
     else if (v && v.__union) cur[k] = (cur[k] || []).concat(v.__union);
+    else if (v && v.__remove) cur[k] = (cur[k] || []).filter((x) => !v.__remove.includes(x));
     // setDoc(..., {merge:true})는 진짜 Firestore처럼 안쪽 객체도 합쳐요
     else if (merge && v && typeof v === "object" && !Array.isArray(v) && cur[k] && typeof cur[k] === "object" && !Array.isArray(cur[k])) cur[k] = { ...cur[k], ...v };
     else cur[k] = v;

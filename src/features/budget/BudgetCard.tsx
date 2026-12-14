@@ -73,12 +73,18 @@ export function BudgetCard({ budget, s, period, txs, prevTxs, onOpenCategory, on
   const statusPeriod = scoped && weekMarker !== null ? { ...period, elapsedPct: weekMarker } : period;
 
   // 보여줄 항목: 숨긴 항목은 예산이나 지출이 있을 때만.
-  // 예산 없이 정기 결제로만 나가는 항목(통신비)도 빼요 → 맨 아래 '🔁 정기 결제' 줄에 있어요
-  const recurringCats = new Set((recurring?.items || []).map((i) => i.category));
+  // 예산 없이 정기 결제로만 나가는 항목(통신비)은 줄에 정기 결제 금액을 보여줘요 (고정지출이라 도넛엔 없어요)
+  const recurringBy = new Map<string, { amount: number; days: number[]; posted: boolean }>();
+  for (const i of recurring?.items || []) {
+    const r = recurringBy.get(i.category) ?? { amount: 0, days: [], posted: true };
+    r.amount += i.amount; if (!r.days.includes(i.day)) r.days.push(i.day); r.posted = r.posted && i.posted;
+    recurringBy.set(i.category, r);
+  }
+  const recurringOnly = (key: string) => recurringBy.has(key) && budgetOf(budget, key) <= 0 && !s.usage[key as keyof typeof s.usage];
   const showRow = (c: (typeof CATEGORIES)[number]) => {
     const has = budgetOf(budget, c.key) > 0 || s.usage[c.key] !== 0;
     if (has) return true;
-    if (recurringCats.has(c.key)) return false;
+    if (recurringBy.has(c.key)) return !scoped; // 이번 주 보기에선 빼요 (한 달에 한 번이라)
     if (MONTH_ONLY.includes(c.key)) return false; // ✉️ 경조사비는 예산을 잡았거나 쓴 달에만
     return !isHiddenCategory(c.key);
   };
@@ -157,7 +163,7 @@ export function BudgetCard({ budget, s, period, txs, prevTxs, onOpenCategory, on
         </>}
         {(() => {
           // 🍩 도넛: 처음엔 예산을 정한 항목만 · 이름을 눌러 넣고 빼요 (계정에 저장돼서 폰 · 웹 같아요)
-          const shown = CATEGORIES.filter(showRow);
+          const shown = CATEGORIES.filter((c) => showRow(c) && !recurringOnly(c.key));
           const cats = shown.map((c) => { const sc = scopeOf(c.key); return { key: c.key, label: c.label, short: c.short || c.label, group: c.group,
             spent: Math.max(0, sc.spent), budget: sc.budget,
             color: DONUT_COLORS[CATEGORIES.indexOf(c) % DONUT_COLORS.length] }; });
@@ -199,17 +205,29 @@ export function BudgetCard({ budget, s, period, txs, prevTxs, onOpenCategory, on
                     const change = cmp ? pctChange(spent, prev) : null;
                     const prevNote = cmp && (prev > 0 ? `지난달 ${formatKRW(prev)}` : spent > 0 ? "지난달엔 안 썼어요" : "");
                     // 예산을 안 정한 항목(통신비·교통비 등): 막대 없이 쓴 돈만
-                    if (b <= 0) return (
-                      <button type="button" key={cat.key} onClick={() => onOpenCategory?.([cat.key], cat.label)}
+                    // 🔁 정기 결제로 나가는 항목은 그 금액도 (고정지출로 따로 계산)
+                    const rec = scoped ? undefined : recurringBy.get(cat.key);
+                    if (b <= 0) {
+                      const recOnly = !!rec && spent === 0;
+                      const recText = rec && `매달 ${rec.days.map((d) => (d >= 31 ? "말일" : `${d}일`)).join(" · ")}${rec.posted ? "" : " (아직 안 나감)"} · 고정지출로 따로 계산해요`;
+                      // 아직 안 나간 정기 결제뿐이면 기록이 없으니 정기 결제 창을 열어요
+                      const open = recOnly && !rec.posted && onOpenRecurring ? onOpenRecurring : () => onOpenCategory?.([cat.key], cat.label);
+                      return (
+                      <button type="button" key={cat.key} onClick={open}
                         className="budget-row w-full text-left flex items-center justify-between gap-2 py-1 px-3 -mx-1 rounded-xl bg-toss-bg/70 active:opacity-70">
                         <div className="min-w-0">
                           <span className="text-sm font-semibold text-toss-text">{cat.label}</span>
-                          <span className="ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-bold bg-white text-toss-sub align-middle">기록만</span>
-                          {prevNote && <span className="block text-xs text-toss-sub num">{prevNote}</span>}
+                          <span className="ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-bold bg-white text-toss-sub align-middle">{recOnly ? "🔁 정기 결제" : "기록만"}</span>
+                          {recOnly ? <span className="budget-rec block text-xs text-toss-sub num">{recText}</span>
+                            : <>
+                              {prevNote && <span className="block text-xs text-toss-sub num">{prevNote}</span>}
+                              {rec && <span className="budget-rec block text-xs text-toss-sub num">🔁 정기 결제 {formatKRW(rec.amount)}은 고정지출로 따로</span>}
+                            </>}
                         </div>
-                        <span className="text-sm font-bold num shrink-0 text-toss-text">{spent > 0 ? `${formatKRW(spent)} 썼어요` : "아직 없어요"}</span>
+                        <span className="text-sm font-bold num shrink-0 text-toss-text">{recOnly ? formatKRW(rec.amount) : spent > 0 ? `${formatKRW(spent)} 썼어요` : "아직 없어요"}</span>
                       </button>
-                    );
+                      );
+                    }
                     return (
                       <button type="button" key={cat.key} onClick={() => onOpenCategory?.([cat.key], cat.label)}
                         className="budget-row block w-full text-left rounded-xl -mx-1 px-1 py-0.5 active:bg-toss-bg transition">

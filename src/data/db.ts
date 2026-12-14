@@ -1,6 +1,6 @@
 // Firestore 읽기/쓰기는 전부 이 파일에서. 화면 코드는 여기 함수만 불러요.
 import {
-  addDoc, arrayUnion, collection, deleteDoc, deleteField, doc, getDoc, getDocs, increment, limit,
+  addDoc, arrayRemove, arrayUnion, collection, deleteDoc, deleteField, doc, getDoc, getDocs, increment, limit,
   orderBy, query, runTransaction, setDoc, updateDoc, where, writeBatch, type DocumentData, type WriteBatch
 } from "firebase/firestore";
 import { auth, db } from "../lib/firebase";
@@ -368,13 +368,19 @@ export async function removeCategory(key: string, to: string, next: CategoryConf
 // ── 매달 자동 기록 ──
 export type RecurringInput = Pick<RecurringRule, "memo" | "amount" | "day" | "category" | "spender">;
 
-/** 이번 달 날짜가 이미 지났으면 이번 달은 건너뜀 (이미 직접 기록했을 가능성이 커서) */
-export async function addRecurring(input: RecurringInput) {
+/**
+ * 이번 달 날짜가 이미 지났으면: postNow면 이번 달 것도 바로 기록, 아니면 이번 달은 건너뜀 (직접 기록했을 때)
+ * (postedMonths를 비워두면 앱의 자동 기록이 곧바로 이번 달 것을 남겨요)
+ */
+export async function addRecurring(input: RecurringInput, postNow = false) {
   const ym = todayYm();
   const passed = dueDateInMonth(input.day, ym) < todayStr();
-  await addDoc(refs.recurring(), { ...input, postedMonths: passed ? [ym] : [], createdAt: Date.now() });
-  return { startsNextMonth: passed };
+  const skip = passed && !postNow;
+  await addDoc(refs.recurring(), { ...input, postedMonths: skip ? [ym] : [], createdAt: Date.now() });
+  return { startsNextMonth: skip, postedNow: passed && postNow };
 }
+/** 이번 달을 건너뛴 정기 결제를 지금 기록: '이번 달 남김' 표시를 지우면 자동 기록이 곧바로 남겨요 */
+export const catchUpRecurring = (id: string) => updateDoc(refs.recurringRule(id), { postedMonths: arrayRemove(todayYm()) });
 export const updateRecurring = (id: string, input: RecurringInput) => updateDoc(refs.recurringRule(id), { ...input });
 export const deleteRecurring = (id: string) => deleteDoc(refs.recurringRule(id));
 
