@@ -661,7 +661,7 @@ function Dashboard({ user }: { user: User }) {
           onRefund={(orig) => setSheet({ type: "expense", refundFor: orig, back: view.back })} viewedYm={ym} uid={user.uid} history={history} beforeAdd={pinIfNeeded} myName={me?.name} bans={bans}
           refundIndex={refundIndex} onEditOriginal={(orig) => setSheet({ type: "expense", tx: orig })} onMovedMonth={setYm} onClose={closeSheet} />
       )}
-      {view?.type === "budget" && <BudgetSheet period={period} budget={month.budget} recurring={recMonth}
+      {view?.type === "budget" && <BudgetSheet period={period} budget={month.budget} defaultBudget={month.defaultBudget} recurring={recMonth}
         onOpenRecurring={() => openOver({ type: "recurring" })} onClose={closeSheet} />}
       {view?.type === "categories" && <CategorySheet config={shared.categoryConfig} onClose={closeSheet} />}
       {view?.type === "txlist" && (() => {

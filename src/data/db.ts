@@ -4,7 +4,7 @@ import {
   orderBy, query, runTransaction, setDoc, updateDoc, where, writeBatch, type DocumentData, type WriteBatch
 } from "firebase/firestore";
 import { auth, db } from "../lib/firebase";
-import { applyCategoryConfig, BUDGET_KEYS, normalizeBudget, normalizeCategory, normalizeSpender, type Budget, type CategoryConfig } from "../lib/categories";
+import { asDefaultBudget, applyCategoryConfig, BUDGET_KEYS, normalizeBudget, normalizeCategory, normalizeSpender, type Budget, type CategoryConfig } from "../lib/categories";
 import { dueDateInMonth, todayStr, todayYm } from "../lib/dates";
 import type { Goal, LotteryTicket, Profile, RecurringRule, Settlement, Transaction } from "../lib/types";
 
@@ -248,7 +248,8 @@ export async function saveBudget(ym: string, budget: Budget, alsoDefault: boolea
   };
   // 기본 예산과 이 달 예산을 한 묶음으로 (하나만 바뀌는 일 없게)
   const batch = writeBatch(db);
-  if (alsoDefault) batch.set(refs.defaultBudget(), payload, { merge: true });
+  // ✉️ 경조사비처럼 그 달에만 잡는 예산은 기본 예산(다음 달)으로 안 넘겨요
+  if (alsoDefault) batch.set(refs.defaultBudget(), { ...payload, ...asDefaultBudget(budget) }, { merge: true });
   batch.set(refs.month(ym), payload, { merge: true });
   await batch.commit();
 }
@@ -261,7 +262,7 @@ export async function pinMonthBudget(ym: string, budget: Budget) {
 
 /**
  * 📦 v2.9 예산 옮기기 (한 번만): 기본 예산 · 이번 달 예산
- * - 고정지출 경조사비(fixedEvents)는 비워요 (v3.0.90부터 경조사비는 예산 없이 쓴 만큼만: NO_BUDGET)
+ * - 고정지출 경조사비(fixedEvents)는 비워요 (경조사비는 있는 달에만 그 달 예산에: MONTH_ONLY)
  * - 통신비는 예산 없이 정기 결제만 있어요 → 통신비 예산은 비워요 (12/14 태형)
  * - 다른 항목의 정기 결제는 이제 고정지출로 따로 잡히니까, 그 금액만큼 그 항목 예산에서 빼요 (0 아래로는 안 내려가요 · 예산이 없던 항목은 그대로)
  * 새로 저장하는 예산엔 v29 표시가 붙어서 다시 옮기지 않아요. 두 기기가 동시에 열어도 트랜잭션이라 한 번만.

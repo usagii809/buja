@@ -1,4 +1,4 @@
-// 부자 되기 프로젝트 💰 — Scriptable 위젯 v7 (정기 결제는 고정지출 · ✉️ 경조사비는 예산 없이 · 남은 돈 · 오늘/이번 주에서 따로)
+// 부자 되기 프로젝트 💰 — Scriptable 위젯 v7 (정기 결제는 고정지출 · ✉️ 경조사비는 그 달 예산만 · 남은 돈 · 오늘/이번 주에서 따로)
 // 여러 화면을 넘겨 보려면: 위젯을 여러 개 만들고(Parameter만 다르게) 하나를 다른 위젯 위로 끌어다 놓으면 '스택'이 돼요. 위아래로 스와이프.
 // 크기 (홈 화면 앱 아이콘 칸 기준): 2×2 · 4×2 · 4×4(전체 대시보드)
 // 위젯 편집 → Parameter 칸에 보기 모드를 적어요:
@@ -21,8 +21,8 @@ const RECURRING_FIXED_FROM = "2026-12";
 const isFixedRecurring = (t) => !!t.auto && String(t.date || "").slice(0, 7) >= RECURRING_FIXED_FROM;
 // ✉️ 앱의 OUTSIDE_ALLOWANCE: 남은 돈 · 오늘 · 이번 주 쓴 돈에선 빼요 (예상 저축액엔 들어가요)
 const OUTSIDE_ALLOWANCE = ["livingEvents"];
-// ✉️ 앱의 NO_BUDGET: 예산 없이 쓴 만큼만 (저장된 값이 있어도 0으로)
-const NO_BUDGET = ["livingEvents"];
+// ✉️ 앱의 MONTH_ONLY: 그 달에만 잡는 예산 (기본 예산에 남아 있어도 다음 달로 안 넘겨요)
+const MONTH_ONLY = ["livingEvents"];
 const BUILTIN = [
   { key: "foodIngredients", short: "식재료", paced: true },
   { key: "foodDining", short: "외식·배달", paced: true },
@@ -229,7 +229,9 @@ function summarize({ defaultBudget, monthBudget, catConfig, txs, prevTxs = [], f
   const daysLeft = dim - day + 1;
   const elapsedPct = Math.round((day / dim) * 100);
 
-  const budget = { ...(defaultBudget || {}), ...(monthBudget || {}) };
+  const base = { ...(defaultBudget || {}) };
+  MONTH_ONLY.forEach((k) => { base[k] = 0; });
+  const budget = { ...base, ...(monthBudget || {}) };
   const cats = buildCategories(catConfig);
   const catKeys = new Set(cats.map((c) => c.key));
   const norm = (k) => { const x = LEGACY[k] || k || ""; return catKeys.has(x) ? x : "livingOther"; };
@@ -240,7 +242,7 @@ function summarize({ defaultBudget, monthBudget, catConfig, txs, prevTxs = [], f
   const recurringPending = ym >= RECURRING_FIXED_FROM
     ? (rules || []).filter((r) => !(r.postedMonths || []).includes(ym)).reduce((s, r) => s + num(r.amount), 0) : 0;
   const usage = Object.fromEntries(cats.map((c) => [c.key, 0]));
-  const bud = (k) => (NO_BUDGET.includes(k) ? 0 : num(budget[k]));
+  const bud = (k) => num(budget[k]);
   const by = { 태형: 0, 경은: 0, 공동: 0 };
   let spent = 0, todaySpent = 0, myToday = 0, myMonth = 0;
   // "나" = 프로필 이름(태형/경은)이 지출한 사람으로 적힌 기록. 이름을 모르면 내가 입력한 기록

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { saveBudget } from "../../data/db";
-import { CATEGORIES, FIXED_FIELDS, LEGACY_FIXED_FIELDS, NO_BUDGET, budgetOf, isHiddenCategory, GROUPS, ZERO_BUDGET, fixedTotalOf, plannedSavingsOf, variableBudgetOf, type Budget, type BudgetKey } from "../../lib/categories";
+import { CATEGORIES, FIXED_FIELDS, LEGACY_FIXED_FIELDS, MONTH_ONLY, BUDGET_KEYS, budgetOf, isHiddenCategory, GROUPS, ZERO_BUDGET, fixedTotalOf, plannedSavingsOf, variableBudgetOf, type Budget, type BudgetKey } from "../../lib/categories";
 import type { PeriodInfo } from "../../lib/dates";
 import { formatKRW } from "../../lib/format";
 import { MoneyInput, primaryButton } from "../../ui/controls";
@@ -24,8 +24,10 @@ function Field({ id, label, value, onChange, hint, empty = "0" }: { id: string; 
   );
 }
 
-export function BudgetSheet({ period, budget, recurring, onOpenRecurring, onClose }: {
+export function BudgetSheet({ period, budget, defaultBudget, recurring, onOpenRecurring, onClose }: {
   period: PeriodInfo; budget: Budget;
+  /** 기본 예산 (이 달 예산이 기본과 다르면 '다음 달에도'를 끈 채로 열어요) */
+  defaultBudget?: Budget;
   /** 🔁 이 달 정기 결제 (고정지출에 같이 들어가요 · 정기 결제 창에서만 고쳐요) */
   recurring?: RecurringMonth;
   onOpenRecurring?: () => void;
@@ -33,8 +35,11 @@ export function BudgetSheet({ period, budget, recurring, onOpenRecurring, onClos
 }) {
   const { toast } = useFeedback();
   const [draft, setDraft] = useState<Budget>(budget);
-  // 지난달을 고칠 때는 기본 예산까지 바뀌지 않도록 기본값 해제
-  const [alsoDefault, setAlsoDefault] = useState(period.state !== "past");
+  // 이 달 예산이 기본 예산과 같은지 (✉️ 경조사비처럼 그 달에만 잡는 건 빼고 비교)
+  const keys = [...new Set([...BUDGET_KEYS, ...CATEGORIES.map((c) => c.key)])].filter((k) => !MONTH_ONLY.includes(k));
+  const sameAsDefault = !defaultBudget || keys.every((k) => budgetOf(budget, k) === budgetOf(defaultBudget, k));
+  // 지난달을 고칠 때 · 이 달만 따로 정해둔 예산이면 기본 예산까지 바뀌지 않도록 꺼진 채로 (예전엔 늘 켜진 채로 열려서 헷갈렸어요)
+  const [alsoDefault, setAlsoDefault] = useState(period.state !== "past" && sameAsDefault);
   const [busy, setBusy] = useState(false);
   const set = (k: BudgetKey) => (v: number) => setDraft((d) => ({ ...d, [k]: v }));
   const setCat = (k: string) => (v: number) => setDraft((d) => ({ ...d, [k]: v }));
@@ -128,9 +133,7 @@ export function BudgetSheet({ period, budget, recurring, onOpenRecurring, onClos
           </div>
           {GROUPS.map((g) => {
             // 숨긴 항목은 예산이 남아 있을 때만 보여요
-            // ✉️ 경조사비처럼 예산 없이 쓴 만큼만 보는 항목은 칸 없이 안내 한 줄
-            const cats = CATEGORIES.filter((c) => c.group === g.key && !NO_BUDGET.includes(c.key) && (!isHiddenCategory(c.key) || budgetOf(draft, c.key) > 0));
-            const noBudget = CATEGORIES.filter((c) => c.group === g.key && NO_BUDGET.includes(c.key) && !isHiddenCategory(c.key));
+            const cats = CATEGORIES.filter((c) => c.group === g.key && (!isHiddenCategory(c.key) || budgetOf(draft, c.key) > 0));
             return (
               <div key={g.key} className="space-y-2.5">
                 <div className="flex items-center justify-between">
@@ -139,12 +142,9 @@ export function BudgetSheet({ period, budget, recurring, onOpenRecurring, onClos
                 </div>
                 {cats.map((c) => (
                   <Field key={c.key} id={`edit_${c.key}`} label={c.label} value={budgetOf(draft, c.key)} onChange={setCat(c.key)} empty="기록만"
-                    hint={recurringHint(c.key) ?? (NO_LIMIT_OK.includes(c.key) && !budgetOf(draft, c.key) ? "비워두면 예산 없이 기록만 해요" : undefined)} />
-                ))}
-                {noBudget.map((c) => (
-                  <p key={c.key} className="no-budget-note px-3 py-2.5 rounded-xl bg-toss-bg text-xs text-toss-sub leading-relaxed">
-                    ✉️ <b className="text-toss-text">{c.label}</b>는 예산 없이 쓴 만큼만 계산해요 (예상 저축액엔 들어가요)
-                  </p>
+                    hint={recurringHint(c.key)
+                      ?? (MONTH_ONLY.includes(c.key) ? `✉️ 경조사가 있는 달만 적어요 · ${period.m}월에만 쓰고 다음 달로 안 넘어가요` : undefined)
+                      ?? (NO_LIMIT_OK.includes(c.key) && !budgetOf(draft, c.key) ? "비워두면 예산 없이 기록만 해요" : undefined)} />
                 ))}
               </div>
             );
@@ -155,7 +155,12 @@ export function BudgetSheet({ period, budget, recurring, onOpenRecurring, onClos
           <input type="checkbox" checked={alsoDefault} onChange={(e) => setAlsoDefault(e.target.checked)} className="w-4 h-4 mt-0.5 rounded text-toss-blue focus:ring-toss-blue" />
           <span className="text-sm font-medium text-toss-sub leading-snug">
             다음 달에도 이 예산 쓰기
-            <span className="block text-xs font-normal">예산을 따로 정하지 않은 달에 자동으로 적용돼요</span>
+            <span className="block text-xs font-normal">
+              {alsoDefault ? "기본 예산도 이걸로 바뀌어서, 예산을 따로 정하지 않은 달에 자동으로 적용돼요" : `${period.m}월에만 저장돼요 · 기본 예산(다음 달)은 그대로예요`}
+            </span>
+            {!sameAsDefault && period.state !== "past" && (
+              <span className="month-only-note block text-xs font-normal text-toss-blue mt-0.5">지금 {period.m}월은 기본 예산과 다르게 따로 정해둔 예산이에요</span>
+            )}
           </span>
         </label>
       </form>
@@ -163,7 +168,7 @@ export function BudgetSheet({ period, budget, recurring, onOpenRecurring, onClos
   );
 }
 
-/** 통신비·교통비처럼 정해두기 어려운 항목은 0으로 둬도 돼요 (경조사비는 아예 예산 없이: NO_BUDGET) */
+/** 통신비·교통비처럼 정해두기 어려운 항목은 0으로 둬도 돼요 (경조사비는 그 달에만: MONTH_ONLY) */
 const NO_LIMIT_OK: string[] = ["livingTelecom", "livingTransport"];
 
 /** 수입이 어디로 가는지 막대 하나로 */

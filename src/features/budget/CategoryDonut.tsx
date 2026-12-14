@@ -2,7 +2,7 @@
 // - 아래 항목 이름을 누르면 도넛에 넣고 빼요 (뺀 항목은 회색 글씨) · 묶음 이름을 누르면 묶음째로
 // - 도넛 조각을 누르면 그 항목 기록을 보여줘요
 // - 고른 항목은 계정에 저장돼서 폰 · 웹이 같아요
-import { compactKRW } from "../../lib/format";
+import { compactKRW, formatShort } from "../../lib/format";
 
 export interface DonutCat {
   key: string;
@@ -98,12 +98,13 @@ export function CategoryDonut({ cats, groups, selected, showBudget, onToggle, on
         })}
         <div className="flex items-start gap-1">
           <button type="button" onClick={onToggleBudget} aria-pressed={showBudget}
-            className={`donut-group donut-budget-label shrink-0 w-12 py-1 text-left text-xs font-bold active:opacity-60 ${showBudget ? "text-toss-text" : "text-toss-muted"}`}>예산</button>
+            className={`donut-group donut-budget-label shrink-0 w-12 py-1 text-left text-xs font-bold active:opacity-60 ${showBudget ? "text-toss-text" : "text-toss-muted"}`}>남은<br />예산</button>
           <div className="flex flex-wrap items-center gap-x-1.5 min-w-0">
           <button type="button" onClick={onToggleBudget} aria-pressed={showBudget}
             className={`donut-chip donut-budget flex items-center gap-1 whitespace-nowrap px-2 py-1 rounded-lg text-xs transition active:scale-95 ${showBudget ? "bg-toss-bg text-toss-text" : "text-toss-muted"}`}>
             <span className="w-2 h-2 rounded-full shrink-0" style={{ background: showBudget ? REST : "transparent", boxShadow: showBudget ? "inset 0 0 0 1px rgb(var(--toss-sub) / 0.4)" : "inset 0 0 0 1.5px currentColor" }} />
-            {over ? <span className={showBudget ? "text-toss-red font-semibold" : ""}>예산 넘음</span> : "남은 예산"}
+            {/* 남은 예산(회색 조각)을 넣고 빼요 · 다 쓰고 넘었으면 얼마나 넘었는지 */}
+            {over ? <span className={showBudget ? "text-toss-red font-semibold" : ""}>없음 · {formatShort(spent - budget)} 넘었어요</span> : `${formatShort(budget - spent)} 남음`}
             {showBudget && !over && budget > 0 && <span className="text-toss-sub num">{share(rest)}</span>}
           </button>
           </div>

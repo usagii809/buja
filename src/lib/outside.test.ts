@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { computeAllowance, computeSummary } from "../features/budget/calc";
 import { getSpendTier } from "../features/quips/quips";
-import { budgetOf, inAllowance, normalizeBudget, normalizeCategory, ZERO_BUDGET } from "./categories";
+import { asDefaultBudget, budgetOf, inAllowance, normalizeBudget, normalizeCategory, ZERO_BUDGET } from "./categories";
 import { getPeriodInfo } from "./dates";
 import type { Transaction } from "./types";
 
@@ -15,9 +15,9 @@ describe("✉️ 경조사비는 가용 예산과 따로", () => {
   const txs = [tx("2026-12-10", "foodIngredients", 120000), tx("2026-12-13", "livingEvents", 600000)];
   const s = computeSummary(budget, txs, period);
 
-  it("요약: 변동지출 전체엔 들어가고, 페이스용 합계에선 빠져요 · 경조사비 예산은 있어도 0으로 (예산 없이)", () => {
+  it("요약: 변동지출 전체엔 들어가고, 페이스용 합계에선 빠져요 (그 달 경조사비 예산 10만 포함)", () => {
     expect(s.totalVariableSpent).toBe(720000);
-    expect(s.totalVariableBudget).toBe(600000);
+    expect(s.totalVariableBudget).toBe(700000);
     expect(s.paceSpent).toBe(120000);
     expect(s.paceBudget).toBe(600000);
     expect(s.usage.livingEvents).toBe(600000);
@@ -34,9 +34,9 @@ describe("✉️ 경조사비는 가용 예산과 따로", () => {
     expect(month.diff).toBeGreaterThan(0);
   });
 
-  it("✉️ 경조사비는 예산 없이: 저장된 값이 있어도 0 (불러올 때도 · 계산할 때도)", () => {
-    expect(budgetOf(budget, "livingEvents")).toBe(0);
-    expect(normalizeBudget({ livingEvents: 220000, foodCafe: 50000 })).toMatchObject({ livingEvents: 0, foodCafe: 50000 });
+  it("✉️ 경조사비 예산은 그 달에만: 기본 예산(다음 달)으로는 안 넘어가요", () => {
+    expect(budgetOf(budget, "livingEvents")).toBe(100000);
+    expect(asDefaultBudget(normalizeBudget({ livingEvents: 220000, foodCafe: 50000 }))).toMatchObject({ livingEvents: 0, foodCafe: 50000 });
   });
 
   it("오늘의 한마디 단계도 경조사비 빼고 (20% → 낮은 단계)", () => {

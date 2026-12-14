@@ -2,7 +2,7 @@ import { onAuthStateChanged, type User } from "firebase/auth";
 import { onSnapshot, type FirestoreError } from "firebase/firestore";
 import { useEffect, useMemo, useState } from "react";
 import { auth } from "../lib/firebase";
-import { applyCategoryConfig, getCategoryVersion, normalizeBudget, ZERO_BUDGET, type Budget } from "../lib/categories";
+import { applyCategoryConfig, getCategoryVersion, asDefaultBudget, normalizeBudget, ZERO_BUDGET, type Budget } from "../lib/categories";
 import { shiftMonth } from "../lib/dates";
 import type { Goal, LotteryTicket, Profile, Reaction, RecurringRule, Settlement, Transaction } from "../lib/types";
 import type { StreakRecord } from "../features/noSpend/calc";
@@ -53,7 +53,8 @@ export function useMonthData(ym: string, hist: HistoryFeed) {
 
   useEffect(() => onSnapshot(refs.defaultBudget(), (snap) => {
     setError(null);
-    setDefaultBudget(snap.exists() ? normalizeBudget(snap.data()) : ZERO_BUDGET);
+    // ✉️ 경조사비처럼 그 달에만 잡는 예산은 기본 예산에서 비워요 (예전에 옮겨진 값이 있어도)
+    setDefaultBudget(snap.exists() ? asDefaultBudget(normalizeBudget(snap.data())) : ZERO_BUDGET);
   }, (err) => setError(errorMessage(err))), []);
 
   useEffect(() => {
