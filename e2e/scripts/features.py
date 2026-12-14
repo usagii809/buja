@@ -33,11 +33,16 @@ async def main(width=390):
         await pg.goto(URL); await pg.wait_for_timeout(1500)
         await pg.evaluate(SEED); await pg.wait_for_timeout(800)
         tag=str(width)
+        # 🧭 v3 아래 탭: 항목별 예산 · 도넛은 분석 › 예산, 가용 예산 · 무지출 · 목표는 홈, 설정은 나
+        async def tab(name, sub=None):
+            await pg.locator(f"[data-tab={name}]").click(); await pg.wait_for_timeout(350)
+            if sub: await pg.locator(f"[data-sub={sub}]").click(); await pg.wait_for_timeout(350)
+        await tab("analysis", "budget")
 
         # 1. 덜 썼어요 👍 한 줄
         card = pg.locator(".category-donut").first
         await card.scroll_into_view_if_needed(); await pg.wait_for_timeout(300)
-        await pg.locator(".category-donut").first.locator("xpath=ancestor::*[contains(@class,'pt-4')][1]").screenshot(path=f"{OUT}/{tag}_donut.png")
+        await pg.locator(".category-donut").first.locator("xpath=ancestor::section[1]").screenshot(path=f"{OUT}/{tag}_donut.png")
         log("도넛 보임", await pg.locator(".category-donut .donut-seg").count() >= 4, str(await pg.locator(".category-donut .donut-seg").count()))
         pct = await pg.locator(".category-donut span.text-xl").inner_text()
         exp = await pg.evaluate("""() => { const t=document.querySelector('.category-donut .donut-sub').textContent; return t; }""")
@@ -77,16 +82,16 @@ async def main(width=390):
         await pg.wait_for_timeout(400)
         await pg.locator(".category-donut").first.screenshot(path=f"{OUT}/{tag}_donut2.png")
 
-        # 📊 항목별 예산도 하루 · 이번 주 · 이번 달을 따라가요
+        # 📊 분석 탭 항목별 예산: 이번 주 / 이번 달 (홈의 하루 · 이번 주 · 이번 달과 따로 · 처음엔 이번 달)
         row = lambda: pg.locator(".budget-row", has_text="식재료").first.inner_text()
+        mode0 = await pg.evaluate("()=>window.__store.get('ledgers/shared_household/profiles/u1').prefs?.periodMode||null")
         m_txt = await row(); m_lab = await pg.locator(".budget-scope").inner_text()
-        await pg.get_by_role("button", name="하루", exact=True).first.click(); await pg.wait_for_timeout(400)
-        d_txt = await row(); d_lab = await pg.locator(".budget-scope").inner_text()
         await pg.get_by_role("button", name="이번 주", exact=True).first.click(); await pg.wait_for_timeout(400)
-        w_lab = await pg.locator(".budget-scope").inner_text()
-        log("항목별: 이번 달은 한 달 · 하루와 이번 주는 이번 주 기준", "월" in m_lab and "이번 주" in d_lab and "이번 주" in w_lab and m_txt != d_txt, f"{m_lab}/{d_lab}/{w_lab} | {m_txt.splitlines()[-2:]} → {d_txt.splitlines()[-2:]}")
+        w_txt = await row(); w_lab = await pg.locator(".budget-scope").inner_text()
+        mode1 = await pg.evaluate("()=>window.__store.get('ledgers/shared_household/profiles/u1').prefs?.periodMode||null")
+        log("항목별: 처음엔 이번 달 · 이번 주로 바꿔도 홈 가용 예산은 그대로", "월" in m_lab and "이번 주" in w_lab and m_txt != w_txt and mode0 == mode1, f"{m_lab}/{w_lab} mode {mode0}→{mode1} | {m_txt.splitlines()[-2:]} → {w_txt.splitlines()[-2:]}")
         await pg.locator(".category-donut").first.screenshot(path=f"{OUT}/{tag}_donut_day.png")
-        await pg.get_by_role("button", name="이번 달", exact=True).first.click(); await pg.wait_for_timeout(400)
+        await pg.locator(".budget-scope").locator("xpath=ancestor::section[1]").locator("button[data-seg]").last.click(); await pg.wait_for_timeout(400)
 
         # 4. 항목 누르면 그 항목 기록
         await pg.locator(".budget-row", has_text="외식").first.click(); await pg.wait_for_timeout(500)
@@ -114,7 +119,8 @@ async def main(width=390):
         log("도넛 조각 누르면 내역", await pg.locator("[role=dialog]").count()==1)
         await pg.keyboard.press("Escape"); await pg.wait_for_timeout(400)
 
-        # 5. 무지출 달력 날짜 누르기
+        # 5. 무지출 달력 날짜 누르기 (홈)
+        await tab("home")
         day3 = pg.locator(".nospend-day").nth(2)
         await day3.scroll_into_view_if_needed(); await day3.click(); await pg.wait_for_timeout(400)
         t = await pg.locator("[role=dialog]").inner_text()
@@ -142,7 +148,7 @@ async def main(width=390):
         # 🔔 알림 켜짐은 계정 하나로: 다른 기기에서 켜면 이 기기도 켜짐 + '이 기기에서도 받기'
         await pg.evaluate("()=>{const S=window.__store,k='ledgers/shared_household/profiles/u1',v=S.get(k);S.set(k,{...v,prefs:{...(v.prefs||{}),pushOn:true}});window.__fire();}")
         await pg.wait_for_timeout(400)
-        await pg.click("[aria-label='내 프로필과 설정']"); await pg.wait_for_timeout(600)
+        await tab("me"); await pg.wait_for_timeout(300)
         sw = pg.locator("#notifyRow [role=switch]")
         if await sw.count():
             log("다른 기기에서 켠 알림 → 여기도 켜짐 · 이 기기에서도 받기", await sw.get_attribute("aria-checked")=="true" and await pg.locator("#pushHereBtn").count()==1)
@@ -155,7 +161,8 @@ async def main(width=390):
             if await pg.locator("[role=dialog]").count()==0: break
             await pg.keyboard.press("Escape"); await pg.wait_for_timeout(350)
 
-        # 1. 덜 썼어요 줄바꿈
+        # 1. 덜 썼어요 줄바꿈 (홈)
+        await tab("home")
         lines = await pg.evaluate("""() => { const el=document.querySelector('.allowance-diff .flex'); if(!el) return 'none'; const r=el.getBoundingClientRect(), box=el.closest('.allowance-diff').parentElement.getBoundingClientRect(); return {h:r.height, text:el.textContent, spill: Math.round(r.right-box.right)}; }""")
         log("덜/더 썼어요 한 줄 · 칸 밖으로 안 넘침", lines!='none' and (lines['h'] < 24 or width < 360) and lines['spill'] <= 0, str(lines))
         await pg.evaluate("window.scrollTo(0,0)"); await pg.wait_for_timeout(200)
@@ -206,7 +213,7 @@ async def main(width=390):
             await pg.keyboard.press("Escape"); await pg.wait_for_timeout(350)
 
         # 정기 결제 추가: 버튼 + 엔터 → 규칙 1개
-        await pg.click("[aria-label='내 프로필과 설정']"); await pg.wait_for_timeout(300); await pg.click("#openRecurringBtn"); await pg.wait_for_timeout(400)
+        await tab("me"); await pg.click("#openRecurringBtn"); await pg.wait_for_timeout(400)
         await pg.fill("#recMemo","두번구독"); await pg.fill("#recAmount","13900")
         await pg.click("#recSubmitBtn"); await pg.press("#recAmount","Enter"); await pg.wait_for_timeout(800)
         n = await pg.evaluate("()=>[...window.__store.entries()].filter(([k,v])=>k.includes('/recurring/')&&v.memo==='두번구독').length")
@@ -214,7 +221,8 @@ async def main(width=390):
         for _ in range(4):
             if await pg.locator("[role=dialog]").count()==0: break
             await pg.keyboard.press("Escape"); await pg.wait_for_timeout(350)
-        # 목표 모으기 두 번 누름 → 한 번만
+        # 목표 모으기 두 번 누름 → 한 번만 (홈)
+        await tab("home")
         before = await pg.evaluate("()=>window.__store.get('ledgers/shared_household/goals/g1').saved")
         g = pg.locator("button", has_text="신혼여행").filter(has_text="목표까지").first
         await g.scroll_into_view_if_needed(); await g.click(); await pg.wait_for_timeout(400)
@@ -244,7 +252,9 @@ async def update_dot():
         await pg.goto(URL); await pg.wait_for_timeout(1500)
         log("평소엔 빨간 점 없음", await pg.locator(".update-dot").count()==0)
         await pg.route("**/version.json*", lambda r: r.fulfill(status=200, content_type="application/json", body='{"version":"v9.9.99","builtAt":9999999999999}'))
-        await pg.click("[aria-label='내 프로필과 설정']"); await pg.wait_for_timeout(600)
+        # 나 탭(설정 화면)을 열고, 창(검색)을 하나 띄워둬요 → 창이 열려 있으면 새로고침 안 해요
+        await pg.locator("[data-tab=me]").click(); await pg.wait_for_timeout(400)
+        await pg.locator("[data-quick=search]").click(); await pg.wait_for_timeout(600)
         await pg.evaluate("window.__mark = 1; document.dispatchEvent(new Event('visibilitychange'))"); await pg.wait_for_timeout(1200)
         log("창이 열려 있으면 새로고침 안 하고 빨간 점만", await pg.evaluate("window.__mark")==1 and await pg.locator(".update-dot").count()==1)
         log("'새 버전이 나왔어요' 알림", await pg.get_by_text("새 버전(v9.9.99)이 나왔어요").count() > 0)

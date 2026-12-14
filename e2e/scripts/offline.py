@@ -14,6 +14,11 @@ async def main():
         pg = await ctx.new_page(); pg.set_default_timeout(5000)
         errs=[]; pg.on("pageerror", lambda e: errs.append(str(e)))
         await pg.goto(URL); await pg.wait_for_timeout(2000)
+        # 가짜 DB 기본 기록은 11월 날짜라, 이번 달 기록을 하나 넣어둬요 (12월 이후에도 '기록 눌러서 고치기'를 볼 수 있게)
+        await pg.evaluate("""()=>{const S=window.__store,B='ledgers/shared_household/',d=new Date(),p=n=>String(n).padStart(2,'0');
+          const date=d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate());
+          S.set(B+'transactions/offline1',{date,yearMonth:date.slice(0,7),category:'foodCafe',amount:4500,memo:'오프라인카페',spender:'태형',createdBy:'u1',createdAt:Date.now()});window.__fire();}""")
+        await pg.wait_for_timeout(500)
         before = await pg.locator(".offline-banner").count()
         await ctx.set_offline(True); await pg.wait_for_timeout(400)
         banner = await pg.locator(".offline-banner").inner_text()
@@ -21,7 +26,8 @@ async def main():
         sheet_opened = await pg.locator("[role=dialog]").count()
         body = await pg.locator("body").inner_text()
         await pg.screenshot(path=os.path.join(OUT, f"offline.png"))
-        # 기록 눌러서 수정 시도 → 저장 막힘
+        # 기록 눌러서 수정 시도 → 저장 막힘 (기록은 내역 탭)
+        await pg.locator("[data-tab=list]").click(); await pg.wait_for_timeout(400)
         row = pg.locator(".tx-row").first
         await row.click(); await pg.wait_for_timeout(400)
         await pg.fill("#expenseAmount", "9999"); await pg.locator("button[type=submit][form=expenseForm]").click(); await pg.wait_for_timeout(400)

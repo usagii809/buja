@@ -9,6 +9,8 @@ export interface Prefs {
   theme?: "light" | "dark";
   /** 가용 예산: 하루 · 이번 주 · 이번 달 */
   periodMode?: "day" | "week" | "month";
+  /** v3 분석 탭 항목별 예산: 이번 주 / 이번 달 (홈의 하루 · 이번 주 · 이번 달과 따로) */
+  catScope?: "week" | "month";
   /** 지출 흐름 그래프: 일별 · 주별 · 월별 / 몇 개월 */
   trendMode?: "day" | "week" | "month";
   trendMonths?: number;

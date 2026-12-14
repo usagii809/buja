@@ -91,7 +91,7 @@ export function LiveBanner({ note, onOpen, onDone }: { note: LiveNote | null; on
   const x = leaving === "right" ? "110%" : leaving === "left" ? "-110%" : `${dx}px`;
   const fade = leaving ? 0 : Math.max(0.35, 1 - Math.abs(dx) / 260);
   return (
-    <div className="fixed left-0 right-0 bottom-[9.25rem] z-[65] flex justify-center px-4 pointer-events-none" style={{ marginBottom: "env(safe-area-inset-bottom)" }}>
+    <div className="fixed left-0 right-0 bottom-[8.5rem] z-[65] flex justify-center px-4 pointer-events-none" style={{ marginBottom: "env(safe-area-inset-bottom)" }}>
       <div key={note.id} className="animate-live-in w-full max-w-sm">
         <button type="button" aria-live="polite" aria-label={`${note.title}. 누르면 같이 보기, 옆으로 밀면 닫기`}
           onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onClick={onClick}

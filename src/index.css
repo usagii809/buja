@@ -227,21 +227,13 @@ html.dark [class*="to-yellow-"]:not(.to-yellow-500), html.dark [class*="to-pink-
 }
 .animate-row-in { animation: row-in 1.2s cubic-bezier(0.22, 1, 0.36, 1); }
 
-/* ── 움직임: 설정의 바로 가기로 카드까지 내려가면 그 카드가 살짝 빛나요 ── */
-@keyframes jump-flash {
-  0%, 30% { box-shadow: 0 0 0 3px rgb(var(--toss-blue) / 0.55); }
-  100% { box-shadow: 0 0 0 3px rgb(var(--toss-blue) / 0); }
-}
-.jump-flash { animation: jump-flash 1.6s ease-out; }
-.jump-target { scroll-margin-top: 12px; }
-
 /* ── 움직임: 탭(하루 · 이번 주 · 이번 달) 고르는 하얀 칸이 미끄러져요 ── */
 .seg-pill {
   transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), width 0.28s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .animate-sheet-down, .animate-backdrop-in, .animate-backdrop-out, .animate-row-in, .jump-flash { animation: none; }
+  .animate-sheet-down, .animate-backdrop-in, .animate-backdrop-out, .animate-row-in { animation: none; }
   .animate-sheet-down, .animate-backdrop-out { opacity: 0; }
   .seg-pill { transition: none; }
 }

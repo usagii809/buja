@@ -28,6 +28,8 @@ function download(blob: Blob, filename: string) {
 }
 
 interface Props {
+  /** v3: '나' 탭 화면으로 (창 말고 페이지) */
+  page?: boolean;
   /** 새 버전 알림(빨간 점)을 보고 열었는지 */
   toVersion?: boolean;
   uid: string;
@@ -53,7 +55,7 @@ export interface QuickAction {
   run: () => void;
 }
 
-export function SettingsSheet({ uid, me, nameLocked, email, ym, txs, defaultBudget, rules, onOpenRecurring, onOpenCategories, onClose, toVersion, quick = [] }: Props) {
+export function SettingsSheet({ uid, me, nameLocked, email, ym, txs, defaultBudget, rules, onOpenRecurring, onOpenCategories, onClose, toVersion, quick = [], page }: Props) {
   // 🔴 빨간 점을 보고 들어왔으면 맨 아래 '지금 업데이트'로 바로 내려가요
   useEffect(() => {
     if (!toVersion) return;
@@ -149,9 +151,8 @@ export function SettingsSheet({ uid, me, nameLocked, email, ym, txs, defaultBudg
     : "통신비·구독료처럼 매달 나가는 돈을 알아서 기록하고 고정지출로 계산해요";
 
   const item = "w-full py-3 px-4 rounded-2xl bg-toss-bg hover:bg-gray-200/70 text-left flex items-center justify-between transition";
-  return (
-    <Sheet title="설정" subtitle={email || "로그인됨"} onClose={onClose}
-      footer={<button type="button" onClick={logout} className="w-full py-3 rounded-2xl bg-red-50 hover:bg-red-100 text-toss-red text-sm font-bold transition">로그아웃</button>}>
+  const logoutBtn = <button type="button" onClick={logout} className="w-full py-3 rounded-2xl bg-red-50 hover:bg-red-100 text-toss-red text-sm font-bold transition">로그아웃</button>;
+  const body = (
       <div className="space-y-2.5">
         {/* 내 프로필 */}
         <div className="p-4 rounded-2xl bg-toss-bg flex items-center gap-4">
@@ -236,6 +237,21 @@ export function SettingsSheet({ uid, me, nameLocked, email, ym, txs, defaultBudg
           onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) importJson(f); }} />
         <VersionRow />
       </div>
+  );
+  // 🧭 v3 '나' 탭: 창 대신 화면에 바로 (하얀 카드 한 장 · 맨 아래 로그아웃)
+  if (page) return (
+    <section className="settings-page bg-white rounded-3xl p-5 shadow-sm mb-4">
+      <div className="mb-4">
+        <h2 className="text-lg font-bold text-toss-text">설정</h2>
+        <p className="text-xs text-toss-sub mt-0.5">{email || "로그인됨"}</p>
+      </div>
+      {body}
+      <div className="mt-4">{logoutBtn}</div>
+    </section>
+  );
+  return (
+    <Sheet title="설정" subtitle={email || "로그인됨"} onClose={onClose} footer={logoutBtn}>
+      {body}
     </Sheet>
   );
 }

@@ -37,7 +37,6 @@ import { breaksDiningBan, diningBanDays, upcomingDiningBan } from "./features/lo
 import { buildRefundIndex } from "./features/expenses/refunds";
 import { LotterySheet } from "./features/lottery/LotterySheet";
 import { QuipBubble } from "./features/quips/QuipBubble";
-import { Avatar } from "./ui/Avatar";
 import { ReportSection } from "./features/report/ReportSection";
 import { SettingsSheet, type QuickAction } from "./features/settings/SettingsSheet";
 import { CategorySheet } from "./features/settings/CategorySheet";
@@ -54,6 +53,7 @@ import { isOurDay } from "./features/fun/eggs";
 import { useFeedback } from "./ui/feedback";
 import { SHEET_EXIT_MS, SheetExitContext, SheetNavContext } from "./ui/Sheet";
 import { MonthSkeleton, TopProgress } from "./ui/Loading";
+import { SubTabs, TABS, TabBar, type AnalysisTab, type Tab } from "./ui/TabBar";
 
 type SheetKind =
   | { type: "expense"; tx?: Transaction; refundFor?: Transaction; copyFrom?: Transaction }
@@ -61,7 +61,6 @@ type SheetKind =
   | { type: "year"; year: number }
   | { type: "categories" }
   | { type: "budget" }
-  | { type: "settings"; toVersion?: boolean }
   | { type: "recurring" }
   | { type: "lottery" }
   | { type: "coupons" }
@@ -85,6 +84,20 @@ function Dashboard({ user }: { user: User }) {
   const { toast } = useFeedback();
   const now = useNow();
   const [ym, setYm] = useState(() => todayYm());
+  // 🧭 v3 아래 탭: 고른 탭은 이 창에서만 기억해요 (자동 업데이트로 다시 열려도 같은 탭)
+  const [tab, setTabState] = useState<Tab>(() => {
+    try { const t = sessionStorage.getItem("buja.tab") as Tab | null; return t && TABS.includes(t) ? t : "home"; } catch { return "home"; }
+  });
+  const [aTab, setATabState] = useState<AnalysisTab>(() => {
+    try { const t = sessionStorage.getItem("buja.atab") as AnalysisTab | null; return t && ["budget", "compare", "trend", "report"].includes(t) ? t : "budget"; } catch { return "budget"; }
+  });
+  const setTab = useCallback((t: Tab, sub?: AnalysisTab) => {
+    setTabState(t);
+    if (sub) setATabState(sub);
+    window.scrollTo(0, 0);
+    try { sessionStorage.setItem("buja.tab", t); if (sub) sessionStorage.setItem("buja.atab", sub); } catch { /* 저장 못 해도 괜찮아요 */ }
+  }, []);
+  const setATab = (sub: AnalysisTab) => setTab("analysis", sub);
   const [sheet, setSheet] = useState<OpenSheet>(null);
   /** 한 단계 뒤로 (이전 창이 없으면 닫기) */
   const closeSheet = useCallback(() => setSheet((s) => s?.back ?? null), []);
@@ -463,8 +476,7 @@ function Dashboard({ user }: { user: User }) {
   // 홈 카드들 (이번 달 / 지난달 화면에서 순서만 달라요)
   const reportEl = (
     <ReportSection period={period} s={summary} txs={txs} prevTxs={prevTxs} now={now} noSpendStart={noSpendStart}
-      onOpenLastMonth={() => setYm(shiftMonth(todayYm(now), -1))}
-      insights={insights && period.state === "past" ? <InsightCard data={insights} embedded /> : null}
+      onOpenLastMonth={() => { setYm(shiftMonth(todayYm(now), -1)); setTab("analysis", "report"); }}
       settle={period.state === "past" && viewedSettle.loaded && (viewedSettle.settlement || canSettle(settleOptions(summary), txs.length > 0))
         ? <SettlePanel key={ym} ym={ym} options={settleOptions(summary)} settlement={viewedSettle.settlement} goals={shared.goals} myName={me?.name} onNewGoal={newGoal} />
         : null} />
@@ -475,47 +487,28 @@ function Dashboard({ user }: { user: User }) {
   const savingsEl = <SavingsCard s={summary} period={period} onEditBudget={() => setSheet({ type: "budget" })} />;
   const openRecurring = () => setSheet({ type: "recurring" });
 
-  // 🚀 설정의 바로 가기: 창을 닫고 그 카드까지 내려가서 살짝 빛나요
-  // (창이 열려 있는 동안은 화면이 고정돼 있어서, 창이 완전히 닫힌 뒤에 내려가요)
-  const jumpTo = (id: string) => {
-    setSheet(null);
-    const started = Date.now();
-    const go = () => {
-      if (document.body.style.position === "fixed" && Date.now() - started < 1500) { requestAnimationFrame(go); return; }
-      const el = document.getElementById(id);
-      if (!el) return;
-      const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-      el.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
-      const card = (el.querySelector("section") as HTMLElement | null) ?? el;
-      card.classList.remove("jump-flash"); void card.offsetWidth; card.classList.add("jump-flash");
-      setTimeout(() => card.classList.remove("jump-flash"), 1700);
-    };
-    requestAnimationFrame(go);
-  };
+  // 🚀 '나' 탭의 바로 가기 (탭으로 한 번에 가는 건 빼고, 창을 여는 것만)
   const quick: QuickAction[] = [
-    { key: "expense", emoji: "✏️", label: "지출 기록", run: () => { if (offlineBlocked()) return; setSheet({ type: "expense" }); } },
     { key: "budget", emoji: "💰", label: "예산 설정", run: () => setSheet({ type: "budget" }) },
-    { key: "goals", emoji: "🎯", label: "저축 목표", run: () => jumpTo("jump-goals") },
+    { key: "coupons", emoji: "🎟️", label: "쿠폰함", run: () => setSheet({ type: "coupons" }) },
     { key: "year", emoji: "📅", label: "연간 결산", run: () => setSheet({ type: "year", year: period.y }) },
-    { key: "list", emoji: "📋", label: "지출 내역", run: () => jumpTo("jump-list") },
-    { key: "trend", emoji: "📈", label: "지출 흐름", run: () => jumpTo("jump-trend") },
-    period.state === "current" && insights
-      ? { key: "insight", emoji: "📊", label: "카테고리 비교", run: () => jumpTo("jump-insight") }
-      : { key: "nospend", emoji: "🌱", label: "무지출", run: () => jumpTo("jump-nospend") },
-    { key: "coupons", emoji: "🎟️", label: "쿠폰함", run: () => setSheet({ type: "coupons" }) }
+    { key: "search", emoji: "🔍", label: "전체 검색", run: () => setSheet({ type: "search", state: { ...DEFAULT_SEARCH, query: "" } }) }
   ];
   // 지난 달이면 그 달 말일 기준으로 (그 뒤에 만든 목표는 빼요 · 예: 11월에 만든 비트코인은 10월 화면에 없어요)
   const goalsAsOfTs = period.state === "past" ? new Date(Number(ym.slice(0, 4)), Number(ym.slice(5)), 1).getTime() : null;
   const goalsForPlan = goalsAsOfTs ? goalsAsOf(shared.goals, goalsAsOfTs) : shared.goals;
   const goalsEl = (
-    <div id="jump-goals" className="jump-target"><GoalsCard goals={shared.goals} asOf={goalsAsOfTs} planned={planned} now={now}
+    <GoalsCard goals={shared.goals} asOf={goalsAsOfTs} planned={planned} now={now}
       plan={period.state === "future" ? null : monthlyPlan(goalsForPlan, summary.income, summary.fixedTotal, summary.totalVariableBudget, summary.totalVariableSpent, period.state === "current" ? period.daysLeft : null)} onOpen={(g) => openGoal(g)}
-      onNew={() => setSheet({ type: "goal", goalId: null, mode: "edit" })} /></div>
+      onNew={() => setSheet({ type: "goal", goalId: null, mode: "edit" })} />
   );
-  const budgetEl = <BudgetCard budget={month.budget} s={summary} period={period} txs={txs} prevTxs={prevTxs}
-    onOpenCategory={(categories, title) => setSheet({ type: "txlist", title, ym, categories })} onEditBudget={() => setSheet({ type: "budget" })}
-    recurring={recMonth} onOpenRecurring={openRecurring} />;
-  const trendEl = <div ref={trendRef} id="jump-trend" className="jump-target"><TrendCard period={period} spentSoFar={summary.totalVariableSpent} prevTxs={prevTxs} ym={ym} txs={txs} recentTxs={recentHousehold} pendingBefore={olderPending} today={toDateStr(now)} /></div>;
+  // 홈 탭: 가용 예산 두 칸 / 분석 탭: 항목별 예산 (하루 · 이번 주 · 이번 달은 계정에 저장돼서 둘이 같이 움직여요)
+  const budgetProps = { budget: month.budget, s: summary, period, txs, prevTxs,
+    onOpenCategory: (categories: string[], title: string) => setSheet({ type: "txlist", title, ym, categories }),
+    onEditBudget: () => setSheet({ type: "budget" }), recurring: recMonth, onOpenRecurring: openRecurring };
+  const allowanceEl = <BudgetCard {...budgetProps} part="allowance" />;
+  const categoriesEl = <BudgetCard {...budgetProps} part="categories" />;
+  const trendEl = <div ref={trendRef}><TrendCard period={period} spentSoFar={summary.totalVariableSpent} prevTxs={prevTxs} ym={ym} txs={txs} recentTxs={recentHousehold} pendingBefore={olderPending} today={toDateStr(now)} /></div>;
   const yearEl = (
     <button type="button" id="openYearBtn" onClick={() => setSheet({ type: "year", year: period.y })}
       className="w-full mb-4 px-5 py-4 rounded-3xl bg-white shadow-sm border border-toss-border/60 flex items-center justify-between active:scale-[0.99] transition">
@@ -526,20 +519,21 @@ function Dashboard({ user }: { user: User }) {
       <span className="text-sm font-bold text-toss-blue">보기 →</span>
     </button>
   );
-  const noSpendEl = <div id="jump-nospend" className="jump-target"><NoSpendCard period={period} txs={txs} prevTxs={prevTxs} now={now} start={noSpendStart} best={best}
-    onOpenDay={(date) => setSheet({ type: "txlist", title: `${Number(date.slice(5, 7))}월 ${Number(date.slice(8))}일`, ym, date })} /></div>;
+  const noSpendEl = <NoSpendCard period={period} txs={txs} prevTxs={prevTxs} now={now} start={noSpendStart} best={best}
+    onOpenDay={(date) => setSheet({ type: "txlist", title: `${Number(date.slice(5, 7))}월 ${Number(date.slice(8))}일`, ym, date })} />;
   return (
     <>
     {/* 🌱 이 달 기록 · 예산을 처음 받을 때까지 로딩 화면, 받으면 스르륵 걷혀요 */}
     <Splash done={booted} />
     {/* ⏳ 오래된 달로 넘겨서 그 달 기록을 받는 중이면 맨 위에 얇은 막대가 왔다 갔다 */}
     <TopProgress show={booted && !month.txsLoaded} />
-    <div className={`max-w-lg mx-auto px-4 pt-3 pb-10 ${booted ? "animate-app-in" : "opacity-0"}`}>
+    <div className={`max-w-lg mx-auto px-4 pt-3 ${booted ? "animate-app-in" : "opacity-0"}`} style={{ paddingBottom: "calc(6.5rem + env(safe-area-inset-bottom))" }}>
       {offline && (
         <div role="status" className="offline-banner sticky top-0 z-40 -mx-4 mb-2 px-4 py-2 bg-gray-900 text-white text-xs font-bold text-center" style={{ paddingTop: "max(0.5rem, env(safe-area-inset-top))" }}>
           📴 오프라인 모드 · 보기만 할 수 있어요
         </div>
       )}
+      {tab !== "me" && (
       <header className="flex items-center justify-between py-2 mb-3">
         <div>
           <span onClick={onTitleTap} className="text-sm font-bold text-toss-blue tracking-tight select-none">태형이와 경은이의 부자 되기 프로젝트!!</span>
@@ -559,16 +553,16 @@ function Dashboard({ user }: { user: User }) {
           💌
           {unseen > 0 && <span className="feed-badge absolute -top-1 -right-1 min-w-5 h-5 px-1 rounded-full bg-toss-red text-white text-[11px] font-bold flex items-center justify-center num">{unseen > 9 ? "9+" : unseen}</span>}
         </button>
-        <button type="button" aria-label="내 프로필과 설정" onClick={() => setSheet({ type: "settings", toVersion: updateReady })}
-          className="relative w-12 h-12 shrink-0 rounded-full active:scale-95 transition">
-          <Avatar profile={me} size={48} className="ring-2 ring-white shadow-sm" />
-          {/* 🔴 새 버전이 있으면 빨간 점 → 설정 맨 아래 '지금 업데이트' */}
-          {updateReady && <span className="update-dot absolute top-0 right-0 w-3.5 h-3.5 rounded-full bg-toss-red ring-2 ring-white dark:ring-[rgb(var(--toss-bg))]" aria-label="새 버전이 있어요" />}
-        </button>
         </div>
-
       </header>
+      )}
 
+      {tab === "me" ? (
+        <div className="pt-2">
+          <SettingsSheet page uid={user.uid} me={me} toVersion={updateReady} nameLocked={!!emailName} email={user.email} ym={ym} txs={month.txs} defaultBudget={month.defaultBudget} rules={shared.recurring}
+            onOpenRecurring={openRecurring} onOpenCategories={() => setSheet({ type: "categories" })} onClose={() => setTab("home")} quick={quick} />
+        </div>
+      ) : (
       <div ref={monthRef}>
       {offline && month.txsLoaded && txs.length === 0 && (
         <div className="offline-empty mb-4 p-3.5 rounded-2xl bg-toss-bg border border-toss-border text-sm text-toss-sub leading-relaxed">
@@ -577,50 +571,71 @@ function Dashboard({ user }: { user: User }) {
       )}
       {month.error && <div className="mb-4 p-3.5 rounded-2xl bg-red-50 border border-red-200 text-sm text-toss-red font-medium leading-relaxed">{month.error}</div>}
 
-      {booted && !month.txsLoaded ? <MonthSkeleton /> : <>
-      <QuipBubble s={summary} period={period} now={now}
-        override={jackpotToday ? { text: "🍗🍺 오늘은 복권 1등! 묻지도 따지지도 않고 치맥 GO GO!", fx: { kind: "pop", emojis: ["🍗", "🍺"] } } : null}
-        ban={todayBan ? { to: todayBan.to, by: todayBan.by } : null} />
-      {/* 이번 달: 날마다 바뀌는 정보(예산 · 무지출 · 복권 · 흐름)를 위로, 예산을 안 바꾸면 그대로인 저축 계획은 아래로.
-          지난달: 결과(성적표 · 정산 · 모은 돈)가 먼저 */}
-      {period.state === "current" ? (
+      {tab === "list" ? (
+        <TransactionList loading={!month.txsLoaded} txs={month.txs} ym={ym} now={now} refundIndex={refundIndex} onEdit={(tx) => setSheet({ type: "expense", tx })}
+          onSearchAll={(query) => setSheet({ type: "search", state: { ...DEFAULT_SEARCH, query } })} />
+      ) : booted && !month.txsLoaded ? <MonthSkeleton /> : tab === "analysis" ? (
         <>
-          <LotteryCard uid={user.uid} today={today} tickets={tickets} profiles={shared.profiles} ban={todayBan} nextBan={nextBan} banBroken={banBroken} couponCount={myCoupons}
-            onOpen={() => setSheet({ type: "lottery" })} onOpenCoupons={() => setSheet({ type: "coupons" })} />
-          {reportEl /* 이번 달엔 '지난달 성적표 나왔어요' 알림만 (안 본 경우) */}
-          {prevSettleEl}
-          {budgetEl}
-          {noSpendEl}
-          {trendEl}
-          {insights && <div id="jump-insight" className="jump-target"><InsightCard data={insights} /></div>}
-          {savingsEl}
-          {goalsEl}
-          {yearEl}
+          <SubTabs value={aTab} onChange={setATab} />
+          {aTab === "budget" && <>{categoriesEl}{savingsEl}</>}
+          {aTab === "compare" && (insights ? <InsightCard data={insights} /> : (
+            <div className="insight-empty mb-4 p-5 rounded-3xl bg-white text-sm text-toss-sub leading-relaxed">
+              {period.state === "future" ? "다음 달은 아직 비교할 게 없어요" : "비교할 지난 달 기록이 아직 없어요. 한 달 쓰고 나면 여기서 같이 봐요"}
+            </div>
+          ))}
+          {aTab === "trend" && trendEl}
+          {aTab === "report" && <>
+            {period.state === "past" ? reportEl : (
+              <button type="button" onClick={() => setYm(shiftMonth(todayYm(now), -1))}
+                className="last-report w-full mb-4 px-5 py-4 rounded-3xl bg-white shadow-sm border border-toss-border/60 flex items-center justify-between active:scale-[0.99] transition">
+                <span className="text-left">
+                  <span className="block text-base font-bold text-toss-text">📋 {Number(shiftMonth(todayYm(now), -1).slice(5))}월 성적표 · 정산</span>
+                  <span className="block text-xs text-toss-sub mt-0.5">지난달 얼마나 모았는지 · 남은 돈 정산</span>
+                </span>
+                <span className="text-sm font-bold text-toss-blue">보기 →</span>
+              </button>
+            )}
+            {yearEl}
+          </>}
         </>
       ) : (
         <>
-          {reportEl}
-          {prevSettleEl}
-          {savingsEl}
-          {goalsEl}
-          {budgetEl}
-          {trendEl}
-          {yearEl}
-          {noSpendEl}
+          <QuipBubble s={summary} period={period} now={now}
+            override={jackpotToday ? { text: "🍗🍺 오늘은 복권 1등! 묻지도 따지지도 않고 치맥 GO GO!", fx: { kind: "pop", emojis: ["🍗", "🍺"] } } : null}
+            ban={todayBan ? { to: todayBan.to, by: todayBan.by } : null} />
+          {/* 🏠 홈: 이번 달은 날마다 바뀌는 것(복권 · 가용 예산 · 무지출)과 목표 / 지난 달은 성적표 바로가기 · 모은 돈이 먼저 */}
+          {period.state === "current" ? (
+            <>
+              <LotteryCard uid={user.uid} today={today} tickets={tickets} profiles={shared.profiles} ban={todayBan} nextBan={nextBan} banBroken={banBroken} couponCount={myCoupons}
+                onOpen={() => setSheet({ type: "lottery" })} onOpenCoupons={() => setSheet({ type: "coupons" })} />
+              {reportEl /* '지난달 성적표 나왔어요' 알림 (안 본 경우) */}
+              {prevSettleEl}
+              {allowanceEl}
+              {noSpendEl}
+              {goalsEl}
+            </>
+          ) : (
+            <>
+              {period.state === "past" && txs.length > 0 && (
+                <button type="button" onClick={() => setTab("analysis", "report")}
+                  className="open-report w-full text-left mb-4 p-4 rounded-3xl bg-toss-blue text-white shadow-sm active:scale-[0.99] transition">
+                  <p className="text-base font-bold">📋 {period.m}월 성적표 · 정산</p>
+                  <p className="text-sm text-white/80 mt-0.5">분석 › 결산에서 볼 수 있어요 →</p>
+                </button>
+              )}
+              {savingsEl}
+              {goalsEl}
+              {allowanceEl}
+              {noSpendEl}
+            </>
+          )}
         </>
       )}
-      </>}
-      <div id="jump-list" className="jump-target"><TransactionList loading={!month.txsLoaded} txs={month.txs} ym={ym} now={now} refundIndex={refundIndex} onEdit={(tx) => setSheet({ type: "expense", tx })}
-        onSearchAll={(query) => setSheet({ type: "search", state: { ...DEFAULT_SEARCH, query } })} /></div>
       </div>
+      )}
 
-      <div className="fixed bottom-5 left-0 right-0 z-30 flex justify-center pointer-events-none px-4" style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
-        <button type="button" aria-disabled={offline || undefined} onClick={() => { if (offlineBlocked()) return; setSheet({ type: "expense" }); }}
-          className={`pointer-events-auto flex items-center gap-2 px-6 py-3.5 rounded-full text-white text-base font-bold shadow-lg active:scale-95 transition ${offline ? "bg-gray-400 shadow-black/10" : "bg-toss-blue hover:bg-toss-blueDark shadow-blue-500/30"}`}>
-          <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.6" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" /></svg>
-          <span>지출 기록</span>
-        </button>
-      </div>
+      <TabBar tab={tab} onTab={(t) => setTab(t)} offline={offline} me={me} dot={updateReady}
+        onAdd={() => { if (offlineBlocked()) return; setSheet({ type: "expense" }); }} />
 
       <LiveBanner note={sheet?.type === "feed" ? null : liveQueue[0] || null} onOpen={() => { setLiveQueue([]); openFeed(); }}
         onDone={() => setLiveQueue((q) => q.slice(1))} />
@@ -635,10 +650,6 @@ function Dashboard({ user }: { user: User }) {
       )}
       {view?.type === "budget" && <BudgetSheet period={period} budget={month.budget} recurring={recMonth}
         onOpenRecurring={() => openOver({ type: "recurring" })} onClose={closeSheet} />}
-      {view?.type === "settings" && (
-        <SettingsSheet uid={user.uid} me={me} toVersion={view.toVersion} nameLocked={!!emailName} email={user.email} ym={ym} txs={month.txs} defaultBudget={month.defaultBudget} rules={shared.recurring}
-          onOpenRecurring={() => openOver({ type: "recurring" })} onOpenCategories={() => openOver({ type: "categories" })} onClose={closeSheet} quick={quick} />
-      )}
       {view?.type === "categories" && <CategorySheet config={shared.categoryConfig} onClose={closeSheet} />}
       {view?.type === "txlist" && (() => {
         const v = view;

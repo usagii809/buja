@@ -50,15 +50,32 @@ async def run(width, scheme):
             for _ in range(4):
                 if await dlg.count()==0: return
                 await pg.keyboard.press("Escape"); await pg.wait_for_timeout(350)
+        # 🧭 v3 아래 탭: home · list · analysis · me
+        async def tab(name, sub=None):
+            await pg.locator(f"[data-tab={name}]").click(); await pg.wait_for_timeout(350)
+            if sub: await pg.locator(f"[data-sub={sub}]").click(); await pg.wait_for_timeout(350)
         async def no_hscroll():
             w = await pg.evaluate("document.documentElement.scrollWidth - window.innerWidth")
             return True if w <= 1 else f"가로 넘침 {w}px"
         await step(f"[{tag}] 첫 화면 · 로딩 걷힘", pg.evaluate("document.querySelectorAll('.splash').length===0"))
         await step(f"[{tag}] 가로 넘침 없음(홈)", no_hscroll())
         await pg.screenshot(path=os.path.join(OUT, f"{tag}_home.png"), full_page=True)
+        # 탭마다 가로 넘침 · 화면 남김
+        async def tabs_ok():
+            bad = []
+            for name, sub in [("list", None), ("analysis", "budget"), ("analysis", "compare"), ("analysis", "trend"), ("analysis", "report"), ("me", None)]:
+                await tab(name, sub)
+                h = await no_hscroll()
+                if h is not True: bad.append(f"{name}/{sub}: {h}")
+                await pg.screenshot(path=os.path.join(OUT, f"{tag}_tab_{name}{'_'+sub if sub else ''}.png"), full_page=True)
+            cur = await pg.locator("[data-tab=me]").get_attribute("aria-current")
+            await tab("home")
+            return (not bad and cur == "page") or " | ".join(bad) or f"aria-current={cur}"
+        await step(f"[{tag}] 아래 탭 5칸 · 가로 넘침 없음", tabs_ok())
 
         # 지출 기록 (계산식)
         async def add_expense():
+            await tab("list")  # 기록은 내역 탭에서 확인 (＋는 어느 탭에서나)
             await pg.get_by_role("button", name="지출 기록").click(); await pg.wait_for_timeout(400)
             await pg.fill("#expenseAmount", "12000+3000")
             await pg.fill("#expenseMemo", "스모크카페")
@@ -87,10 +104,14 @@ async def run(width, scheme):
         # 수정
         async def edit():
             await pg.locator(".tx-row", has_text="스모크카페").first.click(); await pg.wait_for_timeout(400)
-            await pg.fill("#expenseAmount", "16000")
+            # 금액 칸은 누르면 커서가 맨 뒤로 가요(+3000 이어 쓰기용) → fill은 '15,000' 뒤에 붙여서 15억이 돼요.
+            # 그래서 누르고 → 전체 선택 → 새로 써요 (예전 검사는 "16,000"이 들어 있기만 보면 통과라 못 잡았어요)
+            await pg.wait_for_function("()=>{const e=document.querySelector('#expenseAmount'); return e && e.value.replace(/[^0-9]/g,'')==='15000'}")
+            await pg.locator("#expenseAmount").click(); await pg.wait_for_timeout(120)
+            await pg.keyboard.press("Control+A"); await pg.keyboard.type("16000")
             await pg.locator("button[type=submit][form=expenseForm]").click(); await pg.wait_for_timeout(700)
             t = await pg.locator(".tx-row", has_text="스모크카페").first.inner_text()
-            return "16,000" in t or t[:80]
+            return ("16,000" in t and "016,000" not in t) or t[:80]
         await step(f"[{tag}] 기록 수정", edit())
         # 지우기 + 되돌리기
         async def delete_undo():
@@ -115,18 +136,34 @@ async def run(width, scheme):
             left = await dlg.count()
             return (c>=1 and h is True and extra is True and left==0) or f"opened={c} hscroll={h} check={extra} left={left}"
         async def has_notify(): return await pg.locator("#notifyRow").count()==1
-        await step(f"[{tag}] 설정", open_close("settings", lambda: pg.click("[aria-label='내 프로필과 설정']"), has_notify, "settings"))
-        async def cat_back():
-            await pg.click("[aria-label='내 프로필과 설정']"); await pg.wait_for_timeout(400)
+        async def settings_tab():
+            await tab("me")
+            ok = await has_notify() and await pg.locator(".settings-page").count()==1 and await dlg.count()==0
+            h = await no_hscroll()
+            await pg.screenshot(path=os.path.join(OUT, f"{tag}_settings.png"), full_page=True)
+            return (ok and h is True) or f"page={ok} hscroll={h}"
+        await step(f"[{tag}] 나 탭 = 설정 화면", settings_tab())
+        async def cat_open():
+            await tab("me")
             await pg.click("#openCategoriesBtn"); await pg.wait_for_timeout(400)
+            t1 = await pg.locator("[role=dialog] h3").first.inner_text()
+            await close_all()
+            still = await pg.locator(".settings-page").count()==1
+            return ("카테고리" in t1 and still) or f"{t1} still={still}"
+        await step(f"[{tag}] 나 → 카테고리 관리 열고 닫기", cat_open())
+        async def rec_back():
+            await tab("me")
+            await pg.locator("[data-quick=budget]").click(); await pg.wait_for_timeout(400)
+            await pg.locator("[role=dialog] .recurring-fixed button").first.click(); await pg.wait_for_timeout(400)
             t1 = await pg.locator("[role=dialog] h3").first.inner_text()
             await pg.click("[role=dialog] [aria-label='뒤로']"); await pg.wait_for_timeout(400)
             t2 = await pg.locator("[role=dialog] h3").first.inner_text()
             await close_all()
-            return ("카테고리" in t1 and "설정" in t2) or f"{t1} -> {t2}"
-        await step(f"[{tag}] 설정 → 카테고리 → ‹ 뒤로", cat_back())
+            return ("정기 결제" in t1 and "예산" in t2) or f"{t1} -> {t2}"
+        await step(f"[{tag}] 예산 설정 → 정기 결제 → ‹ 뒤로", rec_back())
         async def hist_back():
-            await pg.click("[aria-label='내 프로필과 설정']"); await pg.wait_for_timeout(400)
+            await tab("home")
+            await pg.click("[aria-label='전체 기간 검색']"); await pg.wait_for_timeout(400)
             await pg.go_back(); await pg.wait_for_timeout(500)
             return (await dlg.count()==0 and ("localhost" in pg.url or URL in pg.url)) or f"dialogs={await dlg.count()} url={pg.url}"
         await step(f"[{tag}] 휴대폰 뒤로가기로 시트 닫기", hist_back())
@@ -138,21 +175,26 @@ async def run(width, scheme):
             await close_all()
             return ("1" in t) or t[:80]
         await step(f"[{tag}] 검색어 결과", search_q())
+        await tab("home")
         await step(f"[{tag}] 같이 보기", open_close("feed", lambda: pg.click("[aria-label='같이 보기']"), None, "feed"))
         await step(f"[{tag}] 복권", open_close("lottery", lambda: pg.click("[aria-label='오늘의 복권 열기']"), None, "lottery"))
         await step(f"[{tag}] 쿠폰함", open_close("coupons", lambda: pg.click("[aria-label='쿠폰함 열기']"), None, "coupons"))
         async def budget():
+            await tab("analysis", "budget")
             await pg.get_by_role("button", name="예산 설정").first.click()
         await step(f"[{tag}] 예산 설정", open_close("budget", budget, None, "budget"))
         async def year():
+            await tab("analysis", "report")
             el = pg.locator("#openYearBtn"); await el.scroll_into_view_if_needed(); await el.click()
         await step(f"[{tag}] 연간 결산", open_close("year", year, None, "year"))
         async def goal():
+            await tab("home")
             el = pg.locator("button", has_text="목표까지").first; await el.scroll_into_view_if_needed(); await el.click()
         await step(f"[{tag}] 저축 목표", open_close("goal", goal, None, "goal"))
         async def recurring():
-            await pg.click("[aria-label='내 프로필과 설정']"); await pg.wait_for_timeout(300); await pg.click("#openRecurringBtn")
+            await tab("me"); await pg.click("#openRecurringBtn")
         await step(f"[{tag}] 정기 결제", open_close("recurring", recurring, None, "recurring"))
+        await tab("home")
         # 복권 긁기
         async def scratch():
             await pg.click("[aria-label='오늘의 복권 열기']"); await pg.wait_for_timeout(500)

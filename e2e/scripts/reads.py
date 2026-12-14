@@ -25,6 +25,7 @@ async def main():
         print("OLD (estimated):", old)
         print("NEW at open (before scrolling):", r1["total"], json.dumps({k:v for k,v in r1["by"].items() if v>2}, ensure_ascii=False))
         # 그래프까지 스크롤 → 오래된 달 요약 처음 만들기 (한 번만 드는 비용)
+        await pg.locator("[data-tab=analysis]").click(); await pg.locator("[data-sub=trend]").click()  # v3: 지출 흐름은 분석 › 흐름
         await pg.locator("text=지출 흐름").first.scroll_into_view_if_needed(); await pg.wait_for_timeout(2500)
         r2 = await pg.evaluate("JSON.parse(JSON.stringify(window.__reads))")
         print("NEW after trend visible (first time builds summaries):", r2["total"])
@@ -37,6 +38,7 @@ async def main():
         await pg2.goto(URL + "?bulk=150"); await pg2.wait_for_timeout(500)
         await pg2.evaluate("()=>{ (window.__preload||[]).forEach(([k,v])=>window.__store.set(k,v)); }")
         await pg2.wait_for_timeout(2500)
+        await pg2.locator("[data-tab=analysis]").click(); await pg2.locator("[data-sub=trend]").click()
         await pg2.locator("text=지출 흐름").first.scroll_into_view_if_needed(); await pg2.wait_for_timeout(2500)
         r3 = await pg2.evaluate("JSON.parse(JSON.stringify(window.__reads))")
         print("NEW reopen with summaries, scrolled to trend:", r3["total"], json.dumps({k:v for k,v in r3["by"].items() if v>2}, ensure_ascii=False))

@@ -13,6 +13,7 @@ async def main():
         pg = await (await b.new_context(viewport={"width":390,"height":844}, device_scale_factor=2)).new_page(); pg.set_default_timeout(9000)
         errs=[]; pg.on("pageerror", lambda e: errs.append(str(e)))
         await pg.goto(URL + "?bulk=60&slow=2500"); await pg.wait_for_timeout(3200)
+        await pg.locator("[data-tab=analysis]").click(); await pg.locator("[data-sub=trend]").click()  # v3: 지출 흐름은 분석 › 흐름
         t = pg.locator("text=지출 흐름").first
         await t.scroll_into_view_if_needed(); await pg.wait_for_timeout(700)
         sk = await pg.locator(".skeleton").count()
@@ -21,6 +22,7 @@ async def main():
         await pg.wait_for_timeout(5500)
         print("after load skeletons:", await pg.locator(".skeleton").count())
         await pg.evaluate("window.scrollTo(0,0)")
+        await pg.locator("[data-tab=home]").click()
         for _ in range(7): await pg.click("[aria-label='이전 달']"); await pg.wait_for_timeout(120)
         await pg.wait_for_timeout(500)
         tp = await pg.locator(".top-progress").count(); rows = await pg.locator("[role=status][aria-label='불러오는 중']").count()

@@ -3,6 +3,8 @@
 진짜 Firebase 대신 메모리 가짜 DB(`e2e/mocks/`)로 앱을 띄우고, Playwright(파이썬)로 눌러보며 확인해요.
 스크린샷은 `e2e/scripts/out/`에 저장돼요 (커밋하지 않아요).
 
+v3부터 화면이 아래 탭(홈 · 내역 · ＋ · 분석 · 나)이라, 스크립트는 `[data-tab=list]` · `[data-sub=trend]`처럼 탭을 먼저 눌러요. 지출 기록 ＋는 `aria-label="지출 기록"`이라 어느 탭에서나 그대로 눌러요.
+
 ## 준비 (처음 한 번)
 
 ```bash

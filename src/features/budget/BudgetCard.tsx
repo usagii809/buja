@@ -11,13 +11,15 @@ import { compareWithPrev, computeAllowance, getStatus, pctChange, STATUS, type A
 
 const TITLES: Record<AvailableMode, string> = { day: "하루 가용 예산", week: "이번 주 가용 예산", month: "이번 달 가용 예산" };
 
-export function BudgetCard({ budget, s, period, txs, prevTxs, onOpenCategory, onEditBudget, recurring, onOpenRecurring }: {
+export function BudgetCard({ budget, s, period, txs, prevTxs, onOpenCategory, onEditBudget, recurring, onOpenRecurring, part }: {
   budget: Budget; s: Summary; period: PeriodInfo; txs: Transaction[]; prevTxs: Transaction[];
   /** ✏️ 예산 설정 창 열기 */
   onEditBudget?: () => void;
   /** 🔁 이 달 정기 결제 (고정지출이라 여기 계산에선 빠져요) */
   recurring?: RecurringMonth;
   onOpenRecurring?: () => void;
+  /** v3: 홈 탭은 가용 예산 두 칸만(allowance), 분석 탭은 항목별 예산만(categories) · 없으면 둘 다 */
+  part?: "allowance" | "categories";
   /** 항목(이나 묶음)을 누르면 그 기록 보기 */
   onOpenCategory?: (keys: string[], title: string) => void;
 }) {
@@ -48,7 +50,9 @@ export function BudgetCard({ budget, s, period, txs, prevTxs, onOpenCategory, on
   // 하루 = 하루치 예산(월 예산 ÷ 일수) vs 오늘 쓴 돈 · 이번 주 = 이번 주 날수만큼 vs 이번 주 쓴 돈 (위 칸과 같은 계산)
   // 이번 달 = 지금처럼 한 달 예산 전체 vs 이번 달 쓴 돈
   // 하루를 골라도 항목별은 '이번 주'로 (하루치는 너무 작고 출렁여서 · 11/30 태형 결정)
-  const catMode: AvailableMode = effective === "month" ? "month" : "week";
+  // v3 분석 탭(categories만)에선 홈과 따로: 이번 주 / 이번 달 (처음엔 이번 달)
+  const catScope = usePref("catScope") || "month";
+  const catMode: AvailableMode = part === "categories" ? (isPast ? "month" : catScope) : effective === "month" ? "month" : "week";
   const scoped = catMode !== "month";
   const scopeOf = (key: string) => {
     if (!scoped) return { spent: s.usage[key as keyof typeof s.usage] || 0, budget: budgetOf(budget, key) };
@@ -79,27 +83,47 @@ export function BudgetCard({ budget, s, period, txs, prevTxs, onOpenCategory, on
       예산 설정
     </button>
   );
+  const showAllowance = part !== "categories";
+  const showCategories = part !== "allowance";
+  const segmented = !isPast && <Segmented<AvailableMode> options={[["day", "하루"], ["week", "이번 주"], ["month", "이번 달"]]} value={mode} onChange={changeMode} />;
   return (
     <Card>
+      {showAllowance && <>
       <div className="flex items-center justify-between mb-3">
         <h2 className="text-base font-bold text-toss-text">{isPast ? "이 달은 마감됐어요" : TITLES[mode]}</h2>
-        {!isPast && <Segmented<AvailableMode> options={[["day", "하루"], ["week", "이번 주"], ["month", "이번 달"]]} value={mode} onChange={changeMode} />}
+        {segmented}
       </div>
 
-      <div className="grid grid-cols-2 gap-3 mb-5">
+      <div className={`grid grid-cols-2 gap-3 ${showCategories ? "mb-5" : ""}`}>
         <AllowanceBox title="변동지출" a={all} mode={effective} period={period} help={help === "variable"} onHelp={() => toggleHelp("variable")} />
         <AllowanceBox title="🍽️ 식비" a={food} mode={effective} period={period} help={help === "food"} onHelp={() => toggleHelp("food")} blue />
       </div>
 
       {help && <CalcHelp kind={help} a={help === "food" ? food : all} mode={effective} period={period} onClose={() => setHelp(null)} />}
+      </>}
 
-      <div className="pt-4 border-t border-toss-border">
-        <div className="flex items-center justify-between mb-1">
-          <span className="text-base font-bold text-toss-text">항목별 예산 <span className="budget-scope text-sm font-semibold text-toss-sub">· {scopeLabel}</span></span>
-          {editChip || (rowMarker !== null && <TodayMark />)}
-        </div>
-        {/* 예산 설정 버튼이 머리줄 오른쪽을 쓰면 '오늘 위치'는 한 줄 아래로 */}
-        {editChip && rowMarker !== null ? <div className="mb-3"><TodayMark /></div> : <div className="mb-3" />}
+      {showCategories && <div className={showAllowance ? "pt-4 border-t border-toss-border" : ""}>
+        {showAllowance ? <>
+          <div className="flex items-center justify-between mb-1">
+            <span className="text-base font-bold text-toss-text">항목별 예산 <span className="budget-scope text-sm font-semibold text-toss-sub">· {scopeLabel}</span></span>
+            {editChip || (rowMarker !== null && <TodayMark />)}
+          </div>
+          {/* 예산 설정 버튼이 머리줄 오른쪽을 쓰면 '오늘 위치'는 한 줄 아래로 */}
+          {editChip && rowMarker !== null ? <div className="mb-3"><TodayMark /></div> : <div className="mb-3" />}
+        </> : <>
+          {/* 분석 탭: 제목 + 하루 · 이번 주 · 이번 달 / 그 아래 범위 · 오늘 위치 · 예산 설정 */}
+          <div className="flex items-center justify-between mb-2">
+            <h2 className="text-base font-bold text-toss-text">항목별 예산</h2>
+            {!isPast && <Segmented<"week" | "month"> options={[["week", "이번 주"], ["month", `${period.m}월`]]} value={catScope} onChange={(v) => setPref("catScope", v)} />}
+          </div>
+          <div className="flex items-center justify-between gap-2 mb-3">
+            <span className="flex items-center gap-2 min-w-0">
+              <span className="budget-scope text-sm font-semibold text-toss-sub whitespace-nowrap">{scopeLabel}</span>
+              {rowMarker !== null && <TodayMark />}
+            </span>
+            {editChip}
+          </div>
+        </>}
         {(() => {
           // 🍩 도넛: 처음엔 예산을 정한 항목만 · 이름을 눌러 넣고 빼요 (계정에 저장돼서 폰 · 웹 같아요)
           const shown = CATEGORIES.filter(showRow);
@@ -195,7 +219,7 @@ export function BudgetCard({ budget, s, period, txs, prevTxs, onOpenCategory, on
             {onOpenRecurring && <span className="text-sm font-bold text-toss-blue shrink-0">›</span>}
           </button>
         )}
-      </div>
+      </div>}
     </Card>
   );
 }
