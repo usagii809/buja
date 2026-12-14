@@ -40,6 +40,9 @@ export function averageOf(bars: MonthBar[]): number | null {
 // ── 세분화 보기: 일별 · 주별 ──
 export interface Bar {
   key: string;
+  /** 주별 막대: 이 달 며칠부터 ~ 까지 (내역 열 때) */
+  from?: number;
+  to?: number;
   /** 막대 아래 글자 */
   label: string;
   /** 눌렀을 때 자세히 */
@@ -92,6 +95,8 @@ export function buildWeekBars(ym: string, txs: Transaction[], today: string): Ba
     const n = weeks.length + 1;
     weeks.push({
       key: `${ym}-w${n}`,
+      from: Number(first.label),
+      to: Number(last.label),
       label: `${n}주`,
       title: `${mo}월 ${n}주차 (${first.label}~${last.label}일)`,
       total: cur.reduce((s, d) => s + d.total, 0),

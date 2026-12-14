@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { loadYearData } from "../../data/db";
-import { CATEGORY_MAP, GROUPS, normalizeCategory, type Budget } from "../../lib/categories";
+import { CATEGORY_MAP, GROUPS, normalizeCategory, normalizeSpender, type Budget } from "../../lib/categories";
 import { compactKRW, formatKRW, formatShort } from "../../lib/format";
-import type { LotteryTicket, Transaction } from "../../lib/types";
+import { isGift, isHousehold, isVariable, type LotteryTicket, type Transaction } from "../../lib/types";
 import { useFeedback } from "../../ui/feedback";
 import { Sheet } from "../../ui/Sheet";
 import { buildYearReport, type YearReport } from "./calc";
@@ -17,11 +17,15 @@ interface Props {
   firstYear: number | null;
   onOpenMonth: (ym: string) => void;
   onClose: () => void;
+  /** 🧾 항목 · 사람 · 단골 · 환불/회사 돈/상품권을 누르면 올해 그 기록 */
+  onOpenList?: (title: string, subtitle: string, txs: Transaction[]) => void;
+  /** 가장 큰 지출을 누르면 그 기록 고치기 */
+  onOpenTx?: (tx: Transaction) => void;
 }
 
 type Loaded = { year: number; txs: Transaction[]; months: Record<string, Budget>; tickets: LotteryTicket[] };
 
-export function YearSheet({ initialYear, now, defaultBudget, noSpendStart, firstYear, onOpenMonth, onClose }: Props) {
+export function YearSheet({ initialYear, now, defaultBudget, noSpendStart, firstYear, onOpenMonth, onClose, onOpenList, onOpenTx }: Props) {
   const { toast } = useFeedback();
   const [year, setYear] = useState(initialYear);
   const [data, setData] = useState<Loaded | null>(null);
@@ -84,12 +88,21 @@ export function YearSheet({ initialYear, now, defaultBudget, noSpendStart, first
           <p className="text-base font-bold text-toss-text mt-2">{year}년에는 기록이 없어요</p>
         </div>
       )}
-      {report && report.recordCount > 0 && <ReportBody r={report} onOpenMonth={onOpenMonth} />}
+      {report && report.recordCount > 0 && data && <ReportBody r={report} onOpenMonth={onOpenMonth} onOpenTx={onOpenTx}
+        open={onOpenList && ((title, pick) => {
+          // 결산 계산과 같은 규칙으로 올해 기록을 골라요
+          const inYear = data.txs.filter((t) => String(t.date || "").startsWith(`${year}-`));
+          onOpenList(title, `${year}년`, inYear.filter(pick).sort((a, b) => (a.date < b.date ? 1 : -1)));
+        })} />}
     </Sheet>
   );
 }
 
-function ReportBody({ r, onOpenMonth }: { r: YearReport; onOpenMonth: (ym: string) => void }) {
+function ReportBody({ r, onOpenMonth, onOpenTx, open }: {
+  r: YearReport; onOpenMonth: (ym: string) => void; onOpenTx?: (tx: Transaction) => void;
+  open?: (title: string, pick: (t: Transaction) => boolean) => void;
+}) {
+  const variable = (t: Transaction) => isHousehold(t) && isVariable(t);
   // 예산선은 기록이 있는 달만 (앱을 쓰기 전 달까지 기본 예산이 깔리지 않게)
   const max = Math.max(1, ...r.months.map((m) => Math.max(m.spent, m.hasData ? m.budget : 0)));
   return (
@@ -162,16 +175,17 @@ function ReportBody({ r, onOpenMonth }: { r: YearReport; onOpenMonth: (ym: strin
             {r.categories.map(({ cat, total, share }, i) => {
               const g = GROUPS.find((x) => x.key === cat.group);
               return (
-                <div key={cat.key}>
+                <button key={cat.key} type="button" disabled={!open} onClick={() => open?.(cat.label, (t) => variable(t) && normalizeCategory(t.category) === cat.key)}
+                  className="year-cat block w-full text-left rounded-xl -mx-1 px-1 py-0.5 active:bg-toss-bg transition">
                   <div className="flex items-center justify-between text-sm mb-1 gap-2">
                     <span className="font-semibold text-toss-text truncate min-w-0">
                       <span className="text-toss-sub num mr-1.5">{i + 1}</span>{cat.label}
                       {g && <span className={`ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-bold align-middle ${g.badge}`}>{g.shortLabel}</span>}
                     </span>
-                    <span className="font-bold num shrink-0 text-toss-text">{formatShort(total)} <span className="text-xs text-toss-sub font-medium">{share.toFixed(0)}%</span></span>
+                    <span className="font-bold num shrink-0 text-toss-text">{formatShort(total)} <span className="text-xs text-toss-sub font-medium">{share.toFixed(0)}%</span>{open && <span className="text-toss-sub"> ›</span>}</span>
                   </div>
                   <div className="h-2 bg-toss-bg rounded-full overflow-hidden"><div className="h-full bg-toss-blue rounded-full" style={{ width: `${Math.min(100, share)}%` }} /></div>
-                </div>
+                </button>
               );
             })}
           </div>
@@ -187,9 +201,10 @@ function ReportBody({ r, onOpenMonth }: { r: YearReport; onOpenMonth: (ym: strin
           </div>
           <div className="flex flex-wrap gap-x-4 gap-y-1 mt-2">
             {r.spenders.map((s) => (
-              <span key={s.name} className="text-sm text-toss-sub flex items-center gap-1.5">
-                <span className={`w-2.5 h-2.5 rounded-sm ${SP_COLOR[s.name] || "bg-gray-300"}`} />{s.name} <b className="text-toss-text num">{formatShort(s.total)}</b>
-              </span>
+              <button key={s.name} type="button" disabled={!open} onClick={() => open?.(`${s.name} 지출`, (t) => variable(t) && normalizeSpender(t.spender) === s.name)}
+                className="text-sm text-toss-sub flex items-center gap-1.5 py-1 active:opacity-60">
+                <span className={`w-2.5 h-2.5 rounded-sm ${SP_COLOR[s.name] || "bg-gray-300"}`} />{s.name} <b className="text-toss-text num">{formatShort(s.total)}</b>{open && <span> ›</span>}
+              </button>
             ))}
           </div>
         </section>
@@ -201,10 +216,12 @@ function ReportBody({ r, onOpenMonth }: { r: YearReport; onOpenMonth: (ym: strin
           <h4 className="text-base font-bold text-toss-text mb-2">올해의 단골</h4>
           <div className="divide-y divide-toss-border/70">
             {r.places.map((p, i) => (
-              <div key={p.memo} className="flex items-center justify-between py-2 gap-2">
+              <button key={p.memo} type="button" disabled={!open}
+                onClick={() => open?.(p.memo, (t) => isHousehold(t) && !t.auto && String(t.memo || "").trim().toLowerCase() === p.memo.toLowerCase())}
+                className="w-full flex items-center justify-between py-2 gap-2 text-left active:opacity-60">
                 <span className="text-sm font-semibold text-toss-text truncate">{["🥇", "🥈", "🥉", "4", "5"][i]} {p.memo}</span>
-                <span className="text-sm num text-toss-sub shrink-0"><b className="text-toss-text">{p.count}번</b> · {formatShort(p.total)}</span>
-              </div>
+                <span className="text-sm num text-toss-sub shrink-0"><b className="text-toss-text">{p.count}번</b> · {formatShort(p.total)}{open && " ›"}</span>
+              </button>
             ))}
           </div>
         </section>
@@ -216,7 +233,7 @@ function ReportBody({ r, onOpenMonth }: { r: YearReport; onOpenMonth: (ym: strin
           <h4 className="text-base font-bold text-toss-text mb-2">가장 큰 지출</h4>
           <div className="divide-y divide-toss-border/70">
             {r.biggest.map((t) => (
-              <button key={t.id} type="button" onClick={() => onOpenMonth(t.date.slice(0, 7))} className="w-full flex items-center justify-between py-2 gap-2 text-left">
+              <button key={t.id} type="button" onClick={() => (onOpenTx ? onOpenTx(t) : onOpenMonth(t.date.slice(0, 7)))} className="w-full flex items-center justify-between py-2 gap-2 text-left active:opacity-60">
                 <span className="min-w-0">
                   <span className="block text-sm font-semibold text-toss-text truncate">{t.memo || t.items || CATEGORY_MAP[normalizeCategory(t.category)].label}</span>
                   <span className="block text-xs text-toss-sub">{Number(t.date.slice(5, 7))}월 {Number(t.date.slice(8))}일 · {CATEGORY_MAP[normalizeCategory(t.category)].short}</span>
@@ -231,12 +248,12 @@ function ReportBody({ r, onOpenMonth }: { r: YearReport; onOpenMonth: (ym: strin
       {/* 그 밖에 */}
       {(r.refund.count > 0 || r.company.count > 0 || r.gift.count > 0) && (
         <section className="p-4 rounded-2xl bg-toss-bg space-y-1.5 text-sm">
-          {r.refund.count > 0 && <p className="flex justify-between"><span className="text-toss-sub">↩️ 환불 · 취소로 돌려받은 돈</span><b className="num text-toss-green">{formatShort(r.refund.total)} · {r.refund.count}건</b></p>}
-          {r.company.count > 0 && <p className="flex justify-between"><span className="text-toss-sub">🏢 회사 돈 (가계부 제외)</span><b className="num text-indigo-600">{formatShort(r.company.total)} · {r.company.count}건</b></p>}
+          {r.refund.count > 0 && <button type="button" disabled={!open} onClick={() => open?.("환불 · 취소", (t) => isHousehold(t) && (Number(t.amount) || 0) < 0)} className="w-full flex justify-between text-left active:opacity-60"><span className="text-toss-sub">↩️ 환불 · 취소로 돌려받은 돈</span><b className="num text-toss-green">{formatShort(r.refund.total)} · {r.refund.count}건{open && " ›"}</b></button>}
+          {r.company.count > 0 && <button type="button" disabled={!open} onClick={() => open?.("회사 돈", (t) => !!t.company)} className="w-full flex justify-between text-left active:opacity-60"><span className="text-toss-sub">🏢 회사 돈 (가계부 제외)</span><b className="num text-indigo-600">{formatShort(r.company.total)} · {r.company.count}건{open && " ›"}</b></button>}
           {r.company.byPerson.length > 1 && r.company.byPerson.map((p) => (
             <p key={p.who} className="flex justify-between pl-4 text-xs"><span className="text-toss-sub">{p.who}</span><span className="num text-indigo-500">{formatShort(p.total)} · {p.count}건</span></p>
           ))}
-          {r.gift.count > 0 && <p className="flex justify-between"><span className="text-toss-sub">🎁 상품권으로 산 것 (가계부 제외)</span><b className="num text-pink-600">{formatShort(r.gift.total)} · {r.gift.count}건</b></p>}
+          {r.gift.count > 0 && <button type="button" disabled={!open} onClick={() => open?.("상품권으로 산 것", isGift)} className="w-full flex justify-between text-left active:opacity-60"><span className="text-toss-sub">🎁 상품권으로 산 것 (가계부 제외)</span><b className="num text-pink-600">{formatShort(r.gift.total)} · {r.gift.count}건{open && " ›"}</b></button>}
         </section>
       )}
     </div>

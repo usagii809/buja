@@ -133,3 +133,20 @@ export interface Settlement {
   goalName?: string;
   amount?: number;
 }
+
+/**
+ * 🧾 '쓴 내역' 창을 열 대상: 금액 · 항목이 보이는 곳은 어디서 눌러도 같은 창으로 (12/14 태형)
+ * 보고 있는 달 기록에서 골라요. 날짜(date)면 그날 기록 전부, 아니면 가계부 기록 중 조건에 맞는 것
+ */
+export interface ListTarget {
+  /** 창 제목 (날짜가 아니면 뒤에 '내역'이 붙어요) */
+  title: string;
+  subtitle?: string;
+  categories?: string[];
+  date?: string;
+  /** 이 날짜(일)부터 ~ 까지 · 변동지출만 (가용 예산 칸과 같은 기준) */
+  range?: { from: number; to: number };
+  spender?: string;
+  /** 고른 기록을 그대로 (연간 결산처럼 보고 있는 달 밖의 기록) */
+  txs?: Transaction[];
+}

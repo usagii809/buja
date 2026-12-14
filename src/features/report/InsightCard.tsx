@@ -14,7 +14,11 @@ const TEXT = { over: "text-toss-red", fast: "text-toss-amber", ok: "text-toss-su
  * - 끝난 달: 한 달 vs 한 달 ▲▼
  * embedded: 성적표 카드 안에 들어갈 때 (카드 모양 없이)
  */
-export function InsightCard({ data, embedded }: { data: Insights; embedded?: boolean }) {
+export function InsightCard({ data, embedded, onOpenCategory }: {
+  data: Insights; embedded?: boolean;
+  /** 항목 줄 · 문구를 누르면 이 달 그 항목 내역 */
+  onOpenCategory?: (key: string, label: string) => void;
+}) {
   const [open, setOpen] = useState(!embedded);
   const live = data.elapsedPct !== null;
   const base = data.months === 1 ? "지난달" : `최근 ${data.months}개월 평균`;
@@ -24,9 +28,13 @@ export function InsightCard({ data, embedded }: { data: Insights; embedded?: boo
   const body = (
     <>
       <div className="space-y-1.5">
-        {data.lines.map((l) => (
-          <p key={l.text} className={`insight-line px-3 py-2 rounded-xl text-sm font-semibold leading-snug ${TONE[l.tone]}`}>{ICON[l.tone]} {l.text}</p>
-        ))}
+        {data.lines.map((l) => {
+          const cat = l.key ? data.rows.find((r) => r.cat.key === l.key)?.cat : undefined;
+          const cls = `insight-line block w-full text-left px-3 py-2 rounded-xl text-sm font-semibold leading-snug ${TONE[l.tone]}`;
+          return cat && onOpenCategory
+            ? <button key={l.text} type="button" onClick={() => onOpenCategory(cat.key, cat.label)} className={`${cls} active:opacity-70`}>{ICON[l.tone]} {l.text} <span className="opacity-60">›</span></button>
+            : <p key={l.text} className={cls}>{ICON[l.tone]} {l.text}</p>;
+        })}
       </div>
 
       <button type="button" onClick={() => setOpen((v) => !v)} className="mt-3 text-xs font-bold text-toss-sub">
@@ -38,7 +46,8 @@ export function InsightCard({ data, embedded }: { data: Insights; embedded?: boo
             <span>막대 끝 = {data.months === 1 ? "지난달 전체" : "한 달 평균"}</span>
             {live && <span className="flex items-center gap-1"><span className="inline-block w-0.5 h-3 bg-toss-text/50" />오늘 위치</span>}
           </div>
-          {data.rows.map((r) => <Row key={r.cat.key} r={r} live={live} elapsedPct={data.elapsedPct} />)}
+          {data.rows.map((r) => <Row key={r.cat.key} r={r} live={live} elapsedPct={data.elapsedPct}
+            onOpen={onOpenCategory && r.cur !== 0 ? () => onOpenCategory(r.cat.key, r.cat.label) : undefined} />)}
         </div>
       )}
     </>
@@ -69,12 +78,15 @@ export function InsightCard({ data, embedded }: { data: Insights; embedded?: boo
   return <section className="insight-card bg-white rounded-3xl p-5 shadow-sm mb-4">{header}{body}</section>;
 }
 
-function Row({ r, live, elapsedPct }: { r: InsightRow; live: boolean; elapsedPct: number | null }) {
+function Row({ r, live, elapsedPct, onOpen }: { r: InsightRow; live: boolean; elapsedPct: number | null; onOpen?: () => void }) {
   const fill = r.share ?? (r.cur > 0 ? 100 : 0);
+  // 이 달에 쓴 게 있으면 눌러서 내역 (0원이면 볼 게 없어서 그냥 줄)
+  const Box = onOpen ? "button" : "div";
   return (
-    <div className="insight-row">
+    <Box {...(onOpen ? { type: "button" as const, onClick: onOpen } : {})}
+      className={`insight-row block w-full text-left ${onOpen ? "rounded-xl -mx-1 px-1 py-0.5 active:bg-toss-bg transition" : ""}`}>
       <div className="flex items-center justify-between text-sm">
-        <span className="font-semibold text-toss-text truncate">{r.cat.short}</span>
+        <span className="font-semibold text-toss-text truncate">{r.cat.short}{onOpen && <span className="text-toss-sub font-bold"> ›</span>}</span>
         <span className="num shrink-0 ml-2">
           <b className="text-toss-text">{formatShort(r.cur)}</b>
           <span className="text-toss-sub"> / {r.avg > 0 ? formatShort(r.avg) : "0원"}</span>
@@ -88,6 +100,6 @@ function Row({ r, live, elapsedPct }: { r: InsightRow; live: boolean; elapsedPct
       <div className="mt-1">
         <ProgressBar pct={fill} barClass={r.avg === 0 ? "bg-gray-300" : BAR[r.status]} marker={live && r.cat.paced ? elapsedPct : null} className="h-1.5" />
       </div>
-    </div>
+    </Box>
   );
 }

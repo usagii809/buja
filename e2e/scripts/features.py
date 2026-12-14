@@ -240,6 +240,55 @@ async def main(width=390):
             if await pg.locator("[role=dialog]").count()==0: break
             await pg.keyboard.press("Escape"); await pg.wait_for_timeout(350)
 
+        # 🧾 금액 · 항목이 보이는 곳은 눌러서 내역 (분석 › 비교 · 흐름 · 예산 · 결산 › 연간 결산)
+        async def closeall():
+            for _ in range(4):
+                if await pg.locator("[role=dialog]").count()==0: break
+                await pg.keyboard.press("Escape"); await pg.wait_for_timeout(350)
+        await tab("analysis", "compare")
+        r = pg.locator("button.insight-row", has_text="외식").first
+        if await r.count():
+            await r.click(); await pg.wait_for_timeout(500)
+            t = await pg.locator("[role=dialog]").inner_text()
+            log("비교 › 외식 줄 → 외식 내역 (치킨)", "외식" in t and "내역" in t and "치킨" in t and "회사점심" not in t, t[:70].replace("\n"," "))
+            await closeall()
+        else:
+            log("비교 › 항목 줄이 버튼", False, "button.insight-row 없음")
+        ln = pg.locator("button.insight-line").first
+        if await ln.count():
+            await ln.click(); await pg.wait_for_timeout(500)
+            log("비교 › 문구 → 그 항목 내역", await pg.locator("[role=dialog]").count()==1)
+            await closeall()
+        await tab("analysis", "trend")
+        await pg.locator(".trend-open").first.click(); await pg.wait_for_timeout(500)
+        log("흐름 › 고른 막대 '내역 보기'", await pg.locator("[role=dialog]").count()==1)
+        await closeall()
+        cr = pg.locator("button.compare-row").first
+        if await cr.count():
+            await cr.click(); await pg.wait_for_timeout(500)
+            t = await pg.locator("[role=dialog]").inner_text()
+            log("흐름 › '오늘까지' 줄 → 변동지출 내역", "변동지출 내역" in t, t[:50].replace("\n"," "))
+            await closeall()
+        await tab("analysis", "budget")
+        await pg.locator("button.legend-row", has_text="변동지출").click(); await pg.wait_for_timeout(500)
+        t = await pg.locator("[role=dialog]").inner_text()
+        log("예상 저축액 › 변동지출 → 내역 (회사 점심 빼고)", "변동지출 내역" in t and "치킨" in t and "회사점심" not in t, t[:50].replace("\n"," "))
+        await closeall()
+        await tab("analysis", "report")
+        await pg.locator("#openYearBtn").click(); await pg.wait_for_timeout(1500)
+        yc = pg.locator("button.year-cat").first
+        if await yc.count():
+            name = (await yc.inner_text()).split("\n")[0]
+            await yc.click(); await pg.wait_for_timeout(500)
+            t1 = await pg.locator("[role=dialog] h3").first.inner_text()
+            await pg.click("[role=dialog] [aria-label='뒤로']"); await pg.wait_for_timeout(700)
+            t2 = await pg.locator("[role=dialog] h3").first.inner_text()
+            log("연간 결산 › 항목 → 올해 그 항목 내역 → ‹ 뒤로 결산", "내역" in t1 and "결산" in t2, f"{name}: {t1} -> {t2}")
+        else:
+            log("연간 결산 › 항목 줄", False, "year-cat 없음")
+        await closeall()
+        await tab("home")
+
         # 정기 결제 추가: 버튼 + 엔터 → 규칙 1개
         await tab("me"); await pg.click("#openRecurringBtn"); await pg.wait_for_timeout(400)
         await pg.fill("#recMemo","두번구독"); await pg.fill("#recAmount","13900")

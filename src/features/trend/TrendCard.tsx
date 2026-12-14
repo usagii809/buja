@@ -1,8 +1,8 @@
 import { useMemo, useState } from "react";
-import type { PeriodInfo } from "../../lib/dates";
+import { shiftMonth, type PeriodInfo } from "../../lib/dates";
 import { compactKRW, formatKRW, formatShort } from "../../lib/format";
 import { setPref, usePref } from "../../lib/prefs";
-import type { Transaction } from "../../lib/types";
+import type { ListTarget, Transaction } from "../../lib/types";
 import { Card, Segmented } from "../../ui/controls";
 import { comparablePrev, sumByCategory, sumUsage } from "../budget/calc";
 import { averageOf, buildDayBars, buildMonthBars, buildWeekBars, monthToBar, type Bar } from "./calc";
@@ -22,10 +22,14 @@ interface Props {
   pendingBefore?: string | null;
   /** 오늘 (YYYY-MM-DD) */
   today: string;
+  /** 🧾 눌러서 이 달 내역 */
+  onOpenList?: (t: ListTarget) => void;
+  /** 다른 달은 그 달 내역 탭으로 */
+  onGoMonth?: (ym: string) => void;
 }
 
 /** 지난달 오늘과 비교 + 일별 · 주별 · 월별 지출 막대 */
-export function TrendCard({ period, spentSoFar, prevTxs, ym, txs, recentTxs, pendingBefore, today }: Props) {
+export function TrendCard({ period, spentSoFar, prevTxs, ym, txs, recentTxs, pendingBefore, today, onOpenList, onGoMonth }: Props) {
   if (period.state === "future") return null;
   const isCurrent = period.state === "current";
   // 🔁 정기 결제가 고정지출인 달이면 지난달도 정기 결제를 빼고 비교해요
@@ -45,8 +49,10 @@ export function TrendCard({ period, spentSoFar, prevTxs, ym, txs, recentTxs, pen
             {diff < 0 ? `${scope}보다 ${formatShort(-diff)} 적게 썼어요 👍` : diff > 0 ? `${scope}보다 ${formatShort(diff)} 많이 썼어요 💸` : `${scope}랑 똑같이 썼어요`}
           </p>
           <div className="mt-3 space-y-2">
-            <CompareRow label={isCurrent ? `${period.m}월 오늘까지` : `${period.m}월`} value={spentSoFar} max={Math.max(spentSoFar, prevSoFar, 1)} cls="bg-toss-blue" />
-            <CompareRow label={isCurrent ? `지난달 ${period.day}일까지` : "지난달"} value={prevSoFar} max={Math.max(spentSoFar, prevSoFar, 1)} cls="bg-toss-muted/60" />
+            <CompareRow label={isCurrent ? `${period.m}월 오늘까지` : `${period.m}월`} value={spentSoFar} max={Math.max(spentSoFar, prevSoFar, 1)} cls="bg-toss-blue"
+              onClick={onOpenList && (() => onOpenList({ title: `${period.m}월 변동지출`, range: { from: 1, to: isCurrent ? period.day : period.dim }, subtitle: isCurrent ? `${period.m}월 1~${period.day}일` : `${period.m}월` }))} />
+            <CompareRow label={isCurrent ? `지난달 ${period.day}일까지` : "지난달"} value={prevSoFar} max={Math.max(spentSoFar, prevSoFar, 1)} cls="bg-toss-muted/60"
+              onClick={onGoMonth && (() => onGoMonth(shiftMonth(ym, -1)))} />
           </div>
         </>
       ) : (
@@ -54,27 +60,31 @@ export function TrendCard({ period, spentSoFar, prevTxs, ym, txs, recentTxs, pen
       )}
 
       {/* 2) 일별 · 주별 · 월별 막대 */}
-      <SpendChart ym={ym} txs={txs} recentTxs={recentTxs} pendingBefore={pendingBefore} today={today} />
+      <SpendChart ym={ym} txs={txs} recentTxs={recentTxs} pendingBefore={pendingBefore} today={today} onOpenList={onOpenList} onGoMonth={onGoMonth} />
     </Card>
   );
 }
 
-function CompareRow({ label, value, max, cls }: { label: string; value: number; max: number; cls: string }) {
+function CompareRow({ label, value, max, cls, onClick }: { label: string; value: number; max: number; cls: string; onClick?: () => void }) {
+  const Box = onClick ? "button" : "div";
   return (
-    <div className="flex items-center gap-3">
+    <Box {...(onClick ? { type: "button" as const, onClick } : {})} className={`compare-row w-full flex items-center gap-3 text-left ${onClick ? "rounded-lg active:bg-toss-bg transition" : ""}`}>
       <span className="w-24 shrink-0 text-xs text-toss-sub">{label}</span>
       <div className="flex-1 h-3 bg-toss-bg rounded-full overflow-hidden">
         <div className={`h-full rounded-full progress-fill ${cls}`} style={{ width: `${(value / max) * 100}%` }} />
       </div>
-      <span className="w-24 shrink-0 text-right text-sm font-bold num text-toss-text">{formatKRW(value)}</span>
-    </div>
+      <span className="w-24 shrink-0 text-right text-sm font-bold num text-toss-text">{formatKRW(value)}{onClick && <span className="text-toss-sub"> ›</span>}</span>
+    </Box>
   );
 }
 
 type Mode = "day" | "week" | "month";
 
 /** 막대 그래프: 일별(그달 날짜) · 주별(그달 주) · 월별(3 · 6 · 12개월). 막대를 누르면 자세히 */
-function SpendChart({ ym, txs, recentTxs, pendingBefore, today }: { ym: string; txs: Transaction[]; recentTxs: Transaction[]; pendingBefore?: string | null; today: string }) {
+function SpendChart({ ym, txs, recentTxs, pendingBefore, today, onOpenList, onGoMonth }: {
+  ym: string; txs: Transaction[]; recentTxs: Transaction[]; pendingBefore?: string | null; today: string;
+  onOpenList?: (t: ListTarget) => void; onGoMonth?: (ym: string) => void;
+}) {
   // 고른 보기 방식은 계정에 저장 → 폰 · 웹 어디서나 같게
   const savedMode = usePref("trendMode");
   const savedMonths = usePref("trendMonths");
@@ -151,6 +161,19 @@ function SpendChart({ ym, txs, recentTxs, pendingBefore, today }: { ym: string; 
           })}
         </div>
       </div>
+      {/* 🧾 고른 막대의 내역: 일별 = 그날 · 주별 = 그 주 · 월별 = 이 달은 내역 창, 다른 달은 그 달 내역 탭 */}
+      {(() => {
+        if (sel.future || sel.count === 0) return null;
+        const open = mode === "day" ? onOpenList && (() => onOpenList({ title: sel.title, date: sel.key }))
+          : mode === "week" ? onOpenList && sel.from && (() => onOpenList({ title: `${Number(ym.slice(5))}월 ${sel.label}`, range: { from: sel.from!, to: sel.to! }, subtitle: sel.title }))
+          : sel.key === ym ? onOpenList && (() => onOpenList({ title: `${Number(ym.slice(5))}월 변동지출`, range: { from: 1, to: 31 }, subtitle: sel.title }))
+          : onGoMonth && (() => onGoMonth(sel.key));
+        return open ? (
+          <button type="button" onClick={open} className="trend-open float-right mt-2.5 ml-2 px-2.5 py-1 rounded-lg bg-toss-bg text-xs font-bold text-toss-blue active:scale-95 transition">
+            {mode === "month" && sel.key !== ym ? "그 달 내역 →" : "내역 보기 ›"}
+          </button>
+        ) : null;
+      })()}
       <p className="text-xs text-toss-sub mt-3 num">
         <b className="text-toss-text">{sel.title}</b>{" "}
         {sel.future ? "아직이에요" : sel.count > 0
@@ -159,7 +182,7 @@ function SpendChart({ ym, txs, recentTxs, pendingBefore, today }: { ym: string; 
                 : sel.total <= avg ? ` · 평균보다 ${formatShort(avg - sel.total)} 적게 👏` : ` · 평균보다 ${formatShort(sel.total - avg)} 많이`) : ""}</>
           : mode === "month" ? "기록이 없어요" : "무지출 🌱"}
       </p>
-      <p className="text-xs text-toss-muted mt-1">막대를 누르면 자세히 볼 수 있어요 · 정기 결제를 포함한 변동지출 기준이에요</p>
+      <p className="text-xs text-toss-muted mt-1 clear-both">막대를 고르고 '내역 보기'를 누르면 그때 쓴 기록이 나와요 · 정기 결제(고정지출)는 뺀 변동지출 기준이에요</p>
     </div>
   );
 }

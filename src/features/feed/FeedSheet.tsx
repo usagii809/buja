@@ -23,12 +23,14 @@ interface Props {
   onClose: () => void;
   /** 소식을 아직 받는 중 */
   loading?: boolean;
+  /** 🧾 기록 소식을 누르면 그 기록 (고치기 창 · ‹ 뒤로 같이 보기) */
+  onOpenTx?: (tx: Transaction) => void;
 }
 
 type Tab = "all" | "me" | "partner";
 
 /** 💌 같이 보기: 둘이 한 일을 전체 · 나 · 상대로 나눠 보고, 상대 기록에 반응해요 */
-export function FeedSheet({ uid, items, profiles, lastSeen, onClose, loading = false }: Props) {
+export function FeedSheet({ uid, items, profiles, lastSeen, onClose, loading = false, onOpenTx }: Props) {
   const { toast } = useFeedback();
   const partner = profiles.find((p) => p.uid !== uid) || null;
   const partnerName = partner?.name || "상대";
@@ -107,12 +109,12 @@ export function FeedSheet({ uid, items, profiles, lastSeen, onClose, loading = f
                     <Avatar profile={who} size={36} zoomable />
                     <span className="absolute -right-1 -bottom-1 text-base leading-none">{it.emoji}</span>
                   </span>
-                  <div className="min-w-0 flex-1">
+                  <button type="button" disabled={!onOpenTx} onClick={() => onOpenTx?.(tx)} className="feed-open min-w-0 flex-1 text-left active:opacity-70">
                     <p className="text-sm text-toss-text leading-snug">
                       {it.mine ? <><b>내가</b> {partnerName} 님 기록에 {it.emoji} 반응했어요</> : <><b>{it.who}</b> 님이 내 기록에 {it.emoji} 반응했어요</>}
                     </p>
-                    <p className="text-xs text-toss-sub truncate num">{place} · {formatKRW(tx.amount)} · {timeAgo(it.at)}</p>
-                  </div>
+                    <p className="text-xs text-toss-sub truncate num">{place} · {formatKRW(tx.amount)} · {timeAgo(it.at)}{onOpenTx && " ›"}</p>
+                  </button>
                   {isNew && <NewDot />}
                 </div>
               );
@@ -121,12 +123,14 @@ export function FeedSheet({ uid, items, profiles, lastSeen, onClose, loading = f
               <ReactableRow key={it.id} className={`border border-toss-border ${it.mine ? "bg-toss-bg/60" : ""}`}
                 avatar={<Avatar profile={who} size={36} className="shrink-0" zoomable />}
                 isNew={isNew} mine={it.mine} reactions={tx.reactions} {...reactProps} onReact={(cur, e) => react({ tx }, cur, e)}>
-                <p className="text-sm text-toss-text leading-snug">
-                  {it.mine ? myRecordLine(normalizeSpender(tx.spender), me?.name, partnerName, place, tx.amount) : recordLine(it.who, normalizeSpender(tx.spender), me?.name, place, tx.amount)}
-                </p>
-                <p className="text-xs text-toss-sub truncate">
-                  {tx.items ? `${tx.items} · ` : ""}{cat.short}{tx.company ? " · 🏢 회사 돈" : tx.gift ? " · 🎁 상품권" : ""} · {timeAgo(it.at)}
-                </p>
+                <button type="button" disabled={!onOpenTx} onClick={() => onOpenTx?.(tx)} className="feed-open block w-full text-left active:opacity-70">
+                  <p className="text-sm text-toss-text leading-snug">
+                    {it.mine ? myRecordLine(normalizeSpender(tx.spender), me?.name, partnerName, place, tx.amount) : recordLine(it.who, normalizeSpender(tx.spender), me?.name, place, tx.amount)}
+                  </p>
+                  <p className="text-xs text-toss-sub truncate">
+                    {tx.items ? `${tx.items} · ` : ""}{cat.short}{tx.company ? " · 🏢 회사 돈" : tx.gift ? " · 🎁 상품권" : ""} · {timeAgo(it.at)}{onOpenTx && " ›"}
+                  </p>
+                </button>
               </ReactableRow>
             );
           })}

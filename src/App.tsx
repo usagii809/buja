@@ -44,9 +44,9 @@ import { SearchSheet, type SearchState } from "./features/search/SearchSheet";
 import { DEFAULT_SEARCH } from "./features/search/calc";
 import { YearSheet } from "./features/yearly/YearSheet";
 import { TrendCard } from "./features/trend/TrendCard";
-import { budgetOf, CATEGORIES, CATEGORY_MAP, inAllowance, normalizeCategory, plannedSavingsOf, type CategoryKey } from "./lib/categories";
+import { budgetOf, CATEGORIES, CATEGORY_MAP, inAllowance, normalizeCategory, normalizeSpender, plannedSavingsOf, type CategoryKey } from "./lib/categories";
 import { getPeriodInfo, shiftMonth, toDateStr, todayStr, todayYm } from "./lib/dates";
-import { isHousehold, isVariable, recurringIsFixed, type Goal, type Transaction } from "./lib/types";
+import { isHousehold, isVariable, recurringIsFixed, type Goal, type ListTarget, type Transaction } from "./lib/types";
 import { nameForEmail } from "./lib/people";
 import { confetti } from "./features/fun/confetti";
 import { isOurDay } from "./features/fun/eggs";
@@ -67,9 +67,7 @@ type SheetKind =
   | { type: "feed"; lastSeen: number }
   | { type: "goal"; goalId: string | null; mode: "deposit" | "edit"; prefill?: number }
   /** 골라 본 내역: 항목(categories) 또는 하루(date) */
-  | { type: "txlist"; title: string; ym: string; categories?: string[]; date?: string;
-      /** 🏠 홈 변동지출 · 식비 칸: 이 날짜(일)부터 ~ 까지 · 가용 예산 계산에 들어간 기록만 */
-      range?: { from: number; to: number }; subtitle?: string };
+  | ({ type: "txlist"; ym: string } & ListTarget);
 /** back: 닫으면(‹ 뒤로) 돌아갈 창 (예: 설정 → 카테고리 관리, 검색 → 기록) */
 type OpenSheet = (SheetKind & { back?: OpenSheet }) | null;
 const sheetDepth = (s: OpenSheet): number => (s ? 1 + sheetDepth(s.back ?? null) : 0);
@@ -476,8 +474,16 @@ function Dashboard({ user }: { user: User }) {
 
 
   // 홈 카드들 (이번 달 / 지난달 화면에서 순서만 달라요)
+  // 🧾 어디서 눌러도 같은 '쓴 내역' 창 (보고 있는 달 기록에서)
+  const openList = (t: ListTarget) => setSheet({ type: "txlist", ym, ...t });
+  const openCategory = (key: string, label?: string) => openList({ title: label ?? CATEGORY_MAP[key as CategoryKey]?.label ?? key, categories: [key] });
+  // 다른 달 기록은 그 달 '내역' 탭으로 가요 (그 달 기록을 그때 받아서)
+  const goMonthList = (target: string) => { setSheet(null); setYm(target); setTab("list"); };
+  const monthVariable = () => openList({ title: `${period.m}월 변동지출`, range: { from: 1, to: 31 },
+    subtitle: period.state === "current" ? `${period.m}월 1~${period.day}일` : `${period.m}월` });
+
   const reportEl = (
-    <ReportSection period={period} s={summary} txs={txs} prevTxs={prevTxs} now={now} noSpendStart={noSpendStart}
+    <ReportSection period={period} s={summary} txs={txs} prevTxs={prevTxs} now={now} noSpendStart={noSpendStart} onOpen={openList}
       onOpenLastMonth={() => { setYm(shiftMonth(todayYm(now), -1)); setTab("analysis", "report"); }}
       settle={period.state === "past" && viewedSettle.loaded && (viewedSettle.settlement || canSettle(settleOptions(summary), txs.length > 0))
         ? <SettlePanel key={ym} ym={ym} options={settleOptions(summary)} settlement={viewedSettle.settlement} goals={shared.goals} myName={me?.name} onNewGoal={newGoal} />
@@ -486,7 +492,7 @@ function Dashboard({ user }: { user: User }) {
   const prevSettleEl = showPrevSettle && (
     <SettlePanel key={`prev_${prevYm}`} ym={prevYm} options={prevOptions} settlement={null} goals={shared.goals} myName={me?.name} standalone onNewGoal={newGoal} />
   );
-  const savingsEl = <SavingsCard s={summary} period={period} onEditBudget={() => setSheet({ type: "budget" })} />;
+  const savingsEl = <SavingsCard s={summary} period={period} onEditBudget={() => setSheet({ type: "budget" })} onOpenVariable={monthVariable} />;
   const openRecurring = () => setSheet({ type: "recurring" });
 
   // 🚀 '나' 탭의 바로 가기 (탭으로 한 번에 가는 건 빼고, 창을 여는 것만)
@@ -509,12 +515,13 @@ function Dashboard({ user }: { user: User }) {
     onOpenCategory: (categories: string[], title: string) => setSheet({ type: "txlist", title, ym, categories }),
     onEditBudget: () => setSheet({ type: "budget" }), recurring: recMonth, onOpenRecurring: openRecurring,
     onOpenAllowance: (kind: "variable" | "food", range: { from: number; to: number }, title: string, subtitle: string) =>
-      setSheet({ type: "txlist", title, ym, range, subtitle,
+      openList({ title, range, subtitle,
         // ✉️ 변동지출 칸은 경조사비를 빼고 계산해서 내역도 빼요
         categories: CATEGORIES.filter((c) => (kind === "variable" ? inAllowance(c.key) : c.group === "FOOD")).map((c) => c.key) }) };
   const allowanceEl = <BudgetCard {...budgetProps} part="allowance" />;
   const categoriesEl = <BudgetCard {...budgetProps} part="categories" />;
-  const trendEl = <div ref={trendRef}><TrendCard period={period} spentSoFar={summary.totalVariableSpent} prevTxs={prevTxs} ym={ym} txs={txs} recentTxs={recentHousehold} pendingBefore={olderPending} today={toDateStr(now)} /></div>;
+  const trendEl = <div ref={trendRef}><TrendCard period={period} spentSoFar={summary.totalVariableSpent} prevTxs={prevTxs} ym={ym} txs={txs} recentTxs={recentHousehold} pendingBefore={olderPending} today={toDateStr(now)}
+    onOpenList={openList} onGoMonth={goMonthList} /></div>;
   const yearEl = (
     <button type="button" id="openYearBtn" onClick={() => setSheet({ type: "year", year: period.y })}
       className="w-full mb-4 px-5 py-4 rounded-3xl bg-white shadow-sm border border-toss-border/60 flex items-center justify-between active:scale-[0.99] transition">
@@ -584,7 +591,7 @@ function Dashboard({ user }: { user: User }) {
         <>
           <SubTabs value={aTab} onChange={setATab} />
           {aTab === "budget" && <>{categoriesEl}{savingsEl}</>}
-          {aTab === "compare" && (insights ? <InsightCard data={insights} /> : (
+          {aTab === "compare" && (insights ? <InsightCard data={insights} onOpenCategory={openCategory} /> : (
             <div className="insight-empty mb-4 p-5 rounded-3xl bg-white text-sm text-toss-sub leading-relaxed">
               {period.state === "future" ? "다음 달은 아직 비교할 게 없어요" : "비교할 지난 달 기록이 아직 없어요. 한 달 쓰고 나면 여기서 같이 봐요"}
             </div>
@@ -662,12 +669,16 @@ function Dashboard({ user }: { user: User }) {
         // 그 달 기록에서 골라요 (보고 있는 달이 바뀌면 닫혀요)
         const pool = v.ym === ym ? month.txs : [];
         const dayOf = (t: Transaction) => Number(String(t.date).slice(8, 10)) || 0;
-        const list = v.date
+        // 고른 기록을 그대로 받은 경우(연간 결산): 고친 기록은 최신으로 바꿔서
+        const latest = v.txs ? new Map(history.map((t) => [t.id, t])) : null;
+        const list = v.txs ? v.txs.map((t) => latest!.get(t.id) ?? t)
+          : v.date
           ? pool.filter((t) => t.date === v.date)
-          : v.range
-            // 가용 예산 칸과 같은 기록만: 가계부 기록 · 변동지출(고정지출인 정기 결제 빼고) · 그 기간
-            ? pool.filter((t) => isHousehold(t) && isVariable(t) && dayOf(t) >= v.range!.from && dayOf(t) <= v.range!.to && v.categories?.includes(normalizeCategory(t.category)))
-            : pool.filter((t) => isHousehold(t) && v.categories?.includes(normalizeCategory(t.category)));
+          // 가계부 기록 중: 항목 · 기간(가용 예산 칸과 같은 기준: 변동지출만) · 누가
+          : pool.filter((t) => isHousehold(t)
+            && (!v.categories || v.categories.includes(normalizeCategory(t.category)))
+            && (!v.range || (isVariable(t) && dayOf(t) >= v.range.from && dayOf(t) <= v.range.to))
+            && (!v.spender || normalizeSpender(t.spender) === v.spender));
         const oneDay = !!v.date || (!!v.range && v.range.from === v.range.to);
         return (
           <TxListSheet title={v.date ? v.title : `${v.title} 내역`}
@@ -684,12 +695,15 @@ function Dashboard({ user }: { user: User }) {
       {view?.type === "year" && (
         <YearSheet initialYear={view.year} now={now} defaultBudget={month.defaultBudget} noSpendStart={noSpendStart}
           firstYear={noSpendStart ? Number(noSpendStart.slice(0, 4)) : null}
-          onOpenMonth={(target) => { setYm(target); setSheet(null); window.scrollTo({ top: 0, behavior: "smooth" }); }} onClose={closeSheet} />
+          onOpenMonth={(target) => { setYm(target); setSheet(null); window.scrollTo({ top: 0, behavior: "smooth" }); }} onClose={closeSheet}
+          onOpenList={(title, subtitle, list) => openOver({ type: "txlist", ym, title, subtitle, txs: list })}
+          onOpenTx={(tx) => openOver({ type: "expense", tx })} />
       )}
       {view?.type === "recurring" && <RecurringSheet rules={shared.recurring} onClose={closeSheet} />}
       {view?.type === "lottery" && <LotterySheet uid={user.uid} myName={me?.name} today={today} onClose={closeSheet} onOpenCoupons={() => openOver({ type: "coupons" })} />}
       {view?.type === "coupons" && <CouponSheet uid={user.uid} coupons={coupons} profiles={shared.profiles} onClose={closeSheet} />}
-      {view?.type === "feed" && <FeedSheet loading={!feedLoaded} uid={user.uid} items={feed} profiles={shared.profiles} lastSeen={view.lastSeen} onClose={() => { markFeedSeen(); closeSheet(); }} />}
+      {view?.type === "feed" && <FeedSheet loading={!feedLoaded} uid={user.uid} items={feed} profiles={shared.profiles} lastSeen={view.lastSeen} onClose={() => { markFeedSeen(); closeSheet(); }}
+        onOpenTx={(tx) => openOver({ type: "expense", tx })} />}
       {view?.type === "goal" && (
         <GoalSheet key={view.goalId ?? "new"} goal={goal} mode={view.mode} prefill={view.prefill} planned={planned} now={now} onClose={closeSheet} />
       )}

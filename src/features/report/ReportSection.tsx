@@ -1,7 +1,7 @@
 import { useEffect, type ReactNode } from "react";
 import { shiftMonth, todayYm, type PeriodInfo } from "../../lib/dates";
 import { getPrefs, setPref, usePref } from "../../lib/prefs";
-import type { Transaction } from "../../lib/types";
+import type { ListTarget, Transaction } from "../../lib/types";
 import { useFeedback } from "../../ui/feedback";
 import type { Summary } from "../budget/calc";
 import { confetti } from "../fun/confetti";
@@ -19,10 +19,12 @@ interface Props {
   settle?: ReactNode;
   /** 카테고리 비교 */
   insights?: ReactNode;
+  /** 🧾 줄을 누르면 그 내역 */
+  onOpen?: (t: ListTarget) => void;
 }
 
 /** 이번 달 화면: "성적표 도착" 배너 / 지난 달 화면: 결산 카드 */
-export function ReportSection({ period, s, txs, prevTxs, now, noSpendStart, onOpenLastMonth, settle, insights }: Props) {
+export function ReportSection({ period, s, txs, prevTxs, now, noSpendStart, onOpenLastMonth, settle, insights, onOpen }: Props) {
   const { toast } = useFeedback();
   const reportSeen = usePref("reportSeen") || [];
   const lastMonth = shiftMonth(todayYm(now), -1);
@@ -72,12 +74,34 @@ export function ReportSection({ period, s, txs, prevTxs, now, noSpendStart, onOp
         </div>
       </div>
       <div className="mt-4 pt-3 border-t border-toss-border space-y-2">
-        {r.rows.map((row) => (
-          <div key={row.label} className="flex justify-between gap-3 text-sm">
-            <span className="text-toss-sub shrink-0">{row.label}</span>
-            <span className={`font-bold text-right num ${row.tone === "good" ? "text-toss-green" : row.tone === "bad" ? "text-toss-red" : "text-toss-text"}`}>{row.value}</span>
-          </div>
-        ))}
+        {r.rows.map((row) => {
+          const tone = row.tone === "good" ? "text-toss-green" : row.tone === "bad" ? "text-toss-red" : "text-toss-text";
+          // 🧾 항목 · 날짜 · 사람은 눌러서 내역
+          if (row.parts?.length && onOpen) return (
+            <div key={row.label} className="flex justify-between gap-3 text-sm">
+              <span className="text-toss-sub shrink-0">{row.label}</span>
+              <span className="flex flex-wrap justify-end gap-x-1.5 gap-y-0.5">
+                {row.parts.map((p, i) => (
+                  <button key={p.text} type="button" onClick={() => onOpen(p.open)} className={`report-link font-bold num ${tone} active:opacity-60`}>
+                    {p.text}{i < row.parts!.length - 1 ? <span className="text-toss-sub font-normal"> ·</span> : <span className="text-toss-sub"> ›</span>}
+                  </button>
+                ))}
+              </span>
+            </div>
+          );
+          if (row.open && onOpen) return (
+            <button key={row.label} type="button" onClick={() => onOpen(row.open!)} className="report-link w-full flex justify-between gap-3 text-sm text-left active:opacity-60">
+              <span className="text-toss-sub shrink-0">{row.label}</span>
+              <span className={`font-bold text-right num ${tone}`}>{row.value} <span className="text-toss-sub">›</span></span>
+            </button>
+          );
+          return (
+            <div key={row.label} className="flex justify-between gap-3 text-sm">
+              <span className="text-toss-sub shrink-0">{row.label}</span>
+              <span className={`font-bold text-right num ${tone}`}>{row.value}</span>
+            </div>
+          );
+        })}
       </div>
       {insights}
       {settle}

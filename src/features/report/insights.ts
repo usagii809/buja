@@ -25,7 +25,8 @@ export interface Insights {
   /** 진행 중인 달이면 오늘이 이 달의 몇 % 지점인지 (끝난 달은 null) */
   elapsedPct: number | null;
   rows: InsightRow[];
-  lines: { text: string; tone: "good" | "bad" | "info" }[];
+  /** key: 누르면 그 항목 내역 */
+  lines: { text: string; tone: "good" | "bad" | "info"; key?: string }[];
   curTotal: number;
   avgTotal: number;
 }
@@ -83,8 +84,8 @@ export function buildInsights(ym: string, cur: Transaction[], history: Transacti
     // 끝난 달: 의미 있는 변화만 (20% 이상 + 1만원 이상 차이)
     const ups = rows.filter((r) => r.pct !== null && r.pct >= 20 && r.cur - r.avg >= 10000).sort((a, b) => (b.cur - b.avg) - (a.cur - a.avg));
     const downs = rows.filter((r) => r.pct !== null && r.pct <= -20 && r.avg - r.cur >= 10000).sort((a, b) => (b.avg - b.cur) - (a.avg - a.cur));
-    ups.slice(0, 2).forEach((r) => lines.push({ tone: "bad", text: `${r.cat.short}에 ${base}보다 ${r.pct}% 더 썼어요 (+${formatShort(r.cur - r.avg)})` }));
-    downs.slice(0, 2).forEach((r) => lines.push({ tone: "good", text: `${josa(r.cat.short, "은", "는")} ${base}보다 ${Math.abs(r.pct!)}% 아꼈어요 (−${formatShort(r.avg - r.cur)})` }));
+    ups.slice(0, 2).forEach((r) => lines.push({ key: r.cat.key, tone: "bad", text: `${r.cat.short}에 ${base}보다 ${r.pct}% 더 썼어요 (+${formatShort(r.cur - r.avg)})` }));
+    downs.slice(0, 2).forEach((r) => lines.push({ key: r.cat.key, tone: "good", text: `${josa(r.cat.short, "은", "는")} ${base}보다 ${Math.abs(r.pct!)}% 아꼈어요 (−${formatShort(r.avg - r.cur)})` }));
   } else {
     // 진행 중인 달: 지난달 전체를 기준선으로
     const e = elapsedPct / 100;
@@ -98,12 +99,12 @@ export function buildInsights(ym: string, cur: Transaction[], history: Transacti
       ? rows.filter((r) => r.cat.paced && r.share !== null && r.share <= elapsedPct - 25 && r.avg * e - r.cur >= 10000)
         .sort((a, b) => (b.avg * e - b.cur) - (a.avg * e - a.cur))
       : [];
-    [...over.map((r) => ({ tone: "bad" as const, text: `${josa(r.cat.short, "은", "는")} 벌써 ${whole}보다 ${formatShort(r.cur - r.avg)} 더 썼어요` })),
-      ...fast.map((r) => ({ tone: "bad" as const, text: `${josa(r.cat.short, "은", "는")} 벌써 ${whole}의 ${r.share}%를 썼어요 (이 달은 ${elapsedPct}% 지났어요)` }))]
+    [...over.map((r) => ({ key: r.cat.key, tone: "bad" as const, text: `${josa(r.cat.short, "은", "는")} 벌써 ${whole}보다 ${formatShort(r.cur - r.avg)} 더 썼어요` })),
+      ...fast.map((r) => ({ key: r.cat.key, tone: "bad" as const, text: `${josa(r.cat.short, "은", "는")} 벌써 ${whole}의 ${r.share}%를 썼어요 (이 달은 ${elapsedPct}% 지났어요)` }))]
       .slice(0, 2).forEach((l) => lines.push(l));
-    slow.slice(0, 2).forEach((r) => lines.push({ tone: "good", text: `${josa(r.cat.short, "은", "는")} ${whole}의 ${r.share}%만 썼어요 · 여유 있어요` }));
+    slow.slice(0, 2).forEach((r) => lines.push({ key: r.cat.key, tone: "good", text: `${josa(r.cat.short, "은", "는")} ${whole}의 ${r.share}%만 썼어요 · 여유 있어요` }));
   }
-  fresh.slice(0, 1).forEach((r) => lines.push({ tone: "info", text: `${josa(r.cat.short, "은", "는")} 평소엔 거의 안 쓰던 곳이에요 (${formatShort(r.cur)})` }));
+  fresh.slice(0, 1).forEach((r) => lines.push({ key: r.cat.key, tone: "info", text: `${josa(r.cat.short, "은", "는")} 평소엔 거의 안 쓰던 곳이에요 (${formatShort(r.cur)})` }));
 
   const curTotal = rows.reduce((t, r) => t + r.cur, 0);
   const avgTotal = rows.reduce((t, r) => t + r.avg, 0);

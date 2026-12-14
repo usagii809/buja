@@ -48,7 +48,11 @@ function gapMessage(s: Summary, period: PeriodInfo): { text: string; cls: string
   return { text: period.state === "past" ? "계획한 만큼 딱 모았어요 👏" : "계획대로 가는 중 · 아낀 만큼 더 쌓여요", cls: "font-medium text-toss-sub" };
 }
 
-export function SavingsCard({ s, period, onEditBudget }: { s: Summary; period: PeriodInfo; onEditBudget: () => void }) {
+export function SavingsCard({ s, period, onEditBudget, onOpenVariable }: {
+  s: Summary; period: PeriodInfo; onEditBudget: () => void;
+  /** 🧾 변동지출 줄 → 이 달 변동지출 내역 (고정지출 줄은 예산 설정에서 대출금 · 관리비 · 정기 결제를 봐요) */
+  onOpenVariable?: () => void;
+}) {
   const empty = s.income === 0 && s.fixedTotal === 0 && s.totalVariableBudget === 0;
   const gap = gapMessage(s, period);
   // 🤫 저축액을 누를 때마다 원 → 치킨 → 아메리카노 → 국밥 → 삼겹살 → 원
@@ -82,9 +86,9 @@ export function SavingsCard({ s, period, onEditBudget }: { s: Summary; period: P
 
       <div className="mt-4 pt-3 border-t border-toss-border space-y-1.5">
         <LegendRow color="#3182F6" label="저축" value={s.projectedSavings} />
-        <LegendRow color={s.livingHex} label="변동지출" value={s.projectedVariable}
+        <LegendRow color={s.livingHex} label="변동지출" value={s.projectedVariable} onClick={onOpenVariable}
           extra={period.state === "past" ? "" : `${formatShort(s.totalVariableSpent)} 씀`} />
-        <LegendRow color="#8B95A1" label="고정지출" value={s.fixedTotal} extra={s.recurring > 0 ? `🔁 ${formatShort(s.recurring)} 포함` : ""} />
+        <LegendRow color="#8B95A1" label="고정지출" value={s.fixedTotal} extra={s.recurring > 0 ? `🔁 ${formatShort(s.recurring)} 포함` : ""} onClick={onEditBudget} />
         <div className="flex items-center justify-between text-xs pt-1.5 border-t border-dashed border-toss-border">
           <span className="text-toss-sub font-medium">월수입 (세후)</span>
           <span className="font-semibold text-toss-sub num">{formatKRW(s.income)}</span>
@@ -94,15 +98,16 @@ export function SavingsCard({ s, period, onEditBudget }: { s: Summary; period: P
   );
 }
 
-function LegendRow({ color, label, value, extra }: { color: string; label: string; value: number; extra?: string }) {
+function LegendRow({ color, label, value, extra, onClick }: { color: string; label: string; value: number; extra?: string; onClick?: () => void }) {
+  const Box = onClick ? "button" : "div";
   return (
-    <div className="flex items-center justify-between text-sm">
+    <Box {...(onClick ? { type: "button" as const, onClick } : {})} className={`legend-row w-full flex items-center justify-between text-sm text-left ${onClick ? "rounded-lg -mx-1 px-1 active:bg-toss-bg transition" : ""}`}>
       <span className="flex items-center gap-2 text-toss-sub font-medium">
         <span className="w-2.5 h-2.5 rounded-full inline-block" style={{ background: color }} />
         {label}
         {extra && <span className="text-xs text-toss-sub font-normal num">{extra}</span>}
       </span>
-      <span className="font-bold text-toss-text num">{formatKRW(value)}</span>
-    </div>
+      <span className="font-bold text-toss-text num">{formatKRW(value)}{onClick && <span className="text-toss-sub"> ›</span>}</span>
+    </Box>
   );
 }
