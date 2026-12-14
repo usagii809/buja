@@ -261,7 +261,7 @@ export async function pinMonthBudget(ym: string, budget: Budget) {
 
 /**
  * 📦 v2.9 예산 옮기기 (한 번만): 기본 예산 · 이번 달 예산
- * - 고정지출 경조사비(fixedEvents) → 변동지출 '경조사비'(livingEvents)
+ * - 고정지출 경조사비(fixedEvents)는 비워요 (v3.0.90부터 경조사비는 예산 없이 쓴 만큼만: NO_BUDGET)
  * - 통신비는 예산 없이 정기 결제만 있어요 → 통신비 예산은 비워요 (12/14 태형)
  * - 다른 항목의 정기 결제는 이제 고정지출로 따로 잡히니까, 그 금액만큼 그 항목 예산에서 빼요 (0 아래로는 안 내려가요 · 예산이 없던 항목은 그대로)
  * 새로 저장하는 예산엔 v29 표시가 붙어서 다시 옮기지 않아요. 두 기기가 동시에 열어도 트랜잭션이라 한 번만.
@@ -289,7 +289,7 @@ export function migrateBudgetsV29(ym: string, rules: Pick<RecurringRule, "catego
 export function budgetPatchV29(d: DocumentData, recurringByCat: Record<string, number>): Record<string, unknown> {
   const patch: Record<string, unknown> = { v29: true };
   const ev = Number(d.fixedEvents) || 0;
-  if (ev > 0) { patch.fixedEvents = 0; patch.livingEvents = (Number(d.livingEvents) || 0) + ev; }
+  if (ev > 0) patch.fixedEvents = 0;
   for (const [k, amt] of Object.entries(recurringByCat)) {
     const cur = Number(d[k]) || 0;
     if (cur > 0 && amt > 0) patch[k] = Math.max(0, cur - amt);

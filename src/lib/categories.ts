@@ -27,6 +27,11 @@ export type GroupKey = "FOOD" | "LIVING" | "ESSENTIALS";
  */
 export const OUTSIDE_ALLOWANCE: readonly string[] = ["livingEvents"];
 export const inAllowance = (key: string) => !OUTSIDE_ALLOWANCE.includes(key);
+/**
+ * ✉️ 예산 없이 쓴 만큼만 계산하는 항목: 언제 얼마 나갈지 몰라서 매달 예산을 잡으면 안 쓴 달엔 '아낀 돈', 쓴 달엔 '초과'로 틀려 보여요.
+ * 예산 설정에 칸이 없고, 저장된 값이 있어도 0으로 봐요. 예상 저축액엔 쓴 만큼 들어가요 (12/14 태형)
+ */
+export const NO_BUDGET: readonly string[] = ["livingEvents"];
 
 /** 기본 항목 9개 */
 export type BuiltinCategoryKey =
@@ -159,7 +164,7 @@ export const isHiddenCategory = (k: string) => hiddenKeys.has(k);
 /** 입력 화면에 보여줄 항목 (숨긴 항목 제외) */
 export const visibleCategories = () => CATEGORIES.filter((c) => !hiddenKeys.has(c.key));
 /** 예산 값 읽기 (직접 추가한 항목은 값이 없을 수 있어요) */
-export const budgetOf = (b: Budget, key: string) => Number(b[key]) || 0;
+export const budgetOf = (b: Budget, key: string) => (NO_BUDGET.includes(key) ? 0 : Number(b[key]) || 0);
 /** 새 항목 키 */
 export const newCategoryKey = () => `c_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
 
@@ -202,6 +207,7 @@ export function normalizeBudget(raw: unknown): Budget {
   });
   // 직접 추가한 항목 예산 (항목 목록을 받기 전이어도 값은 지켜요)
   Object.keys(r).forEach((k) => { if (isCustomKey(k)) normalized[k] = Number(r[k]) || 0; });
+  NO_BUDGET.forEach((k) => { normalized[k] = 0; }); // ✉️ 경조사비는 예산 없이
   const legacyMisc = Number(r.miscLiving ?? r.misc_living) || 0;
   if (r.livingOther === undefined && legacyMisc > 0) normalized.livingOther = legacyMisc;
   if (r.essentialClothing === undefined && r.essentialReserve !== undefined) {

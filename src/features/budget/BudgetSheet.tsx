@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { saveBudget } from "../../data/db";
-import { CATEGORIES, FIXED_FIELDS, LEGACY_FIXED_FIELDS, budgetOf, isHiddenCategory, GROUPS, ZERO_BUDGET, fixedTotalOf, plannedSavingsOf, variableBudgetOf, type Budget, type BudgetKey } from "../../lib/categories";
+import { CATEGORIES, FIXED_FIELDS, LEGACY_FIXED_FIELDS, NO_BUDGET, budgetOf, isHiddenCategory, GROUPS, ZERO_BUDGET, fixedTotalOf, plannedSavingsOf, variableBudgetOf, type Budget, type BudgetKey } from "../../lib/categories";
 import type { PeriodInfo } from "../../lib/dates";
 import { formatKRW } from "../../lib/format";
 import { MoneyInput, primaryButton } from "../../ui/controls";
@@ -128,7 +128,9 @@ export function BudgetSheet({ period, budget, recurring, onOpenRecurring, onClos
           </div>
           {GROUPS.map((g) => {
             // 숨긴 항목은 예산이 남아 있을 때만 보여요
-            const cats = CATEGORIES.filter((c) => c.group === g.key && (!isHiddenCategory(c.key) || budgetOf(draft, c.key) > 0));
+            // ✉️ 경조사비처럼 예산 없이 쓴 만큼만 보는 항목은 칸 없이 안내 한 줄
+            const cats = CATEGORIES.filter((c) => c.group === g.key && !NO_BUDGET.includes(c.key) && (!isHiddenCategory(c.key) || budgetOf(draft, c.key) > 0));
+            const noBudget = CATEGORIES.filter((c) => c.group === g.key && NO_BUDGET.includes(c.key) && !isHiddenCategory(c.key));
             return (
               <div key={g.key} className="space-y-2.5">
                 <div className="flex items-center justify-between">
@@ -138,6 +140,11 @@ export function BudgetSheet({ period, budget, recurring, onOpenRecurring, onClos
                 {cats.map((c) => (
                   <Field key={c.key} id={`edit_${c.key}`} label={c.label} value={budgetOf(draft, c.key)} onChange={setCat(c.key)} empty="기록만"
                     hint={recurringHint(c.key) ?? (NO_LIMIT_OK.includes(c.key) && !budgetOf(draft, c.key) ? "비워두면 예산 없이 기록만 해요" : undefined)} />
+                ))}
+                {noBudget.map((c) => (
+                  <p key={c.key} className="no-budget-note px-3 py-2.5 rounded-xl bg-toss-bg text-xs text-toss-sub leading-relaxed">
+                    ✉️ <b className="text-toss-text">{c.label}</b>는 예산 없이 쓴 만큼만 계산해요 (예상 저축액엔 들어가요)
+                  </p>
                 ))}
               </div>
             );
@@ -156,8 +163,8 @@ export function BudgetSheet({ period, budget, recurring, onOpenRecurring, onClos
   );
 }
 
-/** 통신비·교통비·경조사비처럼 정해두기 어려운 항목은 0으로 둬도 돼요 */
-const NO_LIMIT_OK: string[] = ["livingTelecom", "livingTransport", "livingEvents"];
+/** 통신비·교통비처럼 정해두기 어려운 항목은 0으로 둬도 돼요 (경조사비는 아예 예산 없이: NO_BUDGET) */
+const NO_LIMIT_OK: string[] = ["livingTelecom", "livingTransport"];
 
 /** 수입이 어디로 가는지 막대 하나로 */
 function BudgetFlow({ income, fixed, variable, planned, rate }: { income: number; fixed: number; variable: number; planned: number; rate: string }) {

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { CATEGORIES, CATEGORY_MAP, GROUPS, OUTSIDE_ALLOWANCE, budgetOf, inAllowance, isHiddenCategory, normalizeCategory, type Budget } from "../../lib/categories";
+import { CATEGORIES, CATEGORY_MAP, GROUPS, NO_BUDGET, OUTSIDE_ALLOWANCE, budgetOf, inAllowance, isHiddenCategory, normalizeCategory, type Budget } from "../../lib/categories";
 import type { PeriodInfo } from "../../lib/dates";
 import { formatKRW } from "../../lib/format";
 import { setPref, usePref } from "../../lib/prefs";
@@ -77,6 +77,7 @@ export function BudgetCard({ budget, s, period, txs, prevTxs, onOpenCategory, on
     const has = budgetOf(budget, c.key) > 0 || s.usage[c.key] !== 0;
     if (has) return true;
     if (recurringCats.has(c.key)) return false;
+    if (NO_BUDGET.includes(c.key)) return false; // ✉️ 경조사비는 쓴 달에만
     return !isHiddenCategory(c.key);
   };
 

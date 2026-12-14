@@ -274,6 +274,11 @@ async def main(width=390):
         t = await pg.locator("[role=dialog]").inner_text()
         log("예상 저축액 › 변동지출 → 내역 (회사 점심 빼고)", "변동지출 내역" in t and "치킨" in t and "회사점심" not in t, t[:50].replace("\n"," "))
         await closeall()
+        # ✉️ 경조사비는 예산 없이: 안 쓴 달엔 항목별 예산에 줄 없음 · 예산 설정엔 칸 대신 안내
+        log("경조사비: 안 쓴 달엔 항목별 예산 · 도넛에 없음", await pg.locator(".budget-row", has_text="경조사비").count()==0 and await pg.locator(".donut-chip", has_text="경조사비").count()==0)
+        await pg.get_by_role("button", name="예산 설정").first.click(); await pg.wait_for_timeout(500)
+        log("예산 설정: 경조사비 칸 없이 안내 한 줄", await pg.locator("#edit_livingEvents").count()==0 and await pg.locator(".no-budget-note", has_text="경조사비").count()==1)
+        await closeall()
         await tab("analysis", "report")
         await pg.locator("#openYearBtn").click(); await pg.wait_for_timeout(1500)
         yc = pg.locator("button.year-cat").first

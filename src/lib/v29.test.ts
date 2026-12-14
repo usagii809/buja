@@ -91,14 +91,15 @@ describe("💐 경조사비 = 변동지출 항목", () => {
 });
 
 describe("📦 v2.9 예산 옮기기", () => {
-  it("경조사비 → 변동지출 · 통신비 예산은 비우기 · 다른 항목은 정기 결제만큼 줄이기 (0 아래로 안 내려가요)", () => {
+  it("고정지출 경조사비 비우기 · 통신비 예산은 비우기 · 다른 항목은 정기 결제만큼 줄이기 (0 아래로 안 내려가요)", () => {
     const before = { income: 4500000, fixedLoan: 1500000, fixedEvents: 220000, livingTelecom: 150000, livingOther: 10000, foodIngredients: 650000 };
     const patch = budgetPatchV29(before, { livingTelecom: 55000, livingOther: 17000, foodCafe: 9000 });
     // 통신비는 예산 없이 정기 결제만 (12/14 태형) → 15만원이던 예산을 비워요
-    expect(patch).toEqual({ v29: true, fixedEvents: 0, livingEvents: 220000, livingTelecom: 0, livingOther: 0 });
+    // v3.0.90: 경조사비는 예산 없이 (변동지출로 옮기지 않고 고정지출에서 비우기만)
+    expect(patch).toEqual({ v29: true, fixedEvents: 0, livingTelecom: 0, livingOther: 0 });
     const after = normalizeBudget({ ...before, ...patch });
-    // 계획 저축: 통신비 예산 중 정기 결제(5.5만)를 넘던 9.5만원만큼 늘고,
+    // 계획 저축: 경조사비 22만원(이제 예산 없이) + 통신비 예산 중 정기 결제(5.5만)를 넘던 9.5만원만큼 늘고,
     // 기타 생활은 예산 1만원뿐이라 넷플릭스 1.7만원 중 7천원만큼 줄어요
-    expect(plannedSavingsOf(after) - 72000).toBe(plannedSavingsOf(normalizeBudget(before)) + (150000 - 55000) - (17000 - 10000));
+    expect(plannedSavingsOf(after) - 72000).toBe(plannedSavingsOf(normalizeBudget(before)) + 220000 + (150000 - 55000) - (17000 - 10000));
   });
 });

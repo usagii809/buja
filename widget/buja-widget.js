@@ -1,4 +1,4 @@
-// 부자 되기 프로젝트 💰 — Scriptable 위젯 v6 (정기 결제는 고정지출 · ✉️ 경조사비는 남은 돈 · 오늘/이번 주에서 따로)
+// 부자 되기 프로젝트 💰 — Scriptable 위젯 v7 (정기 결제는 고정지출 · ✉️ 경조사비는 예산 없이 · 남은 돈 · 오늘/이번 주에서 따로)
 // 여러 화면을 넘겨 보려면: 위젯을 여러 개 만들고(Parameter만 다르게) 하나를 다른 위젯 위로 끌어다 놓으면 '스택'이 돼요. 위아래로 스와이프.
 // 크기 (홈 화면 앱 아이콘 칸 기준): 2×2 · 4×2 · 4×4(전체 대시보드)
 // 위젯 편집 → Parameter 칸에 보기 모드를 적어요:
@@ -21,6 +21,8 @@ const RECURRING_FIXED_FROM = "2026-12";
 const isFixedRecurring = (t) => !!t.auto && String(t.date || "").slice(0, 7) >= RECURRING_FIXED_FROM;
 // ✉️ 앱의 OUTSIDE_ALLOWANCE: 남은 돈 · 오늘 · 이번 주 쓴 돈에선 빼요 (예상 저축액엔 들어가요)
 const OUTSIDE_ALLOWANCE = ["livingEvents"];
+// ✉️ 앱의 NO_BUDGET: 예산 없이 쓴 만큼만 (저장된 값이 있어도 0으로)
+const NO_BUDGET = ["livingEvents"];
 const BUILTIN = [
   { key: "foodIngredients", short: "식재료", paced: true },
   { key: "foodDining", short: "외식·배달", paced: true },
@@ -238,6 +240,7 @@ function summarize({ defaultBudget, monthBudget, catConfig, txs, prevTxs = [], f
   const recurringPending = ym >= RECURRING_FIXED_FROM
     ? (rules || []).filter((r) => !(r.postedMonths || []).includes(ym)).reduce((s, r) => s + num(r.amount), 0) : 0;
   const usage = Object.fromEntries(cats.map((c) => [c.key, 0]));
+  const bud = (k) => (NO_BUDGET.includes(k) ? 0 : num(budget[k]));
   const by = { 태형: 0, 경은: 0, 공동: 0 };
   let spent = 0, todaySpent = 0, myToday = 0, myMonth = 0;
   // "나" = 프로필 이름(태형/경은)이 지출한 사람으로 적힌 기록. 이름을 모르면 내가 입력한 기록
@@ -266,24 +269,24 @@ function summarize({ defaultBudget, monthBudget, catConfig, txs, prevTxs = [], f
     return "ok";
   };
   const catRows = cats
-    .map((c) => ({ ...c, spent: usage[c.key], budget: num(budget[c.key]) }))
+    .map((c) => ({ ...c, spent: usage[c.key], budget: bud(c.key) }))
     .filter((c) => c.spent !== 0 || c.budget > 0)
     .map((c) => ({ ...c, pct: c.budget > 0 ? (c.spent / c.budget) * 100 : c.spent > 0 ? 100 : 0, status: statusOf(c.spent, c.budget, c.paced) }))
     // 초과 → 빠름 → 사용률 높은 순
     .sort((a, b) => ({ over: 0, fast: 1, ok: 2 }[a.status] - { over: 0, fast: 1, ok: 2 }[b.status]) || b.pct - a.pct);
 
-  const varBudgetAll = cats.reduce((s, c) => s + num(budget[c.key]), 0);
+  const varBudgetAll = cats.reduce((s, c) => s + bud(c.key), 0);
   // 남은 돈 · 사용률은 경조사비를 빼고 (앱의 가용 예산 · 한마디와 같은 기준)
-  const varBudget = cats.filter((c) => !OUTSIDE_ALLOWANCE.includes(c.key)).reduce((s, c) => s + num(budget[c.key]), 0);
+  const varBudget = cats.filter((c) => !OUTSIDE_ALLOWANCE.includes(c.key)).reduce((s, c) => s + bud(c.key), 0);
   const fixed = FIXED_KEYS.reduce((s, k) => s + num(budget[k]), 0) + recurringPosted + recurringPending;
   const income = num(budget.income);
-  const projectedVariable = cats.reduce((s, c) => s + Math.max(num(budget[c.key]), usage[c.key]), 0);
+  const projectedVariable = cats.reduce((s, c) => s + Math.max(bud(c.key), usage[c.key]), 0);
   const plannedSavings = income - fixed - varBudgetAll;
   const projectedSavings = income - fixed - projectedVariable;
 
   const paced = cats.filter((c) => c.paced);
   const pacedSpent = paced.reduce((s, c) => s + usage[c.key], 0);
-  const pacedBudget = paced.reduce((s, c) => s + num(budget[c.key]), 0);
+  const pacedBudget = paced.reduce((s, c) => s + bud(c.key), 0);
   const pct = varBudget > 0 ? (spent / varBudget) * 100 : spent > 0 ? 999 : 0;
   let status = pct > 100 ? "over" : statusOf(pacedSpent, pacedBudget, true) === "fast" ? "fast" : "ok";
 
