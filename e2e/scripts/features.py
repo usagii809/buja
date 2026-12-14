@@ -144,6 +144,19 @@ async def main(width=390):
         # 3. 문구
         basis = await pg.evaluate("()=>[...document.querySelectorAll('.allowance-diff > span:first-child')].map(e=>e.textContent)")
         log("예산보다 문구", any("변동지출 예산보다" in b for b in basis) and any("식비 예산보다" in b for b in basis), str(basis))
+        # 🏠 변동지출 · 식비 칸을 누르면 그 기간에 쓴 내역 (회사 돈은 빼고) · ? 는 계산 방법 그대로
+        await pg.get_by_role("button", name="식비 쓴 내역 보기").click(); await pg.wait_for_timeout(500)
+        t = await pg.locator("[role=dialog]").inner_text()
+        log("식비 칸 → 식비 내역 (마트 · 카페 · 치킨, 회사 점심 · 지하철 빼고)", all(x in t for x in ["식비 내역","마트","카페","치킨"]) and "회사점심" not in t and "지하철" not in t, t[:90].replace("\n"," "))
+        await pg.screenshot(path=f"{OUT}/{tag}_allowance_food.png")
+        await pg.keyboard.press("Escape"); await pg.wait_for_timeout(400)
+        await pg.get_by_role("button", name="변동지출 쓴 내역 보기").click(); await pg.wait_for_timeout(500)
+        t = await pg.locator("[role=dialog]").inner_text()
+        log("변동지출 칸 → 지하철 · 다이소까지", all(x in t for x in ["변동지출 내역","지하철","다이소","치킨"]) and "회사점심" not in t, t[:90].replace("\n"," "))
+        await pg.keyboard.press("Escape"); await pg.wait_for_timeout(400)
+        await pg.get_by_role("button", name="계산 방법").first.click(); await pg.wait_for_timeout(300)
+        log("? 는 계산 방법 (창 안 열림)", await pg.locator("[role=dialog]").count()==0 and await pg.get_by_text("이렇게 계산해요").count()==1)
+        await pg.get_by_role("button", name="계산 방법").first.click(); await pg.wait_for_timeout(300)
 
         # 🔔 알림 켜짐은 계정 하나로: 다른 기기에서 켜면 이 기기도 켜짐 + '이 기기에서도 받기'
         await pg.evaluate("()=>{const S=window.__store,k='ledgers/shared_household/profiles/u1',v=S.get(k);S.set(k,{...v,prefs:{...(v.prefs||{}),pushOn:true}});window.__fire();}")

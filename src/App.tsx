@@ -44,9 +44,9 @@ import { SearchSheet, type SearchState } from "./features/search/SearchSheet";
 import { DEFAULT_SEARCH } from "./features/search/calc";
 import { YearSheet } from "./features/yearly/YearSheet";
 import { TrendCard } from "./features/trend/TrendCard";
-import { budgetOf, CATEGORY_MAP, normalizeCategory, plannedSavingsOf, type CategoryKey } from "./lib/categories";
+import { budgetOf, CATEGORIES, CATEGORY_MAP, normalizeCategory, plannedSavingsOf, type CategoryKey } from "./lib/categories";
 import { getPeriodInfo, shiftMonth, toDateStr, todayStr, todayYm } from "./lib/dates";
-import { isHousehold, recurringIsFixed, type Goal, type Transaction } from "./lib/types";
+import { isHousehold, isVariable, recurringIsFixed, type Goal, type Transaction } from "./lib/types";
 import { nameForEmail } from "./lib/people";
 import { confetti } from "./features/fun/confetti";
 import { isOurDay } from "./features/fun/eggs";
@@ -67,7 +67,9 @@ type SheetKind =
   | { type: "feed"; lastSeen: number }
   | { type: "goal"; goalId: string | null; mode: "deposit" | "edit"; prefill?: number }
   /** 골라 본 내역: 항목(categories) 또는 하루(date) */
-  | { type: "txlist"; title: string; ym: string; categories?: string[]; date?: string };
+  | { type: "txlist"; title: string; ym: string; categories?: string[]; date?: string;
+      /** 🏠 홈 변동지출 · 식비 칸: 이 날짜(일)부터 ~ 까지 · 가용 예산 계산에 들어간 기록만 */
+      range?: { from: number; to: number }; subtitle?: string };
 /** back: 닫으면(‹ 뒤로) 돌아갈 창 (예: 설정 → 카테고리 관리, 검색 → 기록) */
 type OpenSheet = (SheetKind & { back?: OpenSheet }) | null;
 const sheetDepth = (s: OpenSheet): number => (s ? 1 + sheetDepth(s.back ?? null) : 0);
@@ -505,7 +507,10 @@ function Dashboard({ user }: { user: User }) {
   // 홈 탭: 가용 예산 두 칸 / 분석 탭: 항목별 예산 (하루 · 이번 주 · 이번 달은 계정에 저장돼서 둘이 같이 움직여요)
   const budgetProps = { budget: month.budget, s: summary, period, txs, prevTxs,
     onOpenCategory: (categories: string[], title: string) => setSheet({ type: "txlist", title, ym, categories }),
-    onEditBudget: () => setSheet({ type: "budget" }), recurring: recMonth, onOpenRecurring: openRecurring };
+    onEditBudget: () => setSheet({ type: "budget" }), recurring: recMonth, onOpenRecurring: openRecurring,
+    onOpenAllowance: (kind: "variable" | "food", range: { from: number; to: number }, title: string, subtitle: string) =>
+      setSheet({ type: "txlist", title, ym, range, subtitle,
+        categories: CATEGORIES.filter((c) => kind === "variable" || c.group === "FOOD").map((c) => c.key) }) };
   const allowanceEl = <BudgetCard {...budgetProps} part="allowance" />;
   const categoriesEl = <BudgetCard {...budgetProps} part="categories" />;
   const trendEl = <div ref={trendRef}><TrendCard period={period} spentSoFar={summary.totalVariableSpent} prevTxs={prevTxs} ym={ym} txs={txs} recentTxs={recentHousehold} pendingBefore={olderPending} today={toDateStr(now)} /></div>;
@@ -655,14 +660,19 @@ function Dashboard({ user }: { user: User }) {
         const v = view;
         // 그 달 기록에서 골라요 (보고 있는 달이 바뀌면 닫혀요)
         const pool = v.ym === ym ? month.txs : [];
+        const dayOf = (t: Transaction) => Number(String(t.date).slice(8, 10)) || 0;
         const list = v.date
           ? pool.filter((t) => t.date === v.date)
-          : pool.filter((t) => isHousehold(t) && v.categories?.includes(normalizeCategory(t.category)));
+          : v.range
+            // 가용 예산 칸과 같은 기록만: 가계부 기록 · 변동지출(고정지출인 정기 결제 빼고) · 그 기간
+            ? pool.filter((t) => isHousehold(t) && isVariable(t) && dayOf(t) >= v.range!.from && dayOf(t) <= v.range!.to && v.categories?.includes(normalizeCategory(t.category)))
+            : pool.filter((t) => isHousehold(t) && v.categories?.includes(normalizeCategory(t.category)));
+        const oneDay = !!v.date || (!!v.range && v.range.from === v.range.to);
         return (
           <TxListSheet title={v.date ? v.title : `${v.title} 내역`}
-            subtitle={v.date ? (list.length && !list.some((t) => isHousehold(t) && !t.auto) ? "🌱 정기 결제·회사 돈·상품권만 있어서 무지출로 쳐요" : undefined) : `${Number(v.ym.slice(5))}월`}
-            txs={list} now={now} refundIndex={refundIndex} oneDay={!!v.date}
-            empty={v.date ? "이날은 쓴 돈이 없어요 🌱" : "이 달엔 아직 기록이 없어요"}
+            subtitle={v.date ? (list.length && !list.some((t) => isHousehold(t) && !t.auto) ? "🌱 정기 결제·회사 돈·상품권만 있어서 무지출로 쳐요" : undefined) : v.subtitle ?? `${Number(v.ym.slice(5))}월`}
+            txs={list} now={now} refundIndex={refundIndex} oneDay={oneDay}
+            empty={v.date ? "이날은 쓴 돈이 없어요 🌱" : v.range ? "이 기간엔 쓴 돈이 없어요 🌱" : "이 달엔 아직 기록이 없어요"}
             onEdit={(tx) => setSheet({ type: "expense", tx, back: v })} onClose={closeSheet} />
         );
       })()}

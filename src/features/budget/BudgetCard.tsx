@@ -11,7 +11,7 @@ import { compareWithPrev, computeAllowance, getStatus, pctChange, STATUS, type A
 
 const TITLES: Record<AvailableMode, string> = { day: "하루 가용 예산", week: "이번 주 가용 예산", month: "이번 달 가용 예산" };
 
-export function BudgetCard({ budget, s, period, txs, prevTxs, onOpenCategory, onEditBudget, recurring, onOpenRecurring, part }: {
+export function BudgetCard({ budget, s, period, txs, prevTxs, onOpenCategory, onEditBudget, recurring, onOpenRecurring, part, onOpenAllowance }: {
   budget: Budget; s: Summary; period: PeriodInfo; txs: Transaction[]; prevTxs: Transaction[];
   /** ✏️ 예산 설정 창 열기 */
   onEditBudget?: () => void;
@@ -20,6 +20,8 @@ export function BudgetCard({ budget, s, period, txs, prevTxs, onOpenCategory, on
   onOpenRecurring?: () => void;
   /** v3: 홈 탭은 가용 예산 두 칸만(allowance), 분석 탭은 항목별 예산만(categories) · 없으면 둘 다 */
   part?: "allowance" | "categories";
+  /** 변동지출 · 식비 칸을 누르면 그 기간(하루 · 이번 주 · 이번 달)에 쓴 내역 */
+  onOpenAllowance?: (kind: "variable" | "food", range: { from: number; to: number }, title: string, subtitle: string) => void;
   /** 항목(이나 묶음)을 누르면 그 기록 보기 */
   onOpenCategory?: (keys: string[], title: string) => void;
 }) {
@@ -94,9 +96,11 @@ export function BudgetCard({ budget, s, period, txs, prevTxs, onOpenCategory, on
         {segmented}
       </div>
 
-      <div className={`grid grid-cols-2 gap-3 ${showCategories ? "mb-5" : ""}`}>
-        <AllowanceBox title="변동지출" a={all} mode={effective} period={period} help={help === "variable"} onHelp={() => toggleHelp("variable")} />
-        <AllowanceBox title="🍽️ 식비" a={food} mode={effective} period={period} help={help === "food"} onHelp={() => toggleHelp("food")} blue />
+      <div className={`grid grid-cols-2 gap-3 items-stretch ${showCategories ? "mb-5" : ""}`}>
+        <AllowanceBox title="변동지출" a={all} mode={effective} period={period} help={help === "variable"} onHelp={() => toggleHelp("variable")}
+          onOpen={onOpenAllowance && (() => onOpenAllowance("variable", { from: all.from, to: all.to }, `${scopeWord(effective, period)} 변동지출`, rangeLabel(all, period)))} />
+        <AllowanceBox title="🍽️ 식비" a={food} mode={effective} period={period} help={help === "food"} onHelp={() => toggleHelp("food")} blue
+          onOpen={onOpenAllowance && (() => onOpenAllowance("food", { from: food.from, to: food.to }, `${scopeWord(effective, period)} 식비`, rangeLabel(food, period)))} />
       </div>
 
       {help && <CalcHelp kind={help} a={help === "food" ? food : all} mode={effective} period={period} onClose={() => setHelp(null)} />}
@@ -227,10 +231,18 @@ export function BudgetCard({ budget, s, period, txs, prevTxs, onOpenCategory, on
 const TodayMark = () => <span className="text-xs text-toss-sub flex items-center gap-1"><span className="inline-block w-0.5 h-3 bg-toss-text/50" />오늘 위치</span>;
 
 const PERIOD_WORD: Record<AvailableMode, string> = { day: "하루", week: "이번 주", month: "이번 달" };
+/** 내역 창 제목: 오늘 · 이번 주 · 이번 달 (지난 달은 "12월") */
+const scopeWord = (mode: AvailableMode, period: PeriodInfo) =>
+  period.state !== "current" ? `${period.m}월` : mode === "day" ? "오늘" : mode === "week" ? "이번 주" : "이번 달";
+/** 내역 창 부제목: 12월 14일 · 12월 14~20일 · 12월 1~14일 */
+const rangeLabel = (a: Allowance, period: PeriodInfo) =>
+  a.from === a.to ? `${period.m}월 ${a.from}일` : `${period.m}월 ${a.from}~${a.to}일`;
 
 /** 위쪽 두 칸: 기준 금액 · 쓴 돈 · 더/덜 썼는지 */
-function AllowanceBox({ title, a, mode, period, help, onHelp, blue }: {
+function AllowanceBox({ title, a, mode, period, help, onHelp, blue, onOpen }: {
   title: string; a: Allowance; mode: AvailableMode; period: PeriodInfo; help: boolean; onHelp: () => void; blue?: boolean;
+  /** 칸을 누르면 그 기간 내역 (? 는 계산 방법) */
+  onOpen?: () => void;
 }) {
   const past = period.state !== "current";
   const big = mode === "month" ? a.monthBudget : a.limit;
@@ -241,12 +253,14 @@ function AllowanceBox({ title, a, mode, period, help, onHelp, blue }: {
   // "이번 달 변동지출 예산보다" · "이번 주 식비 예산보다" · "하루 변동지출 예산보다" (지난 달은 "이 달")
   const name = title.replace(/^\P{L}+/u, "").trim();
   const basis = `${mode === "month" && past ? "이 달" : PERIOD_WORD[mode]} ${name} 예산보다`;
+  // 칸 전체가 '내역 보기' 버튼, ? 는 그 위 오른쪽 위에 따로 (버튼 안에 버튼은 못 넣어서)
+  const Box = onOpen ? "button" : "div";
   return (
-    <div className={`allowance rounded-2xl p-3.5 ${blue ? "bg-toss-blueLight/80" : "bg-toss-bg"}`}>
-      <span className={`text-sm block ${blue ? "font-semibold text-toss-blue" : "font-medium text-toss-sub"}`}>
+    <div className="relative">
+    <Box {...(onOpen ? { type: "button" as const, onClick: onOpen, "aria-label": `${title.replace(/^\P{L}+/u, "").trim()} 쓴 내역 보기` } : {})}
+      className={`allowance block w-full h-full text-left rounded-2xl p-3.5 ${blue ? "bg-toss-blueLight/80" : "bg-toss-bg"} ${onOpen ? "active:scale-[0.98] transition" : ""}`}>
+      <span className={`text-sm block pr-6 ${blue ? "font-semibold text-toss-blue" : "font-medium text-toss-sub"}`}>
         {title}
-        <button type="button" aria-label="계산 방법" onClick={onHelp}
-          className={`ml-1 w-4 h-4 inline-flex items-center justify-center rounded-full text-[10px] font-bold align-middle ${help ? "bg-toss-blue text-white" : "bg-white text-toss-sub"}`}>?</button>
       </span>
       <span className="text-[11px] text-toss-sub block mt-0.5">{PERIOD_WORD[mode]} {mode === "month" ? "예산" : "기준"}</span>
       <span className="text-lg font-bold num block text-toss-text leading-tight">{formatKRW(big)}</span>
@@ -254,7 +268,7 @@ function AllowanceBox({ title, a, mode, period, help, onHelp, blue }: {
         <ProgressBar pct={pct} barClass={pct > 100 ? "bg-toss-red" : blue ? "bg-toss-blue" : "bg-gray-500"}
           marker={mode === "month" && !past ? period.elapsedPct : null} track={blue ? "bg-white/70" : "bg-white"} />
       </div>
-      <span className="text-xs text-toss-sub num mt-1.5 block leading-snug">{spentLabel} {formatKRW(a.spent)} 썼어요</span>
+      <span className="text-xs text-toss-sub num mt-1.5 block leading-snug">{spentLabel} {formatKRW(a.spent)} 썼어요{onOpen && <b className="ml-0.5 text-toss-blue">›</b>}</span>
       <span className={`allowance-diff text-sm font-bold num block mt-0.5 leading-snug ${over ? "text-toss-red" : "text-toss-green"}`}>
         <span className="block text-[11px] font-medium text-toss-sub">{basis}</span>
         {/* 금액 · 문구 · 이모지를 한 줄로: 칸이 좁으면 글자가 칸 너비에 맞춰 작아져요.
@@ -268,6 +282,9 @@ function AllowanceBox({ title, a, mode, period, help, onHelp, blue }: {
           </span>
         </span>
       </span>
+    </Box>
+    <button type="button" aria-label="계산 방법" aria-pressed={help} onClick={onHelp}
+      className={`absolute top-2 right-2 w-7 h-7 inline-flex items-center justify-center rounded-full text-[11px] font-bold ${help ? "bg-toss-blue text-white" : "bg-white text-toss-sub"}`}>?</button>
     </div>
   );
 }
