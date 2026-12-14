@@ -60,7 +60,7 @@ type SheetKind =
   | { type: "search"; state: SearchState }
   | { type: "year"; year: number }
   | { type: "categories" }
-  | { type: "budget" }
+  | { type: "budget"; mode?: "default" }
   | { type: "recurring" }
   | { type: "lottery" }
   | { type: "coupons" }
@@ -497,7 +497,7 @@ function Dashboard({ user }: { user: User }) {
 
   // 🚀 '나' 탭의 바로 가기 (탭으로 한 번에 가는 건 빼고, 창을 여는 것만)
   const quick: QuickAction[] = [
-    { key: "budget", emoji: "💰", label: "예산 설정", run: () => setSheet({ type: "budget" }) },
+    { key: "budget", emoji: "💰", label: "기본 예산", run: () => setSheet({ type: "budget", mode: "default" }) },
     { key: "coupons", emoji: "🎟️", label: "쿠폰함", run: () => setSheet({ type: "coupons" }) },
     { key: "year", emoji: "📅", label: "연간 결산", run: () => setSheet({ type: "year", year: period.y }) },
     { key: "search", emoji: "🔍", label: "전체 검색", run: () => setSheet({ type: "search", state: { ...DEFAULT_SEARCH, query: "" } }) }
@@ -514,6 +514,8 @@ function Dashboard({ user }: { user: User }) {
   const budgetProps = { budget: month.budget, s: summary, period, txs, prevTxs,
     onOpenCategory: (categories: string[], title: string) => setSheet({ type: "txlist", title, ym, categories }),
     onEditBudget: () => setSheet({ type: "budget" }), recurring: recMonth, onOpenRecurring: openRecurring,
+    // 🏠 홈 가용 예산의 '예산 설정' = 기본 예산 (+ 이 달 예산에도 적용)
+    onEditDefault: () => setSheet({ type: "budget", mode: "default" }),
     onOpenAllowance: (kind: "variable" | "food", range: { from: number; to: number }, title: string, subtitle: string) =>
       openList({ title, range, subtitle,
         // ✉️ 변동지출 칸은 경조사비를 빼고 계산해서 내역도 빼요
@@ -661,7 +663,7 @@ function Dashboard({ user }: { user: User }) {
           onRefund={(orig) => setSheet({ type: "expense", refundFor: orig, back: view.back })} viewedYm={ym} uid={user.uid} history={history} beforeAdd={pinIfNeeded} myName={me?.name} bans={bans}
           refundIndex={refundIndex} onEditOriginal={(orig) => setSheet({ type: "expense", tx: orig })} onMovedMonth={setYm} onClose={closeSheet} />
       )}
-      {view?.type === "budget" && <BudgetSheet period={period} budget={month.budget} defaultBudget={month.defaultBudget} recurring={recMonth}
+      {view?.type === "budget" && <BudgetSheet key={view.mode ?? "month"} mode={view.mode ?? "month"} period={period} budget={month.budget} defaultBudget={month.defaultBudget} recurring={recMonth}
         onOpenRecurring={() => openOver({ type: "recurring" })} onClose={closeSheet} />}
       {view?.type === "categories" && <CategorySheet config={shared.categoryConfig} onClose={closeSheet} />}
       {view?.type === "txlist" && (() => {

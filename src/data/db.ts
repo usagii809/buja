@@ -4,7 +4,7 @@ import {
   orderBy, query, runTransaction, setDoc, updateDoc, where, writeBatch, type DocumentData, type WriteBatch
 } from "firebase/firestore";
 import { auth, db } from "../lib/firebase";
-import { asDefaultBudget, applyCategoryConfig, BUDGET_KEYS, normalizeBudget, normalizeCategory, normalizeSpender, type Budget, type CategoryConfig } from "../lib/categories";
+import { asDefaultBudget, MONTH_ONLY, applyCategoryConfig, BUDGET_KEYS, normalizeBudget, normalizeCategory, normalizeSpender, type Budget, type CategoryConfig } from "../lib/categories";
 import { dueDateInMonth, todayStr, todayYm } from "../lib/dates";
 import type { Goal, LotteryTicket, Profile, RecurringRule, Settlement, Transaction } from "../lib/types";
 
@@ -236,6 +236,32 @@ export async function loadMonthTransactions(ym: string): Promise<Transaction[]> 
 }
 
 // ── 예산 ──
+/**
+ * 📝 기본 예산 저장 (나 탭 · 홈 '예산 설정'): 예산을 따로 정하지 않은 달에 써요.
+ * alsoYm을 주면 그 달 예산도 같이 (✉️ 경조사비처럼 그 달에만 잡는 값은 그 달 것을 그대로 둬요)
+ */
+export async function saveDefaultBudget(budget: Budget, alsoYm: string | null) {
+  const payload = budgetPayload(budget);
+  const batch = writeBatch(db);
+  batch.set(refs.defaultBudget(), { ...payload, ...asDefaultBudget(budget) }, { merge: true });
+  if (alsoYm) {
+    const forMonth: Record<string, unknown> = { ...payload };
+    MONTH_ONLY.forEach((k) => { delete forMonth[k]; });
+    batch.set(refs.month(alsoYm), forMonth, { merge: true });
+  }
+  await batch.commit();
+}
+
+const budgetPayload = (budget: Budget) => ({
+  ...budget,
+  updatedAt: Date.now(),
+  v29: true,
+  // 예전 키 정리
+  essentialReserve: deleteField(),
+  miscLiving: deleteField(),
+  misc_living: deleteField()
+});
+
 export async function saveBudget(ym: string, budget: Budget, alsoDefault: boolean) {
   const payload = {
     ...budget,

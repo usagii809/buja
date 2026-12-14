@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { saveBudget } from "../../data/db";
+import { saveBudget, saveDefaultBudget } from "../../data/db";
 import { CATEGORIES, FIXED_FIELDS, LEGACY_FIXED_FIELDS, MONTH_ONLY, BUDGET_KEYS, budgetOf, isHiddenCategory, GROUPS, ZERO_BUDGET, fixedTotalOf, plannedSavingsOf, variableBudgetOf, type Budget, type BudgetKey } from "../../lib/categories";
 import type { PeriodInfo } from "../../lib/dates";
 import { formatKRW } from "../../lib/format";
@@ -24,8 +24,12 @@ function Field({ id, label, value, onChange, hint, empty = "0" }: { id: string; 
   );
 }
 
-export function BudgetSheet({ period, budget, defaultBudget, recurring, onOpenRecurring, onClose }: {
-  period: PeriodInfo; budget: Budget;
+export function BudgetSheet({ period, budget, defaultBudget, recurring, onOpenRecurring, onClose, mode = "month" }: {
+  period: PeriodInfo;
+  /** 이 달 예산 */
+  budget: Budget;
+  /** month = 이 달 예산 (+ 다음 달에도) · default = 기본 예산 (+ 이 달 예산에도) */
+  mode?: "month" | "default";
   /** 기본 예산 (이 달 예산이 기본과 다르면 '다음 달에도'를 끈 채로 열어요) */
   defaultBudget?: Budget;
   /** 🔁 이 달 정기 결제 (고정지출에 같이 들어가요 · 정기 결제 창에서만 고쳐요) */
@@ -34,12 +38,15 @@ export function BudgetSheet({ period, budget, defaultBudget, recurring, onOpenRe
   onClose: () => void;
 }) {
   const { toast } = useFeedback();
-  const [draft, setDraft] = useState<Budget>(budget);
+  const isDefault = mode === "default";
+  const [draft, setDraft] = useState<Budget>(isDefault && defaultBudget ? defaultBudget : budget);
   // 이 달 예산이 기본 예산과 같은지 (✉️ 경조사비처럼 그 달에만 잡는 건 빼고 비교)
   const keys = [...new Set([...BUDGET_KEYS, ...CATEGORIES.map((c) => c.key)])].filter((k) => !MONTH_ONLY.includes(k));
   const sameAsDefault = !defaultBudget || keys.every((k) => budgetOf(budget, k) === budgetOf(defaultBudget, k));
-  // 지난달을 고칠 때 · 이 달만 따로 정해둔 예산이면 기본 예산까지 바뀌지 않도록 꺼진 채로 (예전엔 늘 켜진 채로 열려서 헷갈렸어요)
+  // 체크칸: 이 달 예산 모드 = '다음 달에도(기본 예산도)' · 기본 예산 모드 = '이 달 예산에도'
+  // 지난달이거나 이 달만 따로 정해둔 예산이면 꺼진 채로 (예전엔 늘 켜진 채로 열려서 헷갈렸어요)
   const [alsoDefault, setAlsoDefault] = useState(period.state !== "past" && sameAsDefault);
+  const canApplyMonth = period.state !== "past";
   const [busy, setBusy] = useState(false);
   const set = (k: BudgetKey) => (v: number) => setDraft((d) => ({ ...d, [k]: v }));
   const setCat = (k: string) => (v: number) => setDraft((d) => ({ ...d, [k]: v }));
@@ -62,8 +69,13 @@ export function BudgetSheet({ period, budget, defaultBudget, recurring, onOpenRe
     if (offlineBlocked()) return;
     setBusy(true);
     try {
-      await saveBudget(period.key, draft, alsoDefault);
-      toast("예산을 저장했어요 👍");
+      if (isDefault) {
+        await saveDefaultBudget(draft, canApplyMonth && alsoDefault ? period.key : null);
+        toast(canApplyMonth && alsoDefault ? `기본 예산을 저장하고 ${period.m}월에도 적용했어요 👍` : "기본 예산을 저장했어요 👍");
+      } else {
+        await saveBudget(period.key, draft, alsoDefault);
+        toast("예산을 저장했어요 👍");
+      }
       onClose();
     } catch (err) {
       console.error("예산 저장 오류:", err);
@@ -74,7 +86,8 @@ export function BudgetSheet({ period, budget, defaultBudget, recurring, onOpenRe
   });
 
   return (
-    <Sheet title="예산 설정" subtitle={`${period.y}년 ${period.m}월에 적용돼요`} onClose={onClose}
+    <Sheet title={isDefault ? "기본 예산 설정" : `${period.m}월 예산 설정`}
+      subtitle={isDefault ? "예산을 따로 정하지 않은 달에 써요 · 새 달이 시작되면 이 예산으로" : `${period.y}년 ${period.m}월에만 적용돼요`} onClose={onClose}
       footer={<>
         <button type="button" onClick={() => { setDraft(ZERO_BUDGET); toast("모두 비웠어요. 저장해야 반영돼요"); }}
           className="px-4 py-3 rounded-xl bg-toss-bg text-sm font-bold text-toss-sub hover:bg-gray-200 transition">비우기</button>
@@ -133,7 +146,9 @@ export function BudgetSheet({ period, budget, defaultBudget, recurring, onOpenRe
           </div>
           {GROUPS.map((g) => {
             // 숨긴 항목은 예산이 남아 있을 때만 보여요
-            const cats = CATEGORIES.filter((c) => c.group === g.key && (!isHiddenCategory(c.key) || budgetOf(draft, c.key) > 0));
+            // 기본 예산엔 ✉️ 경조사비처럼 그 달에만 잡는 항목은 칸 없이 안내만
+            const cats = CATEGORIES.filter((c) => c.group === g.key && !(isDefault && MONTH_ONLY.includes(c.key)) && (!isHiddenCategory(c.key) || budgetOf(draft, c.key) > 0));
+            const monthOnly = isDefault ? CATEGORIES.filter((c) => c.group === g.key && MONTH_ONLY.includes(c.key) && !isHiddenCategory(c.key)) : [];
             return (
               <div key={g.key} className="space-y-2.5">
                 <div className="flex items-center justify-between">
@@ -146,11 +161,30 @@ export function BudgetSheet({ period, budget, defaultBudget, recurring, onOpenRe
                       ?? (MONTH_ONLY.includes(c.key) ? `✉️ 경조사가 있는 달만 적어요 · ${period.m}월에만 쓰고 다음 달로 안 넘어가요` : undefined)
                       ?? (NO_LIMIT_OK.includes(c.key) && !budgetOf(draft, c.key) ? "비워두면 예산 없이 기록만 해요" : undefined)} />
                 ))}
+                {monthOnly.map((c) => (
+                  <p key={c.key} className="month-only-hint px-3 py-2.5 rounded-xl bg-white/70 text-xs text-toss-sub leading-relaxed">
+                    ✉️ <b className="text-toss-text">{c.label}</b>는 기본 예산엔 없어요. 경조사가 있는 달에 <b>분석 › 예산 › 예산 설정</b>에서 그 달에만 적어요
+                  </p>
+                ))}
               </div>
             );
           })}
         </section>
 
+        {isDefault ? canApplyMonth && (
+        <label className="flex items-start gap-2 pt-1 cursor-pointer select-none">
+          <input type="checkbox" checked={alsoDefault} onChange={(e) => setAlsoDefault(e.target.checked)} className="w-4 h-4 mt-0.5 rounded text-toss-blue focus:ring-toss-blue" />
+          <span className="text-sm font-medium text-toss-sub leading-snug">
+            {period.m}월 예산에도 적용
+            <span className="block text-xs font-normal">
+              {alsoDefault ? `${period.m}월 예산도 이걸로 바뀌어요 (✉️ 경조사비는 ${period.m}월 것 그대로)` : `${period.m}월 예산은 그대로, 다음에 새로 시작하는 달부터 이 예산으로`}
+            </span>
+            {!sameAsDefault && (
+              <span className="month-only-note block text-xs font-normal text-toss-blue mt-0.5">지금 {period.m}월은 기본 예산과 다르게 따로 정해둔 예산이에요</span>
+            )}
+          </span>
+        </label>
+        ) : (
         <label className="flex items-start gap-2 pt-1 cursor-pointer select-none">
           <input type="checkbox" checked={alsoDefault} onChange={(e) => setAlsoDefault(e.target.checked)} className="w-4 h-4 mt-0.5 rounded text-toss-blue focus:ring-toss-blue" />
           <span className="text-sm font-medium text-toss-sub leading-snug">
@@ -163,6 +197,7 @@ export function BudgetSheet({ period, budget, defaultBudget, recurring, onOpenRe
             )}
           </span>
         </label>
+        )}
       </form>
     </Sheet>
   );

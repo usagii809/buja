@@ -61,22 +61,25 @@ export function TransactionList({ txs, ym, now, refundIndex, onEdit, onSearchAll
     toast("영업활동비 파일을 저장했어요");
   };
 
+  // 첫 줄: 건수 · 합계 / 둘째 줄: 회사 돈 · 상품권 별도 (한 줄에 다 넣으면 뒤가 잘려서)
   let summary: string;
+  const extras: string[] = [];
   if (filter === "COMPANY") summary = `${company.length}건 · 영업활동비 ${formatKRW(sum(company))}`;
   else if (filter === "GIFT") summary = `${gifts.length}건 · 상품권으로 ${formatKRW(sum(gifts))}`;
   else {
     summary = `${filtered.length}건 · ${formatKRW(sum(household))}`;
-    if (company.length) summary += ` · 회사 돈 ${formatShort(sum(company))} 별도`;
-    if (gifts.length) summary += ` · 상품권 ${formatShort(sum(gifts))} 별도`;
+    if (company.length) extras.push(`🏢 회사 돈 ${formatShort(sum(company))}`);
+    if (gifts.length) extras.push(`🎁 상품권 ${formatShort(sum(gifts))}`);
   }
-  if (loading && txs.length === 0) summary = "불러오는 중…";
+  if (loading && txs.length === 0) { summary = "불러오는 중…"; extras.length = 0; }
 
   return (
     <Card>
       <div className="flex items-center justify-between mb-3">
         <div className="min-w-0">
           <h2 className="text-base font-bold text-toss-text">지출 내역</h2>
-          <p className="text-xs text-toss-sub mt-0.5 num truncate">{summary}</p>
+          <p className="list-summary text-xs text-toss-sub mt-0.5 num">{summary}</p>
+          {extras.length > 0 && <p className="list-extras text-xs text-toss-sub num">{extras.join(" · ")} 별도</p>}
         </div>
         <button type="button" onClick={() => { setSearchOpen((o) => !o); if (searchOpen) setQuery(""); }} aria-label="검색"
           className={`w-9 h-9 shrink-0 rounded-xl flex items-center justify-center transition ${searchOpen ? "bg-toss-blueLight text-toss-blue" : "bg-toss-bg text-toss-sub"}`}>
@@ -85,7 +88,7 @@ export function TransactionList({ txs, ym, now, refundIndex, onEdit, onSearchAll
       </div>
 
       {searchOpen && (
-        <input autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder="쿠팡, 휴지처럼 사용처·품목으로 찾기"
+        <input autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder="사용처, 품목으로 찾기"
           className="w-full mb-2 bg-toss-bg text-toss-text text-base rounded-xl px-3.5 py-2.5 outline-none focus:ring-2 focus:ring-toss-blue" />
       )}
       {searchOpen && onSearchAll && (

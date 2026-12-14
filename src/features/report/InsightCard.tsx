@@ -42,11 +42,12 @@ export function InsightCard({ data, embedded, onOpenCategory }: {
       </button>
       {open && (
         <div className="mt-2 space-y-3">
+          {data.partialNote && <p className="insight-partial text-[11px] text-toss-amber font-semibold">⚠️ {data.partialNote}</p>}
           <div className="flex items-center gap-3 text-[11px] text-toss-sub">
             <span>막대 끝 = {data.months === 1 ? "지난달 전체" : "한 달 평균"}</span>
             {live && <span className="flex items-center gap-1"><span className="inline-block w-0.5 h-3 bg-toss-text/50" />오늘 위치</span>}
           </div>
-          {data.rows.map((r) => <Row key={r.cat.key} r={r} live={live} elapsedPct={data.elapsedPct}
+          {data.rows.map((r) => <Row key={r.cat.key} r={r} live={live} elapsedPct={data.elapsedPct} base={base}
             onOpen={onOpenCategory && r.cur !== 0 ? () => onOpenCategory(r.cat.key, r.cat.label) : undefined} />)}
         </div>
       )}
@@ -78,7 +79,7 @@ export function InsightCard({ data, embedded, onOpenCategory }: {
   return <section className="insight-card bg-white rounded-3xl p-5 shadow-sm mb-4">{header}{body}</section>;
 }
 
-function Row({ r, live, elapsedPct, onOpen }: { r: InsightRow; live: boolean; elapsedPct: number | null; onOpen?: () => void }) {
+function Row({ r, live, elapsedPct, onOpen, base }: { r: InsightRow; live: boolean; elapsedPct: number | null; onOpen?: () => void; base: string }) {
   const fill = r.share ?? (r.cur > 0 ? 100 : 0);
   // 이 달에 쓴 게 있으면 눌러서 내역 (0원이면 볼 게 없어서 그냥 줄)
   const Box = onOpen ? "button" : "div";
@@ -89,7 +90,7 @@ function Row({ r, live, elapsedPct, onOpen }: { r: InsightRow; live: boolean; el
         <span className="font-semibold text-toss-text truncate">{r.cat.short}{onOpen && <span className="text-toss-sub font-bold"> ›</span>}</span>
         <span className="num shrink-0 ml-2">
           <b className="text-toss-text">{formatShort(r.cur)}</b>
-          <span className="text-toss-sub"> / {r.avg > 0 ? formatShort(r.avg) : "0원"}</span>
+          <span className="text-toss-sub"> / {base === "지난달" ? "지난달" : "평균"} {r.avg > 0 ? formatShort(r.avg) : "0원"}</span>
           {r.avg === 0 && r.cur > 0 && <b className="ml-1.5 text-toss-sub">NEW</b>}
           {live && r.share !== null && <b className={`ml-1.5 ${TEXT[r.status]}`}>{r.share}%</b>}
           {!live && r.pct !== null && r.pct !== 0 && (

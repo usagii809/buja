@@ -29,6 +29,8 @@ export interface Insights {
   lines: { text: string; tone: "good" | "bad" | "info"; key?: string }[];
   curTotal: number;
   avgTotal: number;
+  /** 비교한 달이 기록을 중간부터 시작한 달뿐이면 안내 (예: "11월은 22일부터 기록해서 적게 보일 수 있어요") */
+  partialNote?: string;
 }
 
 // 🔁 정기 결제는 비교에서 빼요 (12월부터 고정지출이라, 예전 달도 같이 빼야 같은 기준이에요)
@@ -45,14 +47,20 @@ const sumBy = (txs: Transaction[]) => {
  * 기록이 하나도 없는 달은 평균에서 빼요 (앱을 쓰기 전 달).
  */
 export function buildInsights(ym: string, cur: Transaction[], history: Transaction[], cutoffDay: number | null, maxMonths = 3): Insights | null {
-  const months: Transaction[][] = [];
+  // 기록을 중간부터 시작한 첫 달(예: 11/22부터)은 한 달 전체가 아니라 적게 나와요 → 다른 달이 있으면 빼요
+  const first = history.reduce<string | null>((m, t) => (t.date && (!m || t.date < m) ? t.date : m), null);
+  const partialKey = first && Number(first.slice(8, 10)) > 10 ? first.slice(0, 7) : null;
+  const found: { key: string; list: Transaction[] }[] = [];
   for (let i = 1; i <= maxMonths; i++) {
     const key = shiftMonth(ym, -i);
-    const all = history.filter((t) => t.date && t.date.startsWith(key));
-    if (!all.length) continue;
-    months.push(all);
+    const list = history.filter((t) => t.date && t.date.startsWith(key));
+    if (list.length) found.push({ key, list });
   }
-  if (!months.length) return null;
+  if (!found.length) return null;
+  const full = found.filter((m) => m.key !== partialKey);
+  const months = (full.length ? full : found).map((m) => m.list);
+  const partialNote = !full.length && partialKey
+    ? `${Number(partialKey.slice(5))}월은 ${Number(first!.slice(8, 10))}일부터 기록해서 적게 보일 수 있어요` : undefined;
 
   const [y, m] = ym.split("-").map(Number);
   const dim = new Date(y, m, 0).getDate();
@@ -109,5 +117,5 @@ export function buildInsights(ym: string, cur: Transaction[], history: Transacti
   const curTotal = rows.reduce((t, r) => t + r.cur, 0);
   const avgTotal = rows.reduce((t, r) => t + r.avg, 0);
   if (!lines.length) lines.push({ tone: "info", text: elapsedPct === null ? `${base}과 비슷하게 썼어요. 안정적이에요 👌` : `${base}과 비슷한 속도로 쓰고 있어요. 안정적이에요 👌` });
-  return { months: n, cutoffDay, elapsedPct, rows, lines, curTotal, avgTotal };
+  return { months: n, cutoffDay, elapsedPct, rows, lines, curTotal, avgTotal, partialNote };
 }

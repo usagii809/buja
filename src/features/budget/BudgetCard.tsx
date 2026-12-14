@@ -11,7 +11,7 @@ import { compareWithPrev, computeAllowance, getStatus, pctChange, STATUS, type A
 
 const TITLES: Record<AvailableMode, string> = { day: "하루 가용 예산", week: "이번 주 가용 예산", month: "이번 달 가용 예산" };
 
-export function BudgetCard({ budget, s, period, txs, prevTxs, onOpenCategory, onEditBudget, recurring, onOpenRecurring, part, onOpenAllowance }: {
+export function BudgetCard({ budget, s, period, txs, prevTxs, onOpenCategory, onEditBudget, recurring, onOpenRecurring, part, onOpenAllowance, onEditDefault }: {
   budget: Budget; s: Summary; period: PeriodInfo; txs: Transaction[]; prevTxs: Transaction[];
   /** ✏️ 예산 설정 창 열기 */
   onEditBudget?: () => void;
@@ -20,6 +20,8 @@ export function BudgetCard({ budget, s, period, txs, prevTxs, onOpenCategory, on
   onOpenRecurring?: () => void;
   /** v3: 홈 탭은 가용 예산 두 칸만(allowance), 분석 탭은 항목별 예산만(categories) · 없으면 둘 다 */
   part?: "allowance" | "categories";
+  /** 🏠 홈(가용 예산)의 '예산 설정' → 기본 예산 설정 */
+  onEditDefault?: () => void;
   /** 변동지출 · 식비 칸을 누르면 그 기간(하루 · 이번 주 · 이번 달)에 쓴 내역 */
   onOpenAllowance?: (kind: "variable" | "food", range: { from: number; to: number }, title: string, subtitle: string) => void;
   /** 항목(이나 묶음)을 누르면 그 기록 보기 */
@@ -112,13 +114,23 @@ export function BudgetCard({ budget, s, period, txs, prevTxs, onOpenCategory, on
           className={`outside-allowance w-full mt-3 flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-toss-bg text-left active:opacity-70 ${showCategories ? "mb-2" : ""}`}>
           <span className="min-w-0">
             <span className="block text-sm font-semibold text-toss-text">✉️ {period.m}월 경조사비 {formatKRW(outsideSpent)}</span>
-            <span className="block text-xs text-toss-sub truncate">가용 예산과 따로 봐요 · 예상 저축액엔 들어가요</span>
+            <span className="block text-xs text-toss-sub leading-snug">가용 예산 계산에선 빼요 · 이 달 저축은 그만큼 줄어요</span>
           </span>
           <span className="text-sm font-bold text-toss-blue shrink-0">›</span>
         </button>
       )}
 
       {help && <CalcHelp kind={help} a={help === "food" ? food : all} mode={effective} period={period} onClose={() => setHelp(null)} />}
+
+      {/* 🏠 홈에선 기본 예산 설정 (이 달 예산에도 적용할 수 있어요) */}
+      {onEditDefault && !showCategories && (
+        <div className="flex justify-end mt-3">
+          <button type="button" onClick={onEditDefault}
+            className="budget-default text-xs font-semibold text-toss-sub bg-toss-bg hover:bg-gray-200/70 px-2.5 py-1.5 rounded-xl active:scale-95 transition">
+            예산 설정
+          </button>
+        </div>
+      )}
       </>}
 
       {showCategories && <div className={showAllowance ? "pt-4 border-t border-toss-border" : ""}>
@@ -329,7 +341,7 @@ function CalcHelp({ kind, a, mode, period, onClose }: { kind: "variable" | "food
         {line("= 차이", diffText, true)}
       </div>
       <p className="text-xs text-toss-sub pt-1.5 leading-relaxed">
-        {kind === "food" ? "식재료 + 외식·배달 + 카페·디저트를 합쳐서 계산해요. " : "🔁 정기 결제는 고정지출이라 빼고, ✉️ 경조사비도 따로 봐요(예상 저축액엔 들어가요). 생필품처럼 한 번에 나가는 돈은 그날 쓴 돈으로 쳐요. "}
+        {kind === "food" ? "식재료 + 외식·배달 + 카페·디저트를 합쳐서 계산해요. " : "🔁 정기 결제는 고정지출이라 빼고, ✉️ 경조사비도 빼요(이 달 저축은 그만큼 줄어요). 생필품처럼 한 번에 나가는 돈은 그날 쓴 돈으로 쳐요. "}
         {mode === "month" && !past ? `이번 달 예산은 ${formatKRW(a.monthBudget - a.monthSpent)} 남았어요.` : "덜 쓴 날이 있어도 하루 기준은 바뀌지 않아요."}
       </p>
     </div>

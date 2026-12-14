@@ -202,3 +202,18 @@ describe("이번 달 저축 체크", () => {
     expect(goalThisMonth(g({ createdAt: at(10, 20), saved: 500000, history: [] }), now)).toBe(0);
   });
 });
+
+describe("📊 카테고리 비교: 기록을 중간부터 시작한 첫 달", () => {
+  const t = (date: string, category: string, amount: number) => ({ id: date + category, date, yearMonth: date.slice(0, 7), category, amount, spender: "공동" }) as Transaction;
+  it("다른 달이 있으면 첫 달(22일부터)은 평균에서 빼요", () => {
+    const hist = [t("2026-10-22", "foodDining", 30000), t("2026-11-05", "foodDining", 200000)];
+    const r = buildInsights("2026-12", [t("2026-12-03", "foodDining", 50000)], hist, 14)!;
+    expect(r.months).toBe(1);
+    expect(r.rows.find((x) => x.cat.key === "foodDining")!.avg).toBe(200000);
+    expect(r.partialNote).toBeUndefined();
+  });
+  it("첫 달뿐이면 그대로 쓰고 안내", () => {
+    const r = buildInsights("2026-12", [t("2026-12-03", "foodDining", 50000)], [t("2026-11-22", "foodDining", 30000)], 14)!;
+    expect(r.partialNote).toContain("11월은 22일부터");
+  });
+});
