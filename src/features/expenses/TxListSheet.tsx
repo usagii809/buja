@@ -1,6 +1,6 @@
 // 📋 골라 본 내역: 항목별 예산을 누르면 그 항목 기록 · 무지출 달력의 날짜를 누르면 그날 기록
 import { formatKRW, moneyTone } from "../../lib/format";
-import type { Transaction } from "../../lib/types";
+import { isFixedRecurring, isGift, isHousehold, type Transaction } from "../../lib/types";
 import { Sheet } from "../../ui/Sheet";
 import type { RefundIndex } from "./refunds";
 import { groupByDate, TxDayGroups } from "./TxRows";
@@ -12,8 +12,11 @@ export function TxListSheet({ title, subtitle, txs, now, refundIndex, onEdit, on
   oneDay?: boolean;
 }) {
   const sorted = [...txs].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0)));
-  const household = sorted.filter((t) => !t.company);
+  // 🔁 고정지출로 치는 정기 결제는 목록엔 보이고, 합계에선 따로
+  const household = sorted.filter((t) => isHousehold(t) && !isFixedRecurring(t));
+  const recurringTotal = sorted.filter((t) => isHousehold(t) && isFixedRecurring(t)).reduce((s, t) => s + (Number(t.amount) || 0), 0);
   const company = sorted.filter((t) => t.company);
+  const giftTotal = sorted.filter(isGift).reduce((s, t) => s + (Number(t.amount) || 0), 0);
   const total = household.reduce((s, t) => s + (Number(t.amount) || 0), 0);
   const companyTotal = company.reduce((s, t) => s + (Number(t.amount) || 0), 0);
   return (
@@ -23,6 +26,8 @@ export function TxListSheet({ title, subtitle, txs, now, refundIndex, onEdit, on
         <span className="text-lg font-bold num text-toss-text">
           <span className={moneyTone(total)}>{formatKRW(total)}</span>
           {companyTotal > 0 && <span className="ml-1.5 text-xs font-semibold text-indigo-500">· 🏢 회사 돈 {formatKRW(companyTotal)} 별도</span>}
+          {giftTotal > 0 && <span className="ml-1.5 text-xs font-semibold text-pink-500">· 🎁 상품권 {formatKRW(giftTotal)} 별도</span>}
+          {recurringTotal > 0 && <span className="ml-1.5 text-xs font-semibold text-toss-green">· 🔁 정기 결제 {formatKRW(recurringTotal)} 별도</span>}
         </span>
       </div>
       {sorted.length === 0

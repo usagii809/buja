@@ -1,18 +1,24 @@
 import { useState } from "react";
 import { formatShort } from "../../lib/format";
-import type { Insights } from "./insights";
+import { ProgressBar } from "../../ui/controls";
+import type { InsightRow, Insights } from "./insights";
 
 const TONE = { good: "bg-green-50 text-toss-green", bad: "bg-red-50 text-toss-red", info: "bg-toss-bg text-toss-sub" };
 const ICON = { good: "👏", bad: "👀", info: "💡" };
+const BAR = { over: "bg-toss-red", fast: "bg-toss-amber", ok: "bg-toss-blue" };
+const TEXT = { over: "text-toss-red", fast: "text-toss-amber", ok: "text-toss-sub" };
 
 /**
- * 📊 카테고리 비교: 최근 몇 달 평균과 이번 달을 나란히
+ * 📊 카테고리 비교: 지난달(최근 몇 달 평균) 한 달 전체를 기준선으로
+ * - 진행 중인 달: 막대 끝 = 지난달 전체, 지금까지 몇 %를 썼는지 + 오늘 위치
+ * - 끝난 달: 한 달 vs 한 달 ▲▼
  * embedded: 성적표 카드 안에 들어갈 때 (카드 모양 없이)
  */
 export function InsightCard({ data, embedded }: { data: Insights; embedded?: boolean }) {
   const [open, setOpen] = useState(!embedded);
+  const live = data.elapsedPct !== null;
   const base = data.months === 1 ? "지난달" : `최근 ${data.months}개월 평균`;
-  const max = Math.max(1, ...data.rows.map((r) => Math.max(r.cur, r.avg)));
+  const totalShare = data.avgTotal > 0 ? Math.round((data.curTotal / data.avgTotal) * 100) : null;
   const totalPct = data.avgTotal > 0 ? Math.round(((data.curTotal - data.avgTotal) / data.avgTotal) * 100) : null;
 
   const body = (
@@ -29,28 +35,10 @@ export function InsightCard({ data, embedded }: { data: Insights; embedded?: boo
       {open && (
         <div className="mt-2 space-y-3">
           <div className="flex items-center gap-3 text-[11px] text-toss-sub">
-            <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-toss-blue" />{data.cutoffDay ? "이번 달" : "이 달"}</span>
-            <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-gray-300" />{base}</span>
+            <span>막대 끝 = {data.months === 1 ? "지난달 전체" : "한 달 평균"}</span>
+            {live && <span className="flex items-center gap-1"><span className="inline-block w-0.5 h-3 bg-toss-text/50" />오늘 위치</span>}
           </div>
-          {data.rows.map((r) => (
-            <div key={r.cat.key}>
-              <div className="flex items-center justify-between text-sm">
-                <span className="font-semibold text-toss-text truncate">{r.cat.short}</span>
-                <span className="num shrink-0 ml-2">
-                  <b className="text-toss-text">{formatShort(r.cur)}</b>
-                  <span className="text-toss-sub"> / {formatShort(r.avg)}</span>
-                  {r.pct !== null && r.pct !== 0 && (
-                    <b className={`ml-1.5 ${r.pct > 0 ? "text-toss-red" : "text-toss-green"}`}>{r.pct > 0 ? "▲" : "▼"}{Math.abs(r.pct)}%</b>
-                  )}
-                  {r.pct === null && r.cur > 0 && <b className="ml-1.5 text-toss-sub">NEW</b>}
-                </span>
-              </div>
-              <div className="mt-1 space-y-0.5">
-                <div className="h-1.5 rounded-full bg-toss-blue" style={{ width: `${(r.cur / max) * 100}%` }} />
-                <div className="h-1.5 rounded-full bg-gray-300" style={{ width: `${(r.avg / max) * 100}%` }} />
-              </div>
-            </div>
-          ))}
+          {data.rows.map((r) => <Row key={r.cat.key} r={r} live={live} elapsedPct={data.elapsedPct} />)}
         </div>
       )}
     </>
@@ -60,10 +48,17 @@ export function InsightCard({ data, embedded }: { data: Insights; embedded?: boo
     <div className="flex items-end justify-between mb-2.5 gap-2">
       <div className="min-w-0">
         <h2 className="text-base font-bold text-toss-text">📊 카테고리 비교</h2>
-        <p className="text-xs text-toss-sub">{base}과 비교{data.cutoffDay ? ` · 매달 ${data.cutoffDay}일까지 쓴 돈끼리` : ""}</p>
+        <p className="insight-sub text-xs text-toss-sub">
+          {live ? `${data.months === 1 ? "지난달 전체와" : `${base}(한 달 전체)과`} 비교 · 오늘은 이 달의 ${data.elapsedPct}% 지점` : `${base}과 비교`}
+        </p>
       </div>
-      {totalPct !== null && (
-        <span className={`shrink-0 text-sm font-bold num ${totalPct > 0 ? "text-toss-red" : "text-toss-green"}`}>
+      {live && totalShare !== null && (
+        <span className={`insight-total shrink-0 text-sm font-bold num ${totalShare > 100 ? "text-toss-red" : totalShare > (data.elapsedPct || 0) + 10 ? "text-toss-amber" : "text-toss-text"}`}>
+          전체 {totalShare}%
+        </span>
+      )}
+      {!live && totalPct !== null && (
+        <span className={`insight-total shrink-0 text-sm font-bold num ${totalPct > 0 ? "text-toss-red" : "text-toss-green"}`}>
           전체 {totalPct > 0 ? "▲" : "▼"}{Math.abs(totalPct)}%
         </span>
       )}
@@ -72,4 +67,27 @@ export function InsightCard({ data, embedded }: { data: Insights; embedded?: boo
 
   if (embedded) return <div className="mt-4 pt-3 border-t border-toss-border">{header}{body}</div>;
   return <section className="insight-card bg-white rounded-3xl p-5 shadow-sm mb-4">{header}{body}</section>;
+}
+
+function Row({ r, live, elapsedPct }: { r: InsightRow; live: boolean; elapsedPct: number | null }) {
+  const fill = r.share ?? (r.cur > 0 ? 100 : 0);
+  return (
+    <div className="insight-row">
+      <div className="flex items-center justify-between text-sm">
+        <span className="font-semibold text-toss-text truncate">{r.cat.short}</span>
+        <span className="num shrink-0 ml-2">
+          <b className="text-toss-text">{formatShort(r.cur)}</b>
+          <span className="text-toss-sub"> / {r.avg > 0 ? formatShort(r.avg) : "0원"}</span>
+          {r.avg === 0 && r.cur > 0 && <b className="ml-1.5 text-toss-sub">NEW</b>}
+          {live && r.share !== null && <b className={`ml-1.5 ${TEXT[r.status]}`}>{r.share}%</b>}
+          {!live && r.pct !== null && r.pct !== 0 && (
+            <b className={`ml-1.5 ${r.pct > 0 ? "text-toss-red" : "text-toss-green"}`}>{r.pct > 0 ? "▲" : "▼"}{Math.abs(r.pct)}%</b>
+          )}
+        </span>
+      </div>
+      <div className="mt-1">
+        <ProgressBar pct={fill} barClass={r.avg === 0 ? "bg-gray-300" : BAR[r.status]} marker={live && r.cat.paced ? elapsedPct : null} className="h-1.5" />
+      </div>
+    </div>
+  );
 }

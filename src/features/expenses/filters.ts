@@ -1,7 +1,7 @@
 import { CATEGORY_MAP, normalizeCategory, normalizeSpender, type GroupKey } from "../../lib/categories";
-import type { Transaction } from "../../lib/types";
+import { isGift, isHousehold, type Transaction } from "../../lib/types";
 
-export type FilterKey = "ALL" | "태형" | "경은" | "공동" | "COMPANY" | GroupKey | "AUTO";
+export type FilterKey = "ALL" | "태형" | "경은" | "공동" | "COMPANY" | "GIFT" | GroupKey | "AUTO";
 
 export const FILTERS: [FilterKey, string][] = [
   ["ALL", "전체"],
@@ -9,6 +9,7 @@ export const FILTERS: [FilterKey, string][] = [
   ["경은", "경은"],
   ["공동", "공동"],
   ["COMPANY", "🏢 회사 돈"],
+  ["GIFT", "🎁 상품권"],
   ["FOOD", "🍽️ 식비"],
   ["LIVING", "🚌 생활"],
   ["ESSENTIALS", "🧻 생필품·의류"],
@@ -23,9 +24,10 @@ export function matchTx(tx: Transaction, key: FilterKey, query = ""): boolean {
     case "ALL": ok = true; break;
     case "태형": case "경은": case "공동": ok = normalizeSpender(tx.spender) === key; break;
     case "COMPANY": ok = !!tx.company; break;
+    case "GIFT": ok = isGift(tx); break;
     case "AUTO": ok = !!tx.auto; break;
-    // 카테고리 묶음은 가계부 지출만 (회사 돈 점심은 식비에 안 섞이게)
-    default: ok = !tx.company && cat.group === key;
+    // 카테고리 묶음은 가계부 지출만 (회사 돈 점심 · 상품권으로 산 것은 식비에 안 섞이게)
+    default: ok = isHousehold(tx) && cat.group === key;
   }
   if (!ok) return false;
   const q = query.trim().toLowerCase();

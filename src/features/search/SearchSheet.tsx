@@ -3,7 +3,7 @@ import { loadAllTransactions } from "../../data/db";
 import { CATEGORY_MAP, normalizeCategory, normalizeSpender } from "../../lib/categories";
 import { formatDateHeader } from "../../lib/dates";
 import { formatKRW, formatShort, moneyTone } from "../../lib/format";
-import { isRefund, type Transaction } from "../../lib/types";
+import { isGift, isRefund, type Transaction } from "../../lib/types";
 import { Sheet } from "../../ui/Sheet";
 import { searchTxs, summarizeSearch, yearsOf, type SearchKind, type SearchOptions, type SearchSpender } from "./calc";
 import { LoadingDots, SkeletonRows } from "../../ui/Loading";
@@ -21,7 +21,7 @@ interface Props {
 }
 
 const SPENDERS: [SearchSpender, string][] = [["ALL", "모두"], ["태형", "태형"], ["경은", "경은"], ["공동", "공동"]];
-const KINDS: [SearchKind, string][] = [["ALL", "전체"], ["HOUSEHOLD", "가계부"], ["COMPANY", "🏢 회사 돈"], ["REFUND", "↩️ 환불"]];
+const KINDS: [SearchKind, string][] = [["ALL", "전체"], ["HOUSEHOLD", "가계부"], ["COMPANY", "🏢 회사 돈"], ["GIFT", "🎁 상품권"], ["REFUND", "↩️ 환불"]];
 const PAGE = 40;
 
 export function SearchSheet({ initial, now, onEdit, onClose }: Props) {
@@ -102,6 +102,7 @@ export function SearchSheet({ initial, now, onEdit, onClose }: Props) {
               {sum.average > 0 && <p>한 번에 평균 {formatShort(sum.average)}{sum.months.length > 1 ? ` · 달마다 평균 ${formatShort(Math.round(sum.household / sum.months.length))}` : ""}</p>}
               {sum.refund > 0 && <p>↩️ 환불 {formatShort(sum.refund)} 빼고 계산했어요</p>}
               {sum.company !== 0 && <p className="text-indigo-600">🏢 회사 돈 {formatShort(sum.company)} 별도</p>}
+              {sum.gift !== 0 && <p className="text-pink-600">🎁 상품권 {formatShort(sum.gift)} 별도</p>}
               {sum.first && <p>{sum.first === sum.last ? fmtDate(sum.first) : `${fmtDate(sum.first)} ~ ${fmtDate(sum.last)}`}</p>}
             </div>
           </div>
@@ -125,10 +126,10 @@ export function SearchSheet({ initial, now, onEdit, onClose }: Props) {
                       <p className="text-xs text-toss-sub truncate">
                         {formatDateHeader(tx.date, now)} · {normalizeSpender(tx.spender)} · {cat.short}
                         {tx.memo && tx.items ? ` · ${tx.items}` : ""}
-                        {tx.company ? " · 🏢 회사" : ""}
+                        {tx.company ? " · 🏢 회사" : isGift(tx) ? " · 🎁 상품권" : ""}
                       </p>
                     </div>
-                    <span className={`text-sm font-bold num shrink-0 ${refund ? "text-toss-sub" : tx.company ? "text-indigo-500" : moneyTone(Number(tx.amount))}`}>
+                    <span className={`text-sm font-bold num shrink-0 ${refund ? "text-toss-sub" : tx.company ? "text-indigo-500" : isGift(tx) ? "text-pink-500" : moneyTone(Number(tx.amount))}`}>
                       {refund ? "↩️ +" : "-"}{formatKRW(Math.abs(Number(tx.amount) || 0))}
                     </span>
                   </button>

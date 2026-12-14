@@ -1,4 +1,4 @@
-// 부자 되기 프로젝트 💰 — Scriptable 위젯 v4
+// 부자 되기 프로젝트 💰 — Scriptable 위젯 v5 (정기 결제는 고정지출 · 경조사비 항목)
 // 여러 화면을 넘겨 보려면: 위젯을 여러 개 만들고(Parameter만 다르게) 하나를 다른 위젯 위로 끌어다 놓으면 '스택'이 돼요. 위아래로 스와이프.
 // 크기 (홈 화면 앱 아이콘 칸 기준): 2×2 · 4×2 · 4×4(전체 대시보드)
 // 위젯 편집 → Parameter 칸에 보기 모드를 적어요:
@@ -14,8 +14,11 @@ const DOCS = `https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/
 const KC_EMAIL = "buja_widget_email";
 const KC_PW = "buja_widget_pw";
 
-// 앱의 categories.ts와 같은 기본 항목
+// 앱의 categories.ts와 같은 기본 항목 (fixedEvents는 예전 달 예산에만 남아 있어요)
 const FIXED_KEYS = ["fixedLoan", "fixedMaintenance", "fixedEvents"];
+// 🔁 이 달부터 정기 결제(자동 기록)는 고정지출로 쳐요 (앱의 RECURRING_FIXED_FROM)
+const RECURRING_FIXED_FROM = "2026-12";
+const isFixedRecurring = (t) => !!t.auto && String(t.date || "").slice(0, 7) >= RECURRING_FIXED_FROM;
 const BUILTIN = [
   { key: "foodIngredients", short: "식재료", paced: true },
   { key: "foodDining", short: "외식·배달", paced: true },
@@ -24,7 +27,8 @@ const BUILTIN = [
   { key: "livingTransport", short: "교통비", paced: true },
   { key: "livingOther", short: "기타 생활", paced: true },
   { key: "essentialConsumables", short: "정기 소모품", paced: false },
-  { key: "essentialClothing", short: "의류", paced: false }
+  { key: "essentialClothing", short: "의류", paced: false },
+  { key: "livingEvents", short: "경조사비", paced: false }
 ];
 const STAGES = [["🌱", "새싹"], ["🌿", "풀잎"], ["🌷", "꽃"], ["🌳", "나무"], ["🍎", "열매"], ["🏠", "내 집"], ["🏢", "빌딩"], ["🌉", "한강뷰"]];
 const LEGACY = { miscLiving: "livingOther", misc_living: "livingOther", essentialReserve: "essentialClothing" };
@@ -166,7 +170,7 @@ function spentByDate(txs) {
 function noSpend(txs, prevTxs, firstRecord, best, now) {
   const ym = `${now.getFullYear()}-${pad(now.getMonth() + 1)}`;
   const today = dateStr(now);
-  const all = txs.concat(prevTxs).filter((t) => !t.company);
+  const all = txs.concat(prevTxs).filter((t) => !t.company && !t.gift);
   const map = spentByDate(all);
   const dates = all.map((t) => t.date).filter(Boolean);
   if (firstRecord) dates.push(firstRecord);
@@ -203,17 +207,17 @@ function noSpend(txs, prevTxs, firstRecord, best, now) {
   return { start, count, streak, spentToday, best, breaking, msg };
 }
 
-/** 이번 주(월요일~오늘) 쓴 돈. 주가 지난달에 걸치면 지난달 기록도 합쳐요. 회사 돈은 빼요 */
+/** 이번 주(월요일~오늘) 쓴 돈. 주가 지난달에 걸치면 지난달 기록도 합쳐요. 회사 돈 · 상품권 · 고정지출인 정기 결제는 빼요 */
 function weekSpent(all, now) {
   const mon = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7));
   const from = dateStr(mon), to = dateStr(now);
-  return all.filter((t) => !t.company && t.date >= from && t.date <= to).reduce((s, t) => s + num(t.amount), 0);
+  return all.filter((t) => !t.company && !t.gift && !isFixedRecurring(t) && t.date >= from && t.date <= to).reduce((s, t) => s + num(t.amount), 0);
 }
 
 /** 무지출 일수에 맞는 성장 단계 이모지 (0일 = 💸) */
 const stageEmoji = (n) => (n > 0 ? STAGES[Math.min(n, STAGES.length) - 1][0] : "💸");
 
-function summarize({ defaultBudget, monthBudget, catConfig, txs, prevTxs = [], firstRecord = null, best = null, goals, me = null, uid = null }, now = new Date()) {
+function summarize({ defaultBudget, monthBudget, catConfig, txs, prevTxs = [], firstRecord = null, best = null, goals, me = null, uid = null, rules = [] }, now = new Date()) {
   const ym = `${now.getFullYear()}-${pad(now.getMonth() + 1)}`;
   const today = `${ym}-${pad(now.getDate())}`;
   const dim = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
@@ -226,14 +230,18 @@ function summarize({ defaultBudget, monthBudget, catConfig, txs, prevTxs = [], f
   const catKeys = new Set(cats.map((c) => c.key));
   const norm = (k) => { const x = LEGACY[k] || k || ""; return catKeys.has(x) ? x : "livingOther"; };
 
-  const house = txs.filter((t) => !t.company); // 회사 돈은 계산에서 빼요
+  const house = txs.filter((t) => !t.company && !t.gift); // 회사 돈 · 상품권은 계산에서 빼요
+  // 🔁 정기 결제는 고정지출: 이미 나간 것 + 이번 달 아직 안 나간 것
+  const recurringPosted = house.filter(isFixedRecurring).reduce((s, t) => s + num(t.amount), 0);
+  const recurringPending = ym >= RECURRING_FIXED_FROM
+    ? (rules || []).filter((r) => !(r.postedMonths || []).includes(ym)).reduce((s, r) => s + num(r.amount), 0) : 0;
   const usage = Object.fromEntries(cats.map((c) => [c.key, 0]));
   const by = { 태형: 0, 경은: 0, 공동: 0 };
   let spent = 0, todaySpent = 0, myToday = 0, myMonth = 0;
   // "나" = 프로필 이름(태형/경은)이 지출한 사람으로 적힌 기록. 이름을 모르면 내가 입력한 기록
   const isMine = (t) => (me ? spenderOf(t.spender) === me : t.createdBy === uid);
   const todayList = [];
-  house.forEach((t) => {
+  house.filter((t) => !isFixedRecurring(t)).forEach((t) => {
     const a = num(t.amount);
     usage[norm(t.category)] += a;
     by[spenderOf(t.spender)] += a;
@@ -262,7 +270,7 @@ function summarize({ defaultBudget, monthBudget, catConfig, txs, prevTxs = [], f
     .sort((a, b) => ({ over: 0, fast: 1, ok: 2 }[a.status] - { over: 0, fast: 1, ok: 2 }[b.status]) || b.pct - a.pct);
 
   const varBudget = cats.reduce((s, c) => s + num(budget[c.key]), 0);
-  const fixed = FIXED_KEYS.reduce((s, k) => s + num(budget[k]), 0);
+  const fixed = FIXED_KEYS.reduce((s, k) => s + num(budget[k]), 0) + recurringPosted + recurringPending;
   const income = num(budget.income);
   const projectedVariable = cats.reduce((s, c) => s + Math.max(num(budget[c.key]), usage[c.key]), 0);
   const plannedSavings = income - fixed - varBudget;
@@ -707,7 +715,7 @@ async function main() {
     const ym = `${now.getFullYear()}-${pad(now.getMonth() + 1)}`;
     const p = new Date(now.getFullYear(), now.getMonth() - 1, 1);
     const prevYm = `${p.getFullYear()}-${pad(p.getMonth() + 1)}`;
-    const [defaultBudget, monthBudget, catConfig, txs, prevTxs, goals, best, profile, firstRecord] = await Promise.all([
+    const [defaultBudget, monthBudget, catConfig, txs, prevTxs, goals, best, profile, firstRecord, rules] = await Promise.all([
       getDoc(token, "config/defaultBudget"),
       getDoc(token, `months/${ym}`),
       getDoc(token, "config/categories").catch(() => null),
@@ -716,10 +724,11 @@ async function main() {
       listDocs(token, "goals").catch(() => []),
       getDoc(token, "config/noSpendBest").catch(() => null),
       getDoc(token, `profiles/${uid}`).catch(() => null),
-      firstRecordDate(token).catch(() => null)
+      firstRecordDate(token).catch(() => null),
+      runQuery(token, { from: [{ collectionId: "recurring" }] }).catch(() => [])
     ]);
     const me = profile && (profile.name === "태형" || profile.name === "경은") ? profile.name : null;
-    const s = summarize({ defaultBudget, monthBudget, catConfig, txs, prevTxs, firstRecord, best, goals, me, uid }, now);
+    const s = summarize({ defaultBudget, monthBudget, catConfig, txs, prevTxs, firstRecord, best, goals, me, uid, rules }, now);
     widget = family === "large" || family === "extraLarge" ? large(s) : family === "small" ? small(s, mode) : medium(s, mode);
   } catch (e) {
     widget = errorWidget(String(e.message || e));

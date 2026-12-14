@@ -11,6 +11,7 @@ export const ZERO_BUDGET = {
   livingTelecom: 0,
   livingTransport: 0,
   livingOther: 0,
+  livingEvents: 0,
   essentialConsumables: 0,
   essentialClothing: 0
 };
@@ -20,11 +21,11 @@ export type BudgetKey = keyof typeof ZERO_BUDGET;
 export const BUDGET_KEYS = Object.keys(ZERO_BUDGET) as BudgetKey[];
 
 export type GroupKey = "FOOD" | "LIVING" | "ESSENTIALS";
-/** 기본 항목 8개 */
+/** 기본 항목 9개 */
 export type BuiltinCategoryKey =
   | "foodIngredients" | "foodDining" | "foodCafe"
   | "livingTelecom" | "livingTransport" | "livingOther"
-  | "essentialConsumables" | "essentialClothing";
+  | "essentialConsumables" | "essentialClothing" | "livingEvents";
 /** 기본 항목 키 또는 직접 추가한 항목 키 (c_xxxx) */
 export type CategoryKey = string;
 
@@ -48,7 +49,9 @@ export const BUILTIN_CATEGORIES: readonly Category[] = [
   { key: "livingTransport", label: "교통비", short: "교통비", group: "LIVING", paced: true },
   { key: "livingOther", label: "기타 생활비", short: "기타 생활", group: "LIVING", paced: true },
   { key: "essentialConsumables", label: "정기 소모품 (세제·휴지·물 등)", short: "정기 소모품", group: "ESSENTIALS", paced: false },
-  { key: "essentialClothing", label: "의류비", short: "의류", group: "ESSENTIALS", paced: false }
+  { key: "essentialClothing", label: "의류비", short: "의류", group: "ESSENTIALS", paced: false },
+  // 💐 v2.9: 고정지출이던 경조사비를 그때그때 기록하는 항목으로 (색이 안 바뀌게 맨 뒤에 붙여요 · 화면에선 생활 묶음 맨 아래)
+  { key: "livingEvents", label: "경조사비", short: "경조사비", group: "LIVING", paced: false }
 ];
 
 /**
@@ -155,9 +158,13 @@ export const newCategoryKey = () => `c_${Date.now().toString(36)}${Math.random()
 
 export const FIXED_FIELDS: [BudgetKey, string][] = [
   ["fixedLoan", "대출금"],
-  ["fixedMaintenance", "관리비"],
-  ["fixedEvents", "경조사비"]
+  ["fixedMaintenance", "관리비"]
 ];
+/**
+ * 예전 고정지출 경조사비 (2026년 11월까지). 12월부터는 변동지출 '경조사비'(livingEvents)로 기록해요.
+ * 지난 달 예산엔 남아 있어서 계산에는 그대로 넣고, 예산 설정에선 값이 있을 때만 보여요
+ */
+export const LEGACY_FIXED_FIELDS: [BudgetKey, string][] = [["fixedEvents", "경조사비 (예전 고정지출)"]];
 
 // 예전 키 하위 호환
 const LEGACY_CATEGORY: Record<string, BuiltinCategoryKey> = {

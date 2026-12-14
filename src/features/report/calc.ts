@@ -1,8 +1,8 @@
 import { CATEGORIES, normalizeSpender } from "../../lib/categories";
 import { todayStr, type PeriodInfo } from "../../lib/dates";
 import { formatShort } from "../../lib/format";
-import type { Transaction } from "../../lib/types";
-import { pctChange, sumByCategory, type Summary } from "../budget/calc";
+import { isVariable, type Transaction } from "../../lib/types";
+import { comparablePrev, pctChange, sumByCategory, type Summary } from "../budget/calc";
 import { countNoSpendDays, spentByDate } from "../noSpend/calc";
 
 export interface ReportRow {
@@ -44,7 +44,7 @@ export function buildReport(period: PeriodInfo, s: Summary, txs: Transaction[], 
 
   let shareLine = "";
   if (prevTxs.length) {
-    const prev = sumByCategory(prevTxs);
+    const prev = sumByCategory(comparablePrev(prevTxs, period.key));
     const changes = CATEGORIES
       .map((c) => [c, pctChange(s.usage[c.key], prev[c.key])] as const)
       .filter((x): x is readonly [(typeof CATEGORIES)[number], number] => x[1] !== null);
@@ -61,7 +61,7 @@ export function buildReport(period: PeriodInfo, s: Summary, txs: Transaction[], 
   if (topDay) rows.push({ label: "가장 많이 쓴 날", value: `${m}월 ${Number(topDay[0].slice(8))}일 · ${formatShort(topDay[1])}` });
 
   const bySpender: Record<string, number> = { 태형: 0, 경은: 0, 공동: 0 };
-  txs.forEach((tx) => { bySpender[normalizeSpender(tx.spender)] += Number(tx.amount) || 0; });
+  txs.filter(isVariable).forEach((tx) => { bySpender[normalizeSpender(tx.spender)] += Number(tx.amount) || 0; });
   rows.push({
     label: "누가 얼마나",
     value: Object.entries(bySpender).filter(([, v]) => v > 0).map(([k, v]) => `${k} ${formatShort(v)}`).join(" · ") || "-"

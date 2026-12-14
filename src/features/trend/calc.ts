@@ -15,6 +15,7 @@ export function buildMonthBars(ym: string, n: number, pastTxs: Transaction[], cu
   const months = Array.from({ length: n }, (_, i) => shiftMonth(ym, i - (n - 1)));
   const totals = new Map<string, { total: number; count: number }>();
   const add = (tx: Transaction) => {
+    if (tx.auto) return; // 🔁 정기 결제는 지출 흐름에서 빼요 (예전 달도 같이 빼야 달끼리 비교가 맞아요)
     const key = String(tx.date || "").slice(0, 7);
     const t = totals.get(key) || { total: 0, count: 0 };
     t.total += Number(tx.amount) || 0;
@@ -57,6 +58,7 @@ const pad = (n: number) => String(n).padStart(2, "0");
 function totalsByDate(txs: Transaction[]) {
   const m = new Map<string, { total: number; count: number }>();
   for (const tx of txs) {
+    if (tx.auto) continue;
     const t = m.get(tx.date) || { total: 0, count: 0 };
     t.total += Number(tx.amount) || 0;
     t.count += 1;

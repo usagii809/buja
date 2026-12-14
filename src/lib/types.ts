@@ -19,6 +19,8 @@ export interface Transaction {
   auto?: boolean;
   /** 회사 돈(영업활동비)으로 쓴 내역: 기록만 하고 가계부 계산에서는 빠져요 */
   company?: boolean;
+  /** 쿠폰·상품권(선물 받은 것)으로 산 내역: 기록만 하고 가계부 계산에서는 빠져요 (내 돈이 안 나가서) */
+  gift?: boolean;
   recurringId?: string;
   /** 환불·부분취소: 원래 결제 기록 id */
   refundOf?: string;
@@ -33,8 +35,18 @@ export interface Reaction {
   at: number;
 }
 
-/** 가계부 계산에 들어가는 지출인지 (회사 돈은 제외) */
-export const isHousehold = (t: Transaction) => !t.company;
+/** 가계부 계산에 들어가는 지출인지 (회사 돈 · 쿠폰/상품권은 제외) */
+export const isHousehold = (t: Pick<Transaction, "company" | "gift">) => !t.company && !t.gift;
+/** 🔁 2026년 12월부터 정기 결제(자동 기록)는 고정지출로 쳐요. 그 전 달은 예전처럼 변동지출 그대로 */
+export const RECURRING_FIXED_FROM = "2026-12";
+export const recurringIsFixed = (ym: string) => ym >= RECURRING_FIXED_FROM;
+/** 고정지출로 치는 정기 결제 기록인지 */
+export const isFixedRecurring = (t: Pick<Transaction, "auto" | "date">) => !!t.auto && recurringIsFixed(String(t.date || "").slice(0, 7));
+/** 변동지출(가용 예산 · 항목별 예산 · 그래프 · 카테고리 비교)에 들어가는 기록인지 (가계부 기록 중에서) */
+export const isVariable = (t: Pick<Transaction, "auto" | "date">) => !isFixedRecurring(t);
+
+/** 🎁 쿠폰·상품권으로 산 기록인지 (회사 돈이 우선) */
+export const isGift = (t: Pick<Transaction, "company" | "gift">) => !!t.gift && !t.company;
 
 /** 환불·취소 기록인지 */
 export const isRefund = (t: Pick<Transaction, "amount">) => (Number(t.amount) || 0) < 0;

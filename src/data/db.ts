@@ -49,7 +49,7 @@ export const monthQuery = (ym: string) => query(refs.transactions(), where("year
 export const withId = <T>(id: string, data: DocumentData) => ({ id, ...data }) as T;
 
 // ── 지출 ──
-export type ExpenseInput = Pick<Transaction, "date" | "category" | "spender" | "amount" | "memo" | "items" | "company" | "refundOf">;
+export type ExpenseInput = Pick<Transaction, "date" | "category" | "spender" | "amount" | "memo" | "items" | "company" | "gift" | "refundOf">;
 
 /** Firestore는 undefined 값을 못 받아서 빼고 보내요 */
 const clean = <T extends object>(o: T) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T;
@@ -118,7 +118,7 @@ export function historyStart(now = new Date()): string {
 }
 export const historyQuery = (start: string) => query(refs.transactions(), where("date", ">=", start));
 
-/** 요약에 넣는 기록: 가계부 기록만 (회사 돈 빼고) */
+/** 요약에 넣는 기록: 가계부 기록만 (회사 돈 · 쿠폰/상품권 빼고) */
 const summaryKey = (t: Transaction) =>
   `${String(t.date).slice(8, 10)}|${normalizeCategory(t.category)}|${normalizeSpender(t.spender)}|${t.auto ? 1 : 0}`;
 
@@ -126,7 +126,7 @@ const summaryKey = (t: Transaction) =>
 export function summarizeMonth(txs: Transaction[]): Record<string, number> {
   const rows: Record<string, number> = {};
   for (const t of txs) {
-    if (t.company || !t.date) continue;
+    if (t.company || t.gift || !t.date) continue;
     const k = summaryKey(t);
     rows[k] = (rows[k] || 0) + (Number(t.amount) || 0);
   }
@@ -158,7 +158,7 @@ export async function loadOldMonth(ym: string): Promise<Transaction[]> {
   if (d && d.v === SUMMARY_VERSION && !d.stale && d.rows && typeof d.rows === "object") return summaryToTxs(ym, d.rows as Record<string, number>);
   const txs = await loadMonthTransactions(ym);
   saveMonthSummary(ym, txs).catch((err) => console.warn("달 요약 저장 참고:", err));
-  return txs.filter((t) => !t.company);
+  return txs.filter((t) => !t.company && !t.gift);
 }
 
 /** 고친 기록 중 '최근 기록' 범위보다 오래된 달 (요약을 다시 만들어야 하는 달) */
@@ -240,6 +240,7 @@ export async function saveBudget(ym: string, budget: Budget, alsoDefault: boolea
   const payload = {
     ...budget,
     updatedAt: Date.now(),
+    v29: true,
     // 예전 키 정리
     essentialReserve: deleteField(),
     miscLiving: deleteField(),
@@ -255,7 +256,46 @@ export async function saveBudget(ym: string, budget: Budget, alsoDefault: boolea
 /** 첫 지출이 생기는 달은 그 시점 예산을 고정 → 나중에 기본 예산을 바꿔도 지난달 결과가 변하지 않음 */
 export async function pinMonthBudget(ym: string, budget: Budget) {
   if (!BUDGET_KEYS.some((k) => budget[k] > 0)) return;
-  await setDoc(refs.month(ym), { ...budget, pinnedAt: Date.now() }, { merge: true });
+  await setDoc(refs.month(ym), { ...budget, pinnedAt: Date.now(), v29: true }, { merge: true });
+}
+
+/**
+ * 📦 v2.9 예산 옮기기 (한 번만): 기본 예산 · 이번 달 예산
+ * - 고정지출 경조사비(fixedEvents) → 변동지출 '경조사비'(livingEvents)
+ * - 통신비는 예산 없이 정기 결제만 있어요 → 통신비 예산은 비워요 (12/14 태형)
+ * - 다른 항목의 정기 결제는 이제 고정지출로 따로 잡히니까, 그 금액만큼 그 항목 예산에서 빼요 (0 아래로는 안 내려가요 · 예산이 없던 항목은 그대로)
+ * 새로 저장하는 예산엔 v29 표시가 붙어서 다시 옮기지 않아요. 두 기기가 동시에 열어도 트랜잭션이라 한 번만.
+ * 지난 달 예산은 그대로 둬요 (그땐 경조사비 기록이 없었고, 정기 결제도 변동지출로 계산했으니까)
+ */
+export function migrateBudgetsV29(ym: string, rules: Pick<RecurringRule, "category" | "amount">[]) {
+  const byCat: Record<string, number> = {};
+  rules.forEach((r) => { const k = normalizeCategory(r.category); byCat[k] = (byCat[k] || 0) + (Number(r.amount) || 0); });
+  return runTransaction(db, async (tr) => {
+    const targets = [refs.defaultBudget(), refs.month(ym)];
+    const snaps = await Promise.all(targets.map((r) => tr.get(r)));
+    let changed = 0;
+    snaps.forEach((snap, i) => {
+      if (!snap.exists()) return;
+      const d = snap.data();
+      if (d.v29) return;
+      tr.set(targets[i], budgetPatchV29(d, byCat), { merge: true });
+      changed++;
+    });
+    return changed;
+  });
+}
+
+/** v2.9로 옮길 때 고칠 값 (테스트용으로 따로) */
+export function budgetPatchV29(d: DocumentData, recurringByCat: Record<string, number>): Record<string, unknown> {
+  const patch: Record<string, unknown> = { v29: true };
+  const ev = Number(d.fixedEvents) || 0;
+  if (ev > 0) { patch.fixedEvents = 0; patch.livingEvents = (Number(d.livingEvents) || 0) + ev; }
+  for (const [k, amt] of Object.entries(recurringByCat)) {
+    const cur = Number(d[k]) || 0;
+    if (cur > 0 && amt > 0) patch[k] = Math.max(0, cur - amt);
+  }
+  if ((Number(d.livingTelecom) || 0) > 0) patch.livingTelecom = 0;
+  return patch;
 }
 
 // ── 카테고리 직접 추가 · 숨기기 ──
@@ -548,6 +588,7 @@ export async function importBackup(b: ParsedBackup) {
       memo: String(item.memo || ""),
       items: String(item.items || ""),
       ...(item.company ? { company: true } : {}),
+      ...(item.gift && !item.company ? { gift: true } : {}),
       ...(item.auto ? { auto: true, recurringId: String(item.recurringId || "") } : {}),
       ...(item.refundOf ? { refundOf: String(item.refundOf) } : {}),
       ...(item.reactions && typeof item.reactions === "object" ? { reactions: item.reactions } : {}),

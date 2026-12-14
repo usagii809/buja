@@ -6,12 +6,18 @@ import { setPref, usePref } from "../../lib/prefs";
 import type { Transaction } from "../../lib/types";
 import { Card, ProgressBar, Segmented } from "../../ui/controls";
 import { CategoryDonut, DONUT_COLORS } from "./CategoryDonut";
+import type { RecurringMonth } from "../recurring/calc";
 import { compareWithPrev, computeAllowance, getStatus, pctChange, STATUS, type Allowance, type AvailableMode, type Summary } from "./calc";
 
 const TITLES: Record<AvailableMode, string> = { day: "하루 가용 예산", week: "이번 주 가용 예산", month: "이번 달 가용 예산" };
 
-export function BudgetCard({ budget, s, period, txs, prevTxs, onOpenCategory }: {
+export function BudgetCard({ budget, s, period, txs, prevTxs, onOpenCategory, onEditBudget, recurring, onOpenRecurring }: {
   budget: Budget; s: Summary; period: PeriodInfo; txs: Transaction[]; prevTxs: Transaction[];
+  /** ✏️ 예산 설정 창 열기 */
+  onEditBudget?: () => void;
+  /** 🔁 이 달 정기 결제 (고정지출이라 여기 계산에선 빠져요) */
+  recurring?: RecurringMonth;
+  onOpenRecurring?: () => void;
   /** 항목(이나 묶음)을 누르면 그 기록 보기 */
   onOpenCategory?: (keys: string[], title: string) => void;
 }) {
@@ -56,6 +62,23 @@ export function BudgetCard({ budget, s, period, txs, prevTxs, onOpenCategory }: 
   const rowMarker = scoped ? weekMarker : marker;
   const statusPeriod = scoped && weekMarker !== null ? { ...period, elapsedPct: weekMarker } : period;
 
+  // 보여줄 항목: 숨긴 항목은 예산이나 지출이 있을 때만.
+  // 예산 없이 정기 결제로만 나가는 항목(통신비)도 빼요 → 맨 아래 '🔁 정기 결제' 줄에 있어요
+  const recurringCats = new Set((recurring?.items || []).map((i) => i.category));
+  const showRow = (c: (typeof CATEGORIES)[number]) => {
+    const has = budgetOf(budget, c.key) > 0 || s.usage[c.key] !== 0;
+    if (has) return true;
+    if (recurringCats.has(c.key)) return false;
+    return !isHiddenCategory(c.key);
+  };
+
+  // ✏️ 예산 설정: 항목별 예산 머리줄 오른쪽 (예상 저축액 카드의 '예산 설정'과 같은 모양)
+  const editChip = onEditBudget && (
+    <button type="button" onClick={onEditBudget}
+      className="budget-edit text-xs font-semibold text-toss-sub bg-toss-bg hover:bg-gray-200/70 px-2.5 py-1.5 rounded-xl active:scale-95 transition shrink-0">
+      예산 설정
+    </button>
+  );
   return (
     <Card>
       <div className="flex items-center justify-between mb-3">
@@ -73,12 +96,13 @@ export function BudgetCard({ budget, s, period, txs, prevTxs, onOpenCategory }: 
       <div className="pt-4 border-t border-toss-border">
         <div className="flex items-center justify-between mb-1">
           <span className="text-base font-bold text-toss-text">항목별 예산 <span className="budget-scope text-sm font-semibold text-toss-sub">· {scopeLabel}</span></span>
-          {rowMarker !== null && <span className="text-xs text-toss-sub flex items-center gap-1"><span className="inline-block w-0.5 h-3 bg-toss-text/50" />오늘 위치</span>}
+          {editChip || (rowMarker !== null && <TodayMark />)}
         </div>
-        <div className="mb-3" />
+        {/* 예산 설정 버튼이 머리줄 오른쪽을 쓰면 '오늘 위치'는 한 줄 아래로 */}
+        {editChip && rowMarker !== null ? <div className="mb-3"><TodayMark /></div> : <div className="mb-3" />}
         {(() => {
           // 🍩 도넛: 처음엔 예산을 정한 항목만 · 이름을 눌러 넣고 빼요 (계정에 저장돼서 폰 · 웹 같아요)
-          const shown = CATEGORIES.filter((c) => !isHiddenCategory(c.key) || budgetOf(budget, c.key) > 0 || s.usage[c.key] !== 0);
+          const shown = CATEGORIES.filter(showRow);
           const cats = shown.map((c) => { const sc = scopeOf(c.key); return { key: c.key, label: c.label, short: c.short || c.label, group: c.group,
             spent: Math.max(0, sc.spent), budget: sc.budget,
             color: DONUT_COLORS[CATEGORIES.indexOf(c) % DONUT_COLORS.length] }; });
@@ -95,7 +119,7 @@ export function BudgetCard({ budget, s, period, txs, prevTxs, onOpenCategory }: 
         <div className="space-y-5">
           {GROUPS.map((g) => {
             // 숨긴 항목은 예산이나 지출이 있을 때만
-            const cats = CATEGORIES.filter((c) => c.group === g.key && (!isHiddenCategory(c.key) || budgetOf(budget, c.key) > 0 || s.usage[c.key] !== 0));
+            const cats = CATEGORIES.filter((c) => c.group === g.key && showRow(c));
             if (!cats.length) return null;
             const gBudget = cats.reduce((t, c) => t + scopeOf(c.key).budget, 0);
             const gSpent = cats.reduce((t, c) => t + scopeOf(c.key).spent, 0);
@@ -157,10 +181,26 @@ export function BudgetCard({ budget, s, period, txs, prevTxs, onOpenCategory }: 
             );
           })}
         </div>
+
+        {/* 🔁 정기 결제는 고정지출이라 위 계산엔 안 들어가요 */}
+        {recurring && recurring.total > 0 && (
+          <button type="button" onClick={onOpenRecurring}
+            className="recurring-note mt-5 w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-toss-bg text-left active:opacity-70">
+            <span className="min-w-0">
+              <span className="block text-sm font-semibold text-toss-text">🔁 정기 결제 {formatKRW(recurring.total)}</span>
+              <span className="block text-xs text-toss-sub truncate">
+                {recurring.items.map((i) => i.label).join(" · ")} · 고정지출로 따로 계산해요
+              </span>
+            </span>
+            {onOpenRecurring && <span className="text-sm font-bold text-toss-blue shrink-0">›</span>}
+          </button>
+        )}
       </div>
     </Card>
   );
 }
+
+const TodayMark = () => <span className="text-xs text-toss-sub flex items-center gap-1"><span className="inline-block w-0.5 h-3 bg-toss-text/50" />오늘 위치</span>;
 
 const PERIOD_WORD: Record<AvailableMode, string> = { day: "하루", week: "이번 주", month: "이번 달" };
 
@@ -233,7 +273,7 @@ function CalcHelp({ kind, a, mode, period, onClose }: { kind: "variable" | "food
         {line("= 차이", diffText, true)}
       </div>
       <p className="text-xs text-toss-sub pt-1.5 leading-relaxed">
-        {kind === "food" ? "식재료 + 외식·배달 + 카페·디저트를 합쳐서 계산해요. " : "통신비·생필품처럼 한 번에 나가는 돈도 그날 쓴 돈으로 쳐요. "}
+        {kind === "food" ? "식재료 + 외식·배달 + 카페·디저트를 합쳐서 계산해요. " : "🔁 정기 결제는 고정지출이라 빼고, 생필품·경조사비처럼 한 번에 나가는 돈은 그날 쓴 돈으로 쳐요. "}
         {mode === "month" && !past ? `이번 달 예산은 ${formatKRW(a.monthBudget - a.monthSpent)} 남았어요.` : "덜 쓴 날이 있어도 하루 기준은 바뀌지 않아요."}
       </p>
     </div>

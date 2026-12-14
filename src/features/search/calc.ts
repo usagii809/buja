@@ -1,9 +1,9 @@
 import { CATEGORY_MAP, normalizeCategory, normalizeSpender } from "../../lib/categories";
-import type { Transaction } from "../../lib/types";
+import { isGift, isHousehold, type Transaction } from "../../lib/types";
 import { matchScore } from "../expenses/memo";
 
 export type SearchSpender = "ALL" | "태형" | "경은" | "공동";
-export type SearchKind = "ALL" | "HOUSEHOLD" | "COMPANY" | "REFUND";
+export type SearchKind = "ALL" | "HOUSEHOLD" | "COMPANY" | "GIFT" | "REFUND";
 
 export interface SearchOptions {
   /** "ALL" 또는 "2026" */
@@ -33,6 +33,7 @@ export function tokenMatches(tx: Transaction, token: string): boolean {
   const cat = CATEGORY_MAP[normalizeCategory(tx.category)];
   const fields = [tx.memo || "", tx.items || "", cat.label, cat.short, normalizeSpender(tx.spender)];
   if (tx.company) fields.push("회사 돈", "영업활동비");
+  if (isGift(tx)) fields.push("상품권", "쿠폰", "기프티콘", "선물");
   if ((Number(tx.amount) || 0) < 0) fields.push("환불", "취소");
   if (tx.auto) fields.push("자동", "정기 결제", "정기결제", "구독");
   return fields.some((f) => f && matchScore(f, token) > 0);
@@ -47,8 +48,9 @@ export function searchTxs(txs: Transaction[], query: string, opts: SearchOptions
       if (opts.year !== "ALL" && !tx.date.startsWith(opts.year)) return false;
       if (opts.spender !== "ALL" && normalizeSpender(tx.spender) !== opts.spender) return false;
       const refund = (Number(tx.amount) || 0) < 0;
-      if (opts.kind === "HOUSEHOLD" && tx.company) return false;
+      if (opts.kind === "HOUSEHOLD" && !isHousehold(tx)) return false;
       if (opts.kind === "COMPANY" && !tx.company) return false;
+      if (opts.kind === "GIFT" && !isGift(tx)) return false;
       if (opts.kind === "REFUND" && !refund) return false;
       return tokens.every((t) => tokenMatches(tx, t));
     })
@@ -57,9 +59,11 @@ export function searchTxs(txs: Transaction[], query: string, opts: SearchOptions
 
 export interface SearchSummary {
   count: number;
-  /** 가계부 지출 합계 (환불은 빼고, 회사 돈은 제외) */
+  /** 가계부 지출 합계 (환불은 빼고, 회사 돈 · 상품권은 제외) */
   household: number;
   company: number;
+  /** 🎁 쿠폰·상품권으로 산 합계 */
+  gift: number;
   refund: number;
   /** 결제 1건 평균 (환불·회사 돈 제외) */
   average: number;
@@ -72,11 +76,12 @@ export interface SearchSummary {
 }
 
 export function summarizeSearch(results: Transaction[]): SearchSummary {
-  let household = 0, company = 0, refund = 0, payCount = 0, paySum = 0;
+  let household = 0, company = 0, gift = 0, refund = 0, payCount = 0, paySum = 0;
   const byMonth = new Map<string, { ym: string; count: number; total: number; items: Transaction[] }>();
   for (const tx of results) {
     const a = Number(tx.amount) || 0;
     if (tx.company) company += a;
+    else if (isGift(tx)) gift += a;
     else {
       household += a;
       if (a < 0) refund += -a;
@@ -85,7 +90,7 @@ export function summarizeSearch(results: Transaction[]): SearchSummary {
     const ym = tx.date.slice(0, 7);
     const m = byMonth.get(ym) || { ym, count: 0, total: 0, items: [] };
     m.count++;
-    if (!tx.company) m.total += a;
+    if (isHousehold(tx)) m.total += a;
     m.items.push(tx);
     byMonth.set(ym, m);
   }
@@ -95,6 +100,7 @@ export function summarizeSearch(results: Transaction[]): SearchSummary {
     count: results.length,
     household,
     company,
+    gift,
     refund,
     average: payCount ? Math.round(paySum / payCount) : 0,
     first: dates[0] ?? null,

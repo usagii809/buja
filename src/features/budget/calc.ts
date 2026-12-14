@@ -1,13 +1,14 @@
 import { CATEGORIES, budgetOf, type Budget, type CategoryKey, fixedTotalOf, normalizeCategory, variableBudgetOf } from "../../lib/categories";
 import type { PeriodInfo } from "../../lib/dates";
-import type { Transaction } from "../../lib/types";
+import { isFixedRecurring, isVariable, recurringIsFixed, type Transaction } from "../../lib/types";
 
 export type Usage = Record<CategoryKey, number>;
 
-/** 카테고리별 사용액. cutoffDay를 주면 그 날짜(일)까지만 */
+/** 카테고리별 사용액 (변동지출만 · 고정지출로 치는 정기 결제는 빼요). cutoffDay를 주면 그 날짜(일)까지만 */
 export function sumByCategory(txs: Transaction[], cutoffDay: number | null = null): Usage {
   const map = Object.fromEntries(CATEGORIES.map((c) => [c.key, 0])) as Usage;
   txs.forEach((tx) => {
+    if (!isVariable(tx)) return;
     if (cutoffDay !== null && Number(String(tx.date || "").slice(8, 10)) > cutoffDay) return;
     map[normalizeCategory(tx.category)] += Number(tx.amount) || 0;
   });
@@ -34,7 +35,12 @@ export function getStatus(spent: number, budget: number, period: PeriodInfo, pac
 
 export interface Summary {
   income: number;
+  /** 고정지출 = 예산 설정의 고정지출 + 🔁 정기 결제 */
   fixedTotal: number;
+  /** 예산 설정에 적은 고정지출 (대출금 · 관리비 …) */
+  fixedBudget: number;
+  /** 🔁 고정지출로 치는 정기 결제 (이미 나간 것 + 이번 달 아직 안 나간 것) */
+  recurring: number;
   usage: Usage;
   totalVariableBudget: number;
   totalVariableSpent: number;
@@ -52,10 +58,17 @@ export interface Summary {
   livingHex: string;
 }
 
-export function computeSummary(budget: Budget, txs: Transaction[], period: PeriodInfo): Summary {
+/**
+ * @param txs 그 달 가계부 기록 (정기 결제 포함 · 2026년 12월부터 정기 결제는 고정지출로 따로 셈)
+ * @param pendingRecurring 이번 달 아직 안 나간 정기 결제 합계 (진행 중인 달 · 다음 달 화면에서만)
+ */
+export function computeSummary(budget: Budget, txs: Transaction[], period: PeriodInfo, pendingRecurring = 0): Summary {
   const usage = sumByCategory(txs);
   const income = budget.income;
-  const fixedTotal = fixedTotalOf(budget);
+  const fixedBudget = fixedTotalOf(budget);
+  const posted = txs.filter(isFixedRecurring).reduce((s, t) => s + (Number(t.amount) || 0), 0);
+  const recurring = posted + (recurringIsFixed(period.key) && period.state !== "past" ? pendingRecurring : 0);
+  const fixedTotal = fixedBudget + recurring;
   const totalVariableBudget = variableBudgetOf(budget);
   const totalVariableSpent = sumUsage(usage);
 
@@ -77,6 +90,8 @@ export function computeSummary(budget: Budget, txs: Transaction[], period: Perio
   return {
     income,
     fixedTotal,
+    fixedBudget,
+    recurring,
     usage,
     totalVariableBudget,
     totalVariableSpent,
@@ -119,7 +134,7 @@ export interface Allowance {
 
 export function computeAllowance(monthBudget: number, txs: Transaction[], period: PeriodInfo, mode: AvailableMode, pick: (t: Transaction) => boolean = () => true): Allowance {
   const daily = period.dim > 0 ? Math.floor(monthBudget / period.dim / 100) * 100 : 0;
-  const list = txs.filter(pick);
+  const list = txs.filter((t) => isVariable(t) && pick(t));
   const dayOf = (t: Transaction) => Number(String(t.date).slice(8, 10)) || 0;
   const spentIn = (from: number, to: number) => list.reduce((s, t) => { const d = dayOf(t); return d >= from && d <= to ? s + (Number(t.amount) || 0) : s; }, 0);
   const monthSpent = spentIn(1, 31);
@@ -147,10 +162,13 @@ export function computeAllowance(monthBudget: number, txs: Transaction[], period
   return { ...base, days, limit, spent, diff: limit - spent, from, to };
 }
 
+/** 비교할 지난달 기록: 이 달(ym)이 정기 결제를 고정지출로 치면 지난달도 정기 결제를 빼요 (같은 기준으로) */
+export const comparablePrev = (prevTxs: Transaction[], ym: string) => (recurringIsFixed(ym) ? prevTxs.filter((t) => !t.auto) : prevTxs);
+
 /** 지난달 비교: 진행 중인 달은 '같은 날짜까지', 끝난 달은 전체 */
 export function compareWithPrev(usage: Usage, prevTxs: Transaction[], period: PeriodInfo) {
   if (period.state === "future" || prevTxs.length === 0) return null;
-  const prev = sumByCategory(prevTxs, period.state === "current" ? period.day : null);
+  const prev = sumByCategory(comparablePrev(prevTxs, period.key), period.state === "current" ? period.day : null);
   return { prev, diff: sumUsage(usage) - sumUsage(prev), scope: period.state === "current" ? "지난달 이맘때" : "지난달" };
 }
 

@@ -4,7 +4,7 @@ import { CATEGORY_MAP, GROUPS, SPENDERS, normalizeCategory, normalizeSpender, vi
 import { defaultDateForMonth, todayStr } from "../../lib/dates";
 import { formatKRW, formatShort } from "../../lib/format";
 import { getPrefs, setPref } from "../../lib/prefs";
-import { isRefund, type Spender, type Transaction } from "../../lib/types";
+import { isHousehold, isRefund, type Spender, type Transaction } from "../../lib/types";
 import { CalcMoneyInput, QuickAddChips, inputClass, primaryButton } from "../../ui/controls";
 import { useFeedback } from "../../ui/feedback";
 import { Sheet } from "../../ui/Sheet";
@@ -63,6 +63,8 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
   const [spender, setSpender] = useState<Spender>(normalizeSpender(base ? base.spender : getPrefs().lastSpender || myName || "공동"));
   const [date, setDate] = useState(tx?.date || (refundFor || copyFrom ? todayStr() : defaultDateForMonth(viewedYm)));
   const [company, setCompany] = useState(!!base?.company);
+  // 🎁 쿠폰·상품권으로 샀어요 (선물 받은 거라 내 돈은 안 나갔지만 기록은 남겨요 · 공동도 돼요)
+  const [gift, setGift] = useState(!!base?.gift && !base?.company);
   // ↩️ 이 환불이 연결된 원래 결제 (환불 · 부분취소 버튼으로 왔으면 고정, 아니면 아래 목록에서 골라요)
   const [link, setLink] = useState<string | null>(tx?.refundOf || refundFor?.id || null);
   const original = refundFor || (link ? refundIndex?.byId.get(link) ?? null : null);
@@ -107,6 +109,7 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
     if (amount <= 0) { toast("금액을 입력해 주세요"); return false; }
     // 회사 돈은 태형 · 경은 각자 (공동으로 바꾸면 자동으로 꺼져요)
     const isCompany = spender !== "공동" && company;
+    const isGift = gift && !isCompany;
     const signed = refund ? -amount : amount;
     let linkTo = refundOf;
     // ↩️ 남은 금액보다 많이 환불하면 거의 실수예요 (같은 환불을 두 번 적었거나 다른 결제에 연결)
@@ -136,7 +139,7 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
       if (!ok) return false;
     }
     const input = {
-      date, category, spender, amount: signed, memo: memo.trim(), items: items.trim(), company: isCompany,
+      date, category, spender, amount: signed, memo: memo.trim(), items: items.trim(), company: isCompany, gift: isGift,
       // 연결을 끊으면 "" (고칠 때 원래 연결을 지워요)
       ...(refund && linkTo ? { refundOf: linkTo } : tx?.refundOf ? { refundOf: "" } : {})
     };
@@ -167,8 +170,8 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
       if (!ok) return false;
     }
     // ⚠️ 저장하면 항목 예산 80% · 100%를 넘는지 (저장 전 숫자로 계산해 둬요)
-    const alert = !refund && !isCompany && budgetAlertFor
-      ? budgetAlertFor(category, date, amount - (tx && !isRefund(tx) && normalizeCategory(tx.category) === category && !tx.company ? Math.abs(Number(tx.amount) || 0) : 0))
+    const alert = !refund && !isCompany && !isGift && budgetAlertFor
+      ? budgetAlertFor(category, date, amount - (tx && !isRefund(tx) && normalizeCategory(tx.category) === category && isHousehold(tx) ? Math.abs(Number(tx.amount) || 0) : 0))
       : null;
     setBusy(true);
     try {
@@ -191,7 +194,8 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
       } else if (saved === "queued") {
         toast("📴 인터넷이 약해서 폰에 먼저 저장했어요. 연결되면 알아서 올라가요");
       } else {
-        toast(tx ? "수정했어요" : refund ? `↩️ ${formatShort(amount)} 환불을 기록했어요` : isCompany ? `🏢 회사 돈 ${formatShort(amount)} 기록했어요 (가계부엔 안 들어가요)` : `${formatShort(amount)} 기록했어요`);
+        toast(tx ? "수정했어요" : refund ? `↩️ ${formatShort(amount)} 환불을 기록했어요` : isCompany ? `🏢 회사 돈 ${formatShort(amount)} 기록했어요 (가계부엔 안 들어가요)`
+          : isGift ? `🎁 상품권 ${formatShort(amount)} 기록했어요 (예산엔 안 들어가요)` : `${formatShort(amount)} 기록했어요`);
       }
       if (alert) setTimeout(() => toast(alert), 1600);
       // 🤫 새 기록에 숨은 반응
@@ -375,7 +379,7 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
             </button>
           )}
           {refund && !refundFor && (
-            <RefundPicker memo={memo} candidates={candidates} link={link} onPick={setLink} currentOriginal={original} />
+            <RefundPicker memo={memo} candidates={candidates} link={link} onPick={(id) => { setLink(id); const o = id ? refundIndex?.byId.get(id) : null; if (o) setGift(!!o.gift && !o.company); }} currentOriginal={original} />
           )}
           {refund && (
             <p className="mt-2 text-xs text-toss-sub leading-relaxed">
@@ -401,6 +405,18 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
               </span>
               <span className={`relative w-11 h-6 shrink-0 rounded-full transition ${company ? "bg-indigo-500" : "bg-gray-300"}`}>
                 <span className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow transition-all ${company ? "left-[22px]" : "left-0.5"}`} />
+              </span>
+            </button>
+          )}
+          {!(company && spender !== "공동") && (
+            <button type="button" role="switch" aria-checked={gift} onClick={() => setGift((g) => !g)}
+              className={`gift-switch mt-2 w-full flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border transition ${gift ? "bg-pink-50 border-pink-300" : "bg-white border-toss-border"}`}>
+              <span className="text-left">
+                <span className="block text-sm font-bold text-toss-text">{refund ? "🎁 쿠폰·상품권으로 돌려받았어요" : "🎁 쿠폰·상품권으로 샀어요"}</span>
+                <span className="block text-xs text-toss-sub mt-0.5">{refund ? "상품권 결제의 환불이라 예산엔 안 들어가요" : "받은 상품권이라 기록만 하고, 예산 · 저축에서는 빠져요"}</span>
+              </span>
+              <span className={`relative w-11 h-6 shrink-0 rounded-full transition ${gift ? "bg-pink-500" : "bg-gray-300"}`}>
+                <span className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow transition-all ${gift ? "left-[22px]" : "left-0.5"}`} />
               </span>
             </button>
           )}

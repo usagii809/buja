@@ -110,7 +110,7 @@ export function NoSpendCard({ period, txs, prevTxs, now, start, best, onOpenDay 
 
       <p className="text-xs text-toss-sub mt-3 leading-relaxed">
         기록이 없는 날은 무지출로 쳐요{start ? ` · ${md(start)}부터 세는 중` : ""}
-        <br />정기 결제·회사 돈은 무지출 계산에서 빼요
+        <br />정기 결제·회사 돈·상품권은 무지출 계산에서 빼요
       </p>
     </Card>
   );

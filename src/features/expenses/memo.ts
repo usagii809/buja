@@ -112,13 +112,13 @@ export interface FrequentExpense {
   count: number;
 }
 
-/** 자주 쓰는 지출: 사용처 · 금액 · 항목 · 사람이 똑같은 기록이 두 번 이상 (회사 돈 · 환불 · 자동 기록 제외) */
+/** 자주 쓰는 지출: 사용처 · 금액 · 항목 · 사람이 똑같은 기록이 두 번 이상 (회사 돈 · 상품권 · 환불 · 자동 기록 제외) */
 export function frequentExpenses(txs: Iterable<Transaction>, limit = 4): FrequentExpense[] {
   const m = new Map<string, FrequentExpense & { last: number }>();
   for (const t of txs) {
     const amount = Number(t.amount) || 0;
     const memo = String(t.memo || "").trim();
-    if (amount <= 0 || !memo || t.company || t.auto) continue;
+    if (amount <= 0 || !memo || t.company || t.gift || t.auto) continue;
     const category = normalizeCategory(t.category);
     const spender = String(t.spender || "공동");
     const k = `${memo.toLowerCase()}|${amount}|${category}|${spender}`;

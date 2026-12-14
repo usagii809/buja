@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { CATEGORY_MAP, normalizeCategory } from "../../lib/categories";
 import { downloadCsv } from "../../lib/csv";
 import { formatKRW, formatShort } from "../../lib/format";
-import type { Transaction } from "../../lib/types";
+import { isGift, isHousehold, type Transaction } from "../../lib/types";
 import { Card } from "../../ui/controls";
 import { useFeedback } from "../../ui/feedback";
 import { FILTERS, matchTx, type FilterKey } from "./filters";
@@ -30,8 +30,9 @@ export function TransactionList({ txs, ym, now, refundIndex, onEdit, onSearchAll
   };
 
   const filtered = txs.filter((tx) => matchTx(tx, filter, query));
-  const household = filtered.filter((tx) => !tx.company);
+  const household = filtered.filter(isHousehold);
   const company = filtered.filter((tx) => tx.company);
+  const gifts = filtered.filter(isGift);
 
   // 날짜별 묶음 (이미 최신순 정렬)
   const groups: { date: string; items: Transaction[] }[] = [];
@@ -62,9 +63,11 @@ export function TransactionList({ txs, ym, now, refundIndex, onEdit, onSearchAll
 
   let summary: string;
   if (filter === "COMPANY") summary = `${company.length}건 · 영업활동비 ${formatKRW(sum(company))}`;
+  else if (filter === "GIFT") summary = `${gifts.length}건 · 상품권으로 ${formatKRW(sum(gifts))}`;
   else {
     summary = `${filtered.length}건 · ${formatKRW(sum(household))}`;
     if (company.length) summary += ` · 회사 돈 ${formatShort(sum(company))} 별도`;
+    if (gifts.length) summary += ` · 상품권 ${formatShort(sum(gifts))} 별도`;
   }
   if (loading && txs.length === 0) summary = "불러오는 중…";
 
@@ -95,7 +98,7 @@ export function TransactionList({ txs, ym, now, refundIndex, onEdit, onSearchAll
       <div className="flex gap-1.5 overflow-x-auto pb-2 -mx-1 px-1 mb-1">
         {FILTERS.map(([key, label]) => (
           <button key={key} type="button" onClick={() => setFilter(key)}
-            className={`filter-chip shrink-0 px-3 py-1.5 rounded-full text-sm font-semibold whitespace-nowrap transition ${filter === key ? (key === "COMPANY" ? "bg-indigo-500 text-white" : "bg-toss-blue text-white") : "bg-toss-bg text-toss-sub"}`}>
+            className={`filter-chip shrink-0 px-3 py-1.5 rounded-full text-sm font-semibold whitespace-nowrap transition ${filter === key ? (key === "COMPANY" ? "bg-indigo-500 text-white" : key === "GIFT" ? "bg-pink-500 text-white" : "bg-toss-blue text-white") : "bg-toss-bg text-toss-sub"}`}>
             {label}
           </button>
         ))}

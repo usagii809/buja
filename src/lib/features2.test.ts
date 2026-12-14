@@ -131,9 +131,24 @@ describe("카테고리 비교", () => {
     expect(r.lines.some((l) => l.text.includes("식재료는") && l.tone === "good")).toBe(true);
     expect(r.lines.some((l) => l.text.startsWith("카페·디저트는 평소엔"))).toBe(true);
   });
-  it("진행 중인 달: 같은 날짜까지만", () => {
+  it("진행 중인 달: 지난달 한 달 전체가 기준선 + 오늘 위치", () => {
+    // 11/6 = 30일 중 20% 지점 · 외식 3개월 평균 133,333원(한 달 전체) 중 100,000원 = 75% → 빨라요
     const r = buildInsights("2026-11", [tx("2026-11-06", "foodDining", 100000)], hist, 6)!;
-    expect(r.rows.find((x) => x.cat.key === "foodDining")!.avg).toBe(100000);
+    const dining = r.rows.find((x) => x.cat.key === "foodDining")!;
+    expect(r.elapsedPct).toBe(20);
+    expect(dining).toMatchObject({ avg: 133333, share: 75, status: "fast" });
+    expect(r.lines[0]).toMatchObject({ tone: "bad" });
+    expect(r.lines[0].text).toContain("75%");
+    // 월초(30% 전)엔 '여유 있어요'를 안 띄워요 (식재료는 아직 0원이어도)
+    expect(r.lines.some((l) => l.tone === "good")).toBe(false);
+  });
+  it("진행 중인 달: 지난달 전체를 넘으면 '더 썼어요', 한참 덜 쓰면 '여유 있어요'", () => {
+    const last = [tx("2026-10-05", "foodDining", 100000), tx("2026-10-06", "foodIngredients", 400000)];
+    const r = buildInsights("2026-11", [tx("2026-11-15", "foodDining", 130000), tx("2026-11-15", "foodIngredients", 40000)], last, 15)!;
+    expect(r.months).toBe(1);
+    expect(r.rows.find((x) => x.cat.key === "foodDining")).toMatchObject({ status: "over", share: 130 });
+    expect(r.lines.some((l) => l.tone === "bad" && l.text.includes("지난달 전체보다 3만원 더"))).toBe(true);
+    expect(r.lines.some((l) => l.tone === "good" && l.text.includes("식재료는 지난달 전체의 10%만"))).toBe(true);
   });
   it("지난 기록이 없으면 null", () => {
     expect(buildInsights("2026-11", [], [], null)).toBeNull();

@@ -56,7 +56,7 @@ export function RecurringSheet({ rules, onClose }: { rules: RecurringRule[]; onC
 
   const select = "bg-white text-toss-text text-base font-medium rounded-xl px-2 py-2.5 outline-none focus:ring-2 focus:ring-toss-blue";
   return (
-    <Sheet title="정기 결제 🔁" subtitle="정해진 날이 되면 앱을 열 때 알아서 기록돼요" onClose={onClose}>
+    <Sheet title="정기 결제 🔁" subtitle="정해진 날 알아서 기록되고, 고정지출로 계산해요" onClose={onClose}>
       <div className="space-y-4">
         {rules.length === 0 ? (
           <div className="py-6 text-center">

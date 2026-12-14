@@ -1,6 +1,6 @@
 import type { User } from "firebase/auth";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { HISTORY_DAYS, pinMonthBudget, runRecurring, saveNoSpendBest, saveProfile } from "./data/db";
+import { HISTORY_DAYS, migrateBudgetsV29, pinMonthBudget, runRecurring, saveNoSpendBest, saveProfile } from "./data/db";
 import { useAuthUser, useCoupons, useFeedReactions, useFeedTxs, useLottery, useMonthData, useNow, useRecentMonths, useSettlement, useSharedData } from "./data/hooks";
 import { buildFeed, countUnseen } from "./features/feed/calc";
 import { FeedSheet } from "./features/feed/FeedSheet";
@@ -31,6 +31,7 @@ import { goalsAsOf, monthlyPlan } from "./features/goals/calc";
 import { longestStreak, pickBest, spentByDate } from "./features/noSpend/calc";
 import { NoSpendCard } from "./features/noSpend/NoSpendCard";
 import { RecurringSheet } from "./features/recurring/RecurringSheet";
+import { recurringForMonth, rulesTotal } from "./features/recurring/calc";
 import { LotteryCard } from "./features/lottery/LotteryCard";
 import { breaksDiningBan, diningBanDays, upcomingDiningBan } from "./features/lottery/ticket";
 import { buildRefundIndex } from "./features/expenses/refunds";
@@ -38,7 +39,7 @@ import { LotterySheet } from "./features/lottery/LotterySheet";
 import { QuipBubble } from "./features/quips/QuipBubble";
 import { Avatar } from "./ui/Avatar";
 import { ReportSection } from "./features/report/ReportSection";
-import { SettingsSheet } from "./features/settings/SettingsSheet";
+import { SettingsSheet, type QuickAction } from "./features/settings/SettingsSheet";
 import { CategorySheet } from "./features/settings/CategorySheet";
 import { SearchSheet, type SearchState } from "./features/search/SearchSheet";
 import { DEFAULT_SEARCH } from "./features/search/calc";
@@ -46,7 +47,7 @@ import { YearSheet } from "./features/yearly/YearSheet";
 import { TrendCard } from "./features/trend/TrendCard";
 import { budgetOf, CATEGORY_MAP, normalizeCategory, plannedSavingsOf, type CategoryKey } from "./lib/categories";
 import { getPeriodInfo, shiftMonth, toDateStr, todayStr, todayYm } from "./lib/dates";
-import { isHousehold, type Goal, type Transaction } from "./lib/types";
+import { isHousehold, recurringIsFixed, type Goal, type Transaction } from "./lib/types";
 import { nameForEmail } from "./lib/people";
 import { confetti } from "./features/fun/confetti";
 import { isOurDay } from "./features/fun/eggs";
@@ -364,7 +365,10 @@ function Dashboard({ user }: { user: User }) {
   // 카테고리를 추가·숨기면 계산을 다시 해요
   const cv = shared.categoryVersion;
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const summary = useMemo(() => computeSummary(month.budget, txs, period), [month.budget, txs, period, cv]);
+  // 🔁 정기 결제는 고정지출 (2026년 12월부터): 이미 나간 것 + 이번 달 아직 안 나간 것
+  const recMonth = useMemo(() => recurringForMonth(period, shared.recurring, txs), [period, shared.recurring, txs]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const summary = useMemo(() => computeSummary(month.budget, txs, period, recMonth.pending), [month.budget, txs, period, recMonth.pending, cv]);
   /** 보고 있는 달에 기록하면: 이 금액으로 항목 예산 80% · 100%를 처음 넘는지 */
   const budgetAlertFor = useCallback((category: CategoryKey, date: string, added: number) => {
     if (date.slice(0, 7) !== ym) return null;
@@ -372,7 +376,8 @@ function Dashboard({ user }: { user: User }) {
     return budgetAlert(label, budgetOf(month.budget, category), summary.usage[category] || 0, added);
   }, [ym, month.budget, summary]);
   // 저축 목표 예상에 쓰는 '이번 달 계획 저축액'
-  const planned = period.state === "current" ? summary.plannedSavings : plannedSavingsOf(month.defaultBudget);
+  const planned = period.state === "current" ? summary.plannedSavings
+    : plannedSavingsOf(month.defaultBudget) - (recurringIsFixed(todayYm(now)) ? rulesTotal(shared.recurring) : 0);
   // 💰 월말 정산: 보고 있는 달(지난 달 화면) + 이번 달 화면에서는 지난달
   const viewedSettle = useSettlement(ym);
   const prevYm = shiftMonth(ym, -1);
@@ -384,7 +389,7 @@ function Dashboard({ user }: { user: User }) {
   const showPrevSettle = period.state === "current" && prevSettle.loaded && !prevSettle.settlement && canSettle(prevOptions, prevTxs.length > 0);
   const newGoal = () => setSheet({ type: "goal", goalId: null, mode: "edit" });
 
-  // 📊 카테고리 비교 (진행 중인 달은 같은 날짜까지)
+  // 📊 카테고리 비교 (지난달 한 달 전체를 기준선으로 · 진행 중인 달은 오늘 위치와 같이)
   const insights = useMemo(() => period.state === "future" ? null : buildInsights(ym, txs, recentHousehold, period.state === "current" ? period.day : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [ym, txs, recentHousehold, period.state, period.day, cv]);
@@ -430,6 +435,16 @@ function Dashboard({ user }: { user: User }) {
     await pinMonthBudget(targetYm, month.budget);
   }, [ym, month.overrideLoaded, month.override, month.budget]);
 
+  // 📦 v2.9 예산 옮기기 (한 번만): 경조사비 → 변동지출 항목 · 정기 결제 금액만큼 그 항목 예산 줄이기
+  const migrated = useRef(false);
+  useEffect(() => {
+    if (migrated.current || offline || !shared.recurringLoaded || !month.overrideLoaded) return;
+    migrated.current = true;
+    migrateBudgetsV29(todayYm(now), shared.recurring)
+      .then((n) => { if (n) console.info("v2.9 예산 옮김:", n); })
+      .catch((err) => { migrated.current = false; console.warn("v2.9 예산 옮기기 참고:", err); });
+  }, [offline, shared.recurringLoaded, shared.recurring, month.overrideLoaded, now]);
+
   // 매달 자동 기록: 규칙이 바뀌거나 앱으로 돌아올 때 확인
   useEffect(() => {
     // 직접 추가한 카테고리를 받기 전에 기록하면 '기타 생활비'로 들어가니까 기다려요
@@ -458,17 +473,49 @@ function Dashboard({ user }: { user: User }) {
     <SettlePanel key={`prev_${prevYm}`} ym={prevYm} options={prevOptions} settlement={null} goals={shared.goals} myName={me?.name} standalone onNewGoal={newGoal} />
   );
   const savingsEl = <SavingsCard s={summary} period={period} onEditBudget={() => setSheet({ type: "budget" })} />;
+  const openRecurring = () => setSheet({ type: "recurring" });
+
+  // 🚀 설정의 바로 가기: 창을 닫고 그 카드까지 내려가서 살짝 빛나요
+  // (창이 열려 있는 동안은 화면이 고정돼 있어서, 창이 완전히 닫힌 뒤에 내려가요)
+  const jumpTo = (id: string) => {
+    setSheet(null);
+    const started = Date.now();
+    const go = () => {
+      if (document.body.style.position === "fixed" && Date.now() - started < 1500) { requestAnimationFrame(go); return; }
+      const el = document.getElementById(id);
+      if (!el) return;
+      const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      el.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+      const card = (el.querySelector("section") as HTMLElement | null) ?? el;
+      card.classList.remove("jump-flash"); void card.offsetWidth; card.classList.add("jump-flash");
+      setTimeout(() => card.classList.remove("jump-flash"), 1700);
+    };
+    requestAnimationFrame(go);
+  };
+  const quick: QuickAction[] = [
+    { key: "expense", emoji: "✏️", label: "지출 기록", run: () => { if (offlineBlocked()) return; setSheet({ type: "expense" }); } },
+    { key: "budget", emoji: "💰", label: "예산 설정", run: () => setSheet({ type: "budget" }) },
+    { key: "goals", emoji: "🎯", label: "저축 목표", run: () => jumpTo("jump-goals") },
+    { key: "year", emoji: "📅", label: "연간 결산", run: () => setSheet({ type: "year", year: period.y }) },
+    { key: "list", emoji: "📋", label: "지출 내역", run: () => jumpTo("jump-list") },
+    { key: "trend", emoji: "📈", label: "지출 흐름", run: () => jumpTo("jump-trend") },
+    period.state === "current" && insights
+      ? { key: "insight", emoji: "📊", label: "카테고리 비교", run: () => jumpTo("jump-insight") }
+      : { key: "nospend", emoji: "🌱", label: "무지출", run: () => jumpTo("jump-nospend") },
+    { key: "coupons", emoji: "🎟️", label: "쿠폰함", run: () => setSheet({ type: "coupons" }) }
+  ];
   // 지난 달이면 그 달 말일 기준으로 (그 뒤에 만든 목표는 빼요 · 예: 11월에 만든 비트코인은 10월 화면에 없어요)
   const goalsAsOfTs = period.state === "past" ? new Date(Number(ym.slice(0, 4)), Number(ym.slice(5)), 1).getTime() : null;
   const goalsForPlan = goalsAsOfTs ? goalsAsOf(shared.goals, goalsAsOfTs) : shared.goals;
   const goalsEl = (
-    <GoalsCard goals={shared.goals} asOf={goalsAsOfTs} planned={planned} now={now}
+    <div id="jump-goals" className="jump-target"><GoalsCard goals={shared.goals} asOf={goalsAsOfTs} planned={planned} now={now}
       plan={period.state === "future" ? null : monthlyPlan(goalsForPlan, summary.income, summary.fixedTotal, summary.totalVariableBudget, summary.totalVariableSpent, period.state === "current" ? period.daysLeft : null)} onOpen={(g) => openGoal(g)}
-      onNew={() => setSheet({ type: "goal", goalId: null, mode: "edit" })} />
+      onNew={() => setSheet({ type: "goal", goalId: null, mode: "edit" })} /></div>
   );
   const budgetEl = <BudgetCard budget={month.budget} s={summary} period={period} txs={txs} prevTxs={prevTxs}
-    onOpenCategory={(categories, title) => setSheet({ type: "txlist", title, ym, categories })} />;
-  const trendEl = <div ref={trendRef}><TrendCard period={period} spentSoFar={summary.totalVariableSpent} prevTxs={prevTxs} ym={ym} txs={txs} recentTxs={recentHousehold} pendingBefore={olderPending} today={toDateStr(now)} /></div>;
+    onOpenCategory={(categories, title) => setSheet({ type: "txlist", title, ym, categories })} onEditBudget={() => setSheet({ type: "budget" })}
+    recurring={recMonth} onOpenRecurring={openRecurring} />;
+  const trendEl = <div ref={trendRef} id="jump-trend" className="jump-target"><TrendCard period={period} spentSoFar={summary.totalVariableSpent} prevTxs={prevTxs} ym={ym} txs={txs} recentTxs={recentHousehold} pendingBefore={olderPending} today={toDateStr(now)} /></div>;
   const yearEl = (
     <button type="button" id="openYearBtn" onClick={() => setSheet({ type: "year", year: period.y })}
       className="w-full mb-4 px-5 py-4 rounded-3xl bg-white shadow-sm border border-toss-border/60 flex items-center justify-between active:scale-[0.99] transition">
@@ -479,8 +526,8 @@ function Dashboard({ user }: { user: User }) {
       <span className="text-sm font-bold text-toss-blue">보기 →</span>
     </button>
   );
-  const noSpendEl = <NoSpendCard period={period} txs={txs} prevTxs={prevTxs} now={now} start={noSpendStart} best={best}
-    onOpenDay={(date) => setSheet({ type: "txlist", title: `${Number(date.slice(5, 7))}월 ${Number(date.slice(8))}일`, ym, date })} />;
+  const noSpendEl = <div id="jump-nospend" className="jump-target"><NoSpendCard period={period} txs={txs} prevTxs={prevTxs} now={now} start={noSpendStart} best={best}
+    onOpenDay={(date) => setSheet({ type: "txlist", title: `${Number(date.slice(5, 7))}월 ${Number(date.slice(8))}일`, ym, date })} /></div>;
   return (
     <>
     {/* 🌱 이 달 기록 · 예산을 처음 받을 때까지 로딩 화면, 받으면 스르륵 걷혀요 */}
@@ -545,7 +592,7 @@ function Dashboard({ user }: { user: User }) {
           {budgetEl}
           {noSpendEl}
           {trendEl}
-          {insights && <InsightCard data={insights} />}
+          {insights && <div id="jump-insight" className="jump-target"><InsightCard data={insights} /></div>}
           {savingsEl}
           {goalsEl}
           {yearEl}
@@ -563,8 +610,8 @@ function Dashboard({ user }: { user: User }) {
         </>
       )}
       </>}
-      <TransactionList loading={!month.txsLoaded} txs={month.txs} ym={ym} now={now} refundIndex={refundIndex} onEdit={(tx) => setSheet({ type: "expense", tx })}
-        onSearchAll={(query) => setSheet({ type: "search", state: { ...DEFAULT_SEARCH, query } })} />
+      <div id="jump-list" className="jump-target"><TransactionList loading={!month.txsLoaded} txs={month.txs} ym={ym} now={now} refundIndex={refundIndex} onEdit={(tx) => setSheet({ type: "expense", tx })}
+        onSearchAll={(query) => setSheet({ type: "search", state: { ...DEFAULT_SEARCH, query } })} /></div>
       </div>
 
       <div className="fixed bottom-5 left-0 right-0 z-30 flex justify-center pointer-events-none px-4" style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
@@ -586,10 +633,11 @@ function Dashboard({ user }: { user: User }) {
           onRefund={(orig) => setSheet({ type: "expense", refundFor: orig, back: view.back })} viewedYm={ym} uid={user.uid} history={history} beforeAdd={pinIfNeeded} myName={me?.name} bans={bans}
           refundIndex={refundIndex} onEditOriginal={(orig) => setSheet({ type: "expense", tx: orig })} onMovedMonth={setYm} onClose={closeSheet} />
       )}
-      {view?.type === "budget" && <BudgetSheet period={period} budget={month.budget} onClose={closeSheet} />}
+      {view?.type === "budget" && <BudgetSheet period={period} budget={month.budget} recurring={recMonth}
+        onOpenRecurring={() => openOver({ type: "recurring" })} onClose={closeSheet} />}
       {view?.type === "settings" && (
         <SettingsSheet uid={user.uid} me={me} toVersion={view.toVersion} nameLocked={!!emailName} email={user.email} ym={ym} txs={month.txs} defaultBudget={month.defaultBudget} rules={shared.recurring}
-          onOpenRecurring={() => openOver({ type: "recurring" })} onOpenCategories={() => openOver({ type: "categories" })} onClose={closeSheet} />
+          onOpenRecurring={() => openOver({ type: "recurring" })} onOpenCategories={() => openOver({ type: "categories" })} onClose={closeSheet} quick={quick} />
       )}
       {view?.type === "categories" && <CategorySheet config={shared.categoryConfig} onClose={closeSheet} />}
       {view?.type === "txlist" && (() => {
@@ -601,7 +649,7 @@ function Dashboard({ user }: { user: User }) {
           : pool.filter((t) => isHousehold(t) && v.categories?.includes(normalizeCategory(t.category)));
         return (
           <TxListSheet title={v.date ? v.title : `${v.title} 내역`}
-            subtitle={v.date ? (list.length && !list.some((t) => isHousehold(t) && !t.auto) ? "🌱 정기 결제·회사 돈만 있어서 무지출로 쳐요" : undefined) : `${Number(v.ym.slice(5))}월`}
+            subtitle={v.date ? (list.length && !list.some((t) => isHousehold(t) && !t.auto) ? "🌱 정기 결제·회사 돈·상품권만 있어서 무지출로 쳐요" : undefined) : `${Number(v.ym.slice(5))}월`}
             txs={list} now={now} refundIndex={refundIndex} oneDay={!!v.date}
             empty={v.date ? "이날은 쓴 돈이 없어요 🌱" : "이 달엔 아직 기록이 없어요"}
             onEdit={(tx) => setSheet({ type: "expense", tx, back: v })} onClose={closeSheet} />

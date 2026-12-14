@@ -2,7 +2,7 @@
 import { CATEGORY_MAP, normalizeCategory, normalizeSpender } from "../../lib/categories";
 import { formatDateHeader } from "../../lib/dates";
 import { formatKRW, formatShort, moneyTone } from "../../lib/format";
-import { isRefund, type Spender, type Transaction } from "../../lib/types";
+import { isGift, isHousehold, isRefund, type Spender, type Transaction } from "../../lib/types";
 import { refundStatus, type RefundIndex } from "./refunds";
 
 const SPENDER_BADGE: Record<Spender, string> = {
@@ -30,8 +30,9 @@ export function TxDayGroups({ groups, now, refundIndex, onEdit, isFresh, showDat
   isFresh?: (tx: Transaction) => boolean; showDate?: boolean;
 }) {
   return <>{groups.map((g) => {
-        const dayHousehold = sum(g.items.filter((tx) => !tx.company));
+        const dayHousehold = sum(g.items.filter(isHousehold));
         const dayCompany = sum(g.items.filter((tx) => tx.company));
+        const dayGift = sum(g.items.filter(isGift));
         return (
           <div key={g.date} className="pt-4 first:pt-0">
             {showDate && <div className="flex items-center justify-between text-xs font-semibold text-toss-sub pb-1 border-b border-toss-border">
@@ -41,6 +42,8 @@ export function TxDayGroups({ groups, now, refundIndex, onEdit, isFresh, showDat
                 {dayHousehold < 0 && <span className="text-toss-sub">↩️ +{formatKRW(-dayHousehold)}</span>}
                 {dayHousehold !== 0 && dayCompany > 0 && " · "}
                 {dayCompany > 0 && <span className="text-indigo-600">🏢 {formatKRW(dayCompany)}</span>}
+                {(dayHousehold !== 0 || dayCompany > 0) && dayGift > 0 && " · "}
+                {dayGift > 0 && <span className="text-pink-600">🎁 {formatKRW(dayGift)}</span>}
               </span>
             </div>}
             <div className="divide-y divide-toss-border/70">
@@ -59,6 +62,7 @@ export function TxDayGroups({ groups, now, refundIndex, onEdit, isFresh, showDat
                       <div className="flex items-center gap-1.5 mt-0.5">
                         <span className={`px-1.5 py-0.5 rounded text-xs font-bold ${SPENDER_BADGE[sp]}`}>{sp}</span>
                         {tx.company && <span className="px-1.5 py-0.5 rounded text-xs font-bold bg-indigo-50 text-indigo-600">🏢 회사</span>}
+                        {isGift(tx) && <span className="px-1.5 py-0.5 rounded text-xs font-bold bg-pink-50 text-pink-600 whitespace-nowrap">🎁 상품권</span>}
                         <span className="text-xs font-medium text-toss-sub truncate">{cat.label}</span>
                         {tx.auto && <span className="px-1.5 py-0.5 rounded text-xs font-bold bg-green-50 text-toss-green">🔁 정기 결제</span>}
                         {isRefund(tx) && <span className="px-1.5 py-0.5 rounded text-xs font-bold bg-toss-bg text-toss-sub whitespace-nowrap">↩️ {orig ? `${Number(orig.date.slice(5, 7))}/${Number(orig.date.slice(8))} 결제 환불` : "환불"}</span>}
@@ -70,7 +74,7 @@ export function TxDayGroups({ groups, now, refundIndex, onEdit, isFresh, showDat
                       </div>
                     </div>
                     <span className="shrink-0 text-right">
-                      <span className={`block text-base font-bold num ${isRefund(tx) ? "text-toss-sub" : rs?.full ? "text-toss-muted line-through" : tx.company ? "text-indigo-500" : moneyTone(Number(tx.amount))}`}>{isRefund(tx) ? "+" : "-"}{formatKRW(Math.abs(Number(tx.amount) || 0))}</span>
+                      <span className={`block text-base font-bold num ${isRefund(tx) ? "text-toss-sub" : rs?.full ? "text-toss-muted line-through" : tx.company ? "text-indigo-500" : isGift(tx) ? "text-pink-500" : moneyTone(Number(tx.amount))}`}>{isRefund(tx) ? "+" : "-"}{formatKRW(Math.abs(Number(tx.amount) || 0))}</span>
                       {rs && !rs.full && <span className="block text-xs text-toss-sub num">실제 {formatKRW(rs.remaining)}</span>}
                     </span>
                   </button>

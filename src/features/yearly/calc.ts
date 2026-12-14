@@ -1,6 +1,6 @@
 import { CATEGORIES, normalizeCategory, normalizeSpender, type Budget, type Category } from "../../lib/categories";
 import { getPeriodInfo, nextDay, todayStr } from "../../lib/dates";
-import { isHousehold, type LotteryTicket, type Transaction } from "../../lib/types";
+import { isGift, isHousehold, isVariable, type LotteryTicket, type Transaction } from "../../lib/types";
 import { computeSummary } from "../budget/calc";
 import { spentByDate } from "../noSpend/calc";
 
@@ -34,6 +34,8 @@ export interface YearReport {
   biggest: Transaction[];
   refund: { count: number; total: number };
   company: { count: number; total: number; byPerson: { who: string; count: number; total: number }[] };
+  /** 🎁 쿠폰·상품권으로 산 것 (가계부 제외) */
+  gift: { count: number; total: number };
   noSpendDays: number;
   /** 무지출을 센 날 수 (분모) */
   noSpendOf: number;
@@ -46,7 +48,7 @@ export interface YearReport {
 
 /**
  * 연간 결산.
- * @param txs 그 해 기록 전체 (회사 돈 포함)
+ * @param txs 그 해 기록 전체 (회사 돈 · 상품권 포함)
  * @param budgetOfMonth 달 → 그 달 예산 (월 예산이 없으면 기본 예산)
  * @param noSpendStart 무지출 챌린지 시작일 (처음 기록한 날)
  */
@@ -89,7 +91,9 @@ export function buildYearReport(
 
   // 카테고리
   const byCat = new Map<string, number>();
-  household.forEach((t) => { const k = normalizeCategory(t.category); byCat.set(k, (byCat.get(k) || 0) + (Number(t.amount) || 0)); });
+  // 변동지출만 (2026년 12월부터 정기 결제는 고정지출이라 빼요 · 달별 합계와 맞춰요)
+  const variable = household.filter(isVariable);
+  variable.forEach((t) => { const k = normalizeCategory(t.category); byCat.set(k, (byCat.get(k) || 0) + (Number(t.amount) || 0)); });
   const catTotalPos = [...byCat.values()].filter((v) => v > 0).reduce((s, v) => s + v, 0) || 1;
   const categories = CATEGORIES
     .map((cat) => ({ cat, total: byCat.get(cat.key) || 0 }))
@@ -99,7 +103,7 @@ export function buildYearReport(
 
   // 누가
   const bySp: Record<string, number> = { 태형: 0, 경은: 0, 공동: 0 };
-  household.forEach((t) => { bySp[normalizeSpender(t.spender)] += Number(t.amount) || 0; });
+  variable.forEach((t) => { bySp[normalizeSpender(t.spender)] += Number(t.amount) || 0; });
   const spTotal = Object.values(bySp).filter((v) => v > 0).reduce((s, v) => s + v, 0) || 1;
   const spenders = Object.entries(bySp).filter(([, v]) => v > 0).map(([name, v]) => ({ name, total: v, share: (v / spTotal) * 100 }));
 
@@ -121,6 +125,7 @@ export function buildYearReport(
 
   const refunds = household.filter((t) => (Number(t.amount) || 0) < 0);
   const companyTxs = inYear.filter((t) => t.company);
+  const giftTxs = inYear.filter(isGift);
 
   // 무지출: 올해 1월 1일(또는 챌린지 시작일) ~ 오늘(또는 12월 31일)
   const map = spentByDate(household);
@@ -179,6 +184,7 @@ export function buildYearReport(
         return { who, count: mine.length, total: mine.reduce((s, t) => s + (Number(t.amount) || 0), 0) };
       }).filter((p) => p.count > 0)
     },
+    gift: { count: giftTxs.length, total: giftTxs.reduce((s, t) => s + (Number(t.amount) || 0), 0) },
     noSpendDays,
     noSpendOf,
     savings,

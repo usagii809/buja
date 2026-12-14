@@ -229,13 +229,14 @@ function ReportBody({ r, onOpenMonth }: { r: YearReport; onOpenMonth: (ym: strin
       )}
 
       {/* 그 밖에 */}
-      {(r.refund.count > 0 || r.company.count > 0) && (
+      {(r.refund.count > 0 || r.company.count > 0 || r.gift.count > 0) && (
         <section className="p-4 rounded-2xl bg-toss-bg space-y-1.5 text-sm">
           {r.refund.count > 0 && <p className="flex justify-between"><span className="text-toss-sub">↩️ 환불 · 취소로 돌려받은 돈</span><b className="num text-toss-green">{formatShort(r.refund.total)} · {r.refund.count}건</b></p>}
           {r.company.count > 0 && <p className="flex justify-between"><span className="text-toss-sub">🏢 회사 돈 (가계부 제외)</span><b className="num text-indigo-600">{formatShort(r.company.total)} · {r.company.count}건</b></p>}
           {r.company.byPerson.length > 1 && r.company.byPerson.map((p) => (
             <p key={p.who} className="flex justify-between pl-4 text-xs"><span className="text-toss-sub">{p.who}</span><span className="num text-indigo-500">{formatShort(p.total)} · {p.count}건</span></p>
           ))}
+          {r.gift.count > 0 && <p className="flex justify-between"><span className="text-toss-sub">🎁 상품권으로 산 것 (가계부 제외)</span><b className="num text-pink-600">{formatShort(r.gift.total)} · {r.gift.count}건</b></p>}
         </section>
       )}
     </div>

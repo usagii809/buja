@@ -4,7 +4,7 @@ import { compactKRW, formatKRW, formatShort } from "../../lib/format";
 import { setPref, usePref } from "../../lib/prefs";
 import type { Transaction } from "../../lib/types";
 import { Card, Segmented } from "../../ui/controls";
-import { sumByCategory, sumUsage } from "../budget/calc";
+import { comparablePrev, sumByCategory, sumUsage } from "../budget/calc";
 import { averageOf, buildDayBars, buildMonthBars, buildWeekBars, monthToBar, type Bar } from "./calc";
 import { Skeleton } from "../../ui/Loading";
 
@@ -28,7 +28,8 @@ interface Props {
 export function TrendCard({ period, spentSoFar, prevTxs, ym, txs, recentTxs, pendingBefore, today }: Props) {
   if (period.state === "future") return null;
   const isCurrent = period.state === "current";
-  const prevSoFar = sumUsage(sumByCategory(prevTxs, isCurrent ? period.day : null));
+  // 🔁 정기 결제가 고정지출인 달이면 지난달도 정기 결제를 빼고 비교해요
+  const prevSoFar = sumUsage(sumByCategory(comparablePrev(prevTxs, period.key), isCurrent ? period.day : null));
   const diff = spentSoFar - prevSoFar;
   const hasPrev = prevTxs.length > 0;
   const scope = isCurrent ? "지난달 오늘" : "지난달";

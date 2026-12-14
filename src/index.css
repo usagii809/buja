@@ -159,15 +159,17 @@ html.dark .bg-green-50, html.dark .bg-green-50\/70, html.dark .bg-green-50\/80, 
 html.dark .bg-indigo-50 { background-color: rgb(99 102 241 / 0.18); }
 html.dark .bg-violet-50 { background-color: rgb(139 92 246 / 0.18); }
 html.dark .bg-rose-50, html.dark .bg-rose-50\/70, html.dark .bg-rose-100 { background-color: rgb(244 63 94 / 0.16); }
+html.dark .bg-pink-50 { background-color: rgb(236 72 153 / 0.16); }
 html.dark .bg-amber-50, html.dark .bg-yellow-50, html.dark .bg-orange-50, html.dark .bg-orange-100 { background-color: rgb(245 158 11 / 0.15); }
 html.dark .bg-blue-50, html.dark .bg-blue-100, html.dark .bg-sky-50 { background-color: rgb(49 130 246 / 0.16); }
 /* 연한 색 테두리 → 은은하게 */
 html.dark [class*="border-green-"], html.dark [class*="border-rose-"], html.dark [class*="border-red-"], html.dark [class*="border-amber-"],
 html.dark [class*="border-yellow-"], html.dark [class*="border-orange-"], html.dark [class*="border-sky-"], html.dark [class*="border-indigo-"],
-html.dark [class*="border-blue-"] { border-color: rgb(255 255 255 / 0.12); }
+html.dark [class*="border-blue-"], html.dark [class*="border-pink-"] { border-color: rgb(255 255 255 / 0.12); }
 /* 진한 색 글자 → 어두운 배경에서 읽히게 밝게 */
 html.dark .text-indigo-600, html.dark .text-indigo-700 { color: #a5b4fc; }
 html.dark .text-rose-500, html.dark .text-rose-600 { color: #fb7185; }
+html.dark .text-pink-500, html.dark .text-pink-600 { color: #f472b6; }
 html.dark .text-amber-600, html.dark .text-amber-700 { color: #fbbf24; }
 /* 연한 그라데이션 카드 → 어두운 그라데이션 */
 html.dark [class*="from-rose-1"], html.dark [class*="from-amber-"] { --tw-gradient-from: #2b2230 var(--tw-gradient-from-position); --tw-gradient-to: rgb(43 34 48 / 0) var(--tw-gradient-to-position); --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to); }
@@ -225,13 +227,21 @@ html.dark [class*="to-yellow-"]:not(.to-yellow-500), html.dark [class*="to-pink-
 }
 .animate-row-in { animation: row-in 1.2s cubic-bezier(0.22, 1, 0.36, 1); }
 
+/* ── 움직임: 설정의 바로 가기로 카드까지 내려가면 그 카드가 살짝 빛나요 ── */
+@keyframes jump-flash {
+  0%, 30% { box-shadow: 0 0 0 3px rgb(var(--toss-blue) / 0.55); }
+  100% { box-shadow: 0 0 0 3px rgb(var(--toss-blue) / 0); }
+}
+.jump-flash { animation: jump-flash 1.6s ease-out; }
+.jump-target { scroll-margin-top: 12px; }
+
 /* ── 움직임: 탭(하루 · 이번 주 · 이번 달) 고르는 하얀 칸이 미끄러져요 ── */
 .seg-pill {
   transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), width 0.28s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .animate-sheet-down, .animate-backdrop-in, .animate-backdrop-out, .animate-row-in { animation: none; }
+  .animate-sheet-down, .animate-backdrop-in, .animate-backdrop-out, .animate-row-in, .jump-flash { animation: none; }
   .animate-sheet-down, .animate-backdrop-out { opacity: 0; }
   .seg-pill { transition: none; }
 }

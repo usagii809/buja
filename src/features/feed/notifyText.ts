@@ -8,21 +8,23 @@ import { couponLabel } from "../lottery/coupons";
 import { prizeText, symbolsOf } from "../lottery/ticket";
 import type { ActivityItem, FeedItem } from "./calc";
 
-type TxLike = Pick<Transaction, "amount" | "category" | "memo" | "spender"> & Partial<Pick<Transaction, "company">>;
+type TxLike = Pick<Transaction, "amount" | "category" | "memo" | "spender"> & Partial<Pick<Transaction, "company" | "gift">>;
 type GoalLike = Pick<Goal, "name" | "emoji"> & Partial<Pick<Goal, "target">>;
 
 const placeOf = (tx: TxLike) => tx.memo || CATEGORY_MAP[normalizeCategory(tx.category)].label;
 const nim = (who: string) => `${who} 님`;
+/** 기록 옆 꼬리표: 🏢 회사 돈 · 🎁 상품권 */
+const tagOf = (tx: TxLike) => (tx.company ? "🏢 회사 돈" : tx.gift ? "🎁 상품권" : "");
 
 /** 새 기록: "경은 님이 동해식당에서 12,000원 썼어요" / "경은 님이 내 지출을 기록했어요" */
 export function recordMsg(who: string, tx: TxLike): PushMessage {
   const place = placeOf(tx);
   const amount = Number(tx.amount) || 0;
   const cat = CATEGORY_MAP[normalizeCategory(tx.category)].short;
-  const body = [`${place} ${formatKRW(Math.abs(amount))}`, cat, tx.company ? "🏢 회사 돈" : ""].filter(Boolean).join(" · ");
+  const body = [`${place} ${formatKRW(Math.abs(amount))}`, cat, tagOf(tx)].filter(Boolean).join(" · ");
   if (amount < 0) return { kind: "record", title: `↩️ ${nim(who)}이 ${place}에서 ${formatKRW(-amount)} 환불받았어요`, body: cat };
   const spender = normalizeSpender(tx.spender);
-  if (spender === who) return { kind: "record", title: `💳 ${nim(who)}이 ${place}에서 ${formatKRW(amount)} 썼어요`, body: [cat, tx.company ? "🏢 회사 돈" : ""].filter(Boolean).join(" · ") };
+  if (spender === who) return { kind: "record", title: `💳 ${nim(who)}이 ${place}에서 ${formatKRW(amount)} 썼어요`, body: [cat, tagOf(tx)].filter(Boolean).join(" · ") };
   if (spender === "공동") return { kind: "record", title: `💳 ${nim(who)}이 공동 지출을 기록했어요`, body };
   return { kind: "record", title: `💳 ${nim(who)}이 내 지출을 기록했어요`, body };
 }

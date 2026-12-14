@@ -125,7 +125,7 @@ export function FeedSheet({ uid, items, profiles, lastSeen, onClose, loading = f
                   {it.mine ? myRecordLine(normalizeSpender(tx.spender), me?.name, partnerName, place, tx.amount) : recordLine(it.who, normalizeSpender(tx.spender), me?.name, place, tx.amount)}
                 </p>
                 <p className="text-xs text-toss-sub truncate">
-                  {tx.items ? `${tx.items} · ` : ""}{cat.short}{tx.company ? " · 🏢 회사 돈" : ""} · {timeAgo(it.at)}
+                  {tx.items ? `${tx.items} · ` : ""}{cat.short}{tx.company ? " · 🏢 회사 돈" : tx.gift ? " · 🎁 상품권" : ""} · {timeAgo(it.at)}
                 </p>
               </ReactableRow>
             );

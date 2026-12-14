@@ -42,9 +42,18 @@ interface Props {
   onOpenRecurring: () => void;
   onOpenCategories: () => void;
   onClose: () => void;
+  /** 🚀 바로 가기: 홈에서 스크롤해야 하던 일을 여기서 바로 */
+  quick?: QuickAction[];
 }
 
-export function SettingsSheet({ uid, me, nameLocked, email, ym, txs, defaultBudget, rules, onOpenRecurring, onOpenCategories, onClose, toVersion }: Props) {
+export interface QuickAction {
+  key: string;
+  emoji: string;
+  label: string;
+  run: () => void;
+}
+
+export function SettingsSheet({ uid, me, nameLocked, email, ym, txs, defaultBudget, rules, onOpenRecurring, onOpenCategories, onClose, toVersion, quick = [] }: Props) {
   // 🔴 빨간 점을 보고 들어왔으면 맨 아래 '지금 업데이트'로 바로 내려가요
   useEffect(() => {
     if (!toVersion) return;
@@ -86,7 +95,7 @@ export function SettingsSheet({ uid, me, nameLocked, email, ym, txs, defaultBudg
       Number(tx.amount) || 0,
       tx.memo || "",
       tx.items || "",
-      [tx.company ? "회사 돈" : "", (Number(tx.amount) || 0) < 0 ? "환불" : ""].filter(Boolean).join(" · ")
+      [tx.company ? "회사 돈" : tx.gift ? "상품권" : "", (Number(tx.amount) || 0) < 0 ? "환불" : ""].filter(Boolean).join(" · ")
     ]);
     downloadCsv(`태형경은가계부_${ym}.csv`, ["날짜", "지출주체", "카테고리", "금액", "사용처", "품목", "구분"], rows);
     toast("파일을 저장했어요");
@@ -137,7 +146,7 @@ export function SettingsSheet({ uid, me, nameLocked, email, ym, txs, defaultBudg
 
   const recurringSub = rules.length
     ? `${rules.length}개 등록됨 · 매달 ${formatShort(rules.reduce((s, r) => s + (Number(r.amount) || 0), 0))}`
-    : "통신비·구독료처럼 매달 나가는 돈을 알아서 기록해요";
+    : "통신비·구독료처럼 매달 나가는 돈을 알아서 기록하고 고정지출로 계산해요";
 
   const item = "w-full py-3 px-4 rounded-2xl bg-toss-bg hover:bg-gray-200/70 text-left flex items-center justify-between transition";
   return (
@@ -172,6 +181,19 @@ export function SettingsSheet({ uid, me, nameLocked, email, ym, txs, defaultBudg
           <input ref={photoRef} type="file" accept="image/*" className="hidden"
             onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) changePhoto(f); }} />
         </div>
+
+        {/* 🚀 바로 가기: 창을 여는 건 바로 열고, 카드는 홈에서 그 카드까지 내려가요 */}
+        {quick.length > 0 && (
+          <div className="quick-actions grid grid-cols-4 gap-2">
+            {quick.map((q) => (
+              <button key={q.key} type="button" data-quick={q.key} onClick={q.run}
+                className="flex flex-col items-center justify-center gap-1 py-3 rounded-2xl bg-toss-bg hover:bg-gray-200/70 active:scale-95 transition">
+                <span className="text-xl leading-none">{q.emoji}</span>
+                <span className="text-[11px] max-[359px]:text-[10px] font-bold text-toss-text whitespace-nowrap tracking-tight">{q.label}</span>
+              </button>
+            ))}
+          </div>
+        )}
 
         <button type="button" id="openRecurringBtn" onClick={onOpenRecurring} className={`${item} !bg-toss-blueLight`}>
           <div>
