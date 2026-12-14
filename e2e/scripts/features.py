@@ -12,6 +12,8 @@ SEED = """() => { const S=window.__store, B='ledgers/shared_household/';
   S.set(B+'profiles/u1',{name:'태형', prefs:{periodMode:'month'}}); S.set(B+'profiles/u2',{name:'경은'});
   S.set(B+'config/defaultBudget',{income:4000000, foodIngredients:400000, foodDining:300000, foodCafe:100000, livingTransport:150000, livingOther:200000});
   const now=new Date(), ym=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0'), d=(n)=>ym+'-'+String(n).padStart(2,'0');
+  // 15일엔 기본 휴대폰 요금(15일)이 앱을 열자마자 기록되면서 처음 예산으로 이 달 예산을 박아둬요 → 지우고 위 기본 예산을 쓰게
+  S.delete(B+'months/'+ym);
   const add=(id,day,cat,amt,extra={})=>S.set(B+'transactions/'+id,{date:d(day),yearMonth:ym,category:cat,amount:amt,memo:id,spender:'태형',createdBy:'u1',createdAt:day*1000,...extra});
   add('마트',2,'foodIngredients',52000); add('카페',2,'foodCafe',6500); add('치킨',3,'foodDining',28000);
   add('지하철',3,'livingTransport',1450); add('회사점심',3,'foodDining',12000,{company:true}); add('다이소',5,'livingOther',8000);

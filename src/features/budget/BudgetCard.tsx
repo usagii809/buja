@@ -51,6 +51,18 @@ export function BudgetCard({ budget, s, period, txs, prevTxs, onOpenCategory, on
   const marker = period.state === "current" ? period.elapsedPct : null;
 
   const mom = compareWithPrev(s.usage, prevTxs, period);
+  // 비교 기간을 문구에 그대로: 이번 달은 "지난달 1~15일", 말일이 지났거나 지난 달 화면은 "지난달"
+  const prevDim = new Date(period.y, period.m - 1, 0).getDate();
+  const prevWhen = period.state === "current" && period.day < prevDim ? (period.day === 1 ? "지난달 1일" : `지난달 1~${period.day}일`) : "지난달";
+  /** "지난달 1~15일보다 196% 더 썼어요" · "… 35% 덜 썼어요" · "지난달 1~15일엔 기록이 없어요" */
+  const momText = (spent: number, prev: number): { text: string; tone: string } | null => {
+    if (prev > 0) {
+      const ch = pctChange(spent, prev) ?? 0;
+      if (ch === 0) return { text: `${prevWhen}과 똑같이 썼어요`, tone: "text-toss-sub" };
+      return { text: `${prevWhen}보다 ${Math.abs(ch)}% ${ch > 0 ? "더" : "덜"} 썼어요`, tone: ch > 0 ? "text-toss-red" : "text-toss-green" };
+    }
+    return spent > 0 ? { text: `${prevWhen}엔 기록이 없어요`, tone: "text-toss-sub" } : null;
+  };
 
   // 📊 항목별 예산도 하루 · 이번 주 · 이번 달을 따라가요
   // 하루 = 하루치 예산(월 예산 ÷ 일수) vs 오늘 쓴 돈 · 이번 주 = 이번 주 날수만큼 vs 이번 주 쓴 돈 (위 칸과 같은 계산)
@@ -202,8 +214,8 @@ export function BudgetCard({ budget, s, period, txs, prevTxs, onOpenCategory, on
                     // 지난달 비교는 이번 달 화면에서만
                     const cmp = scoped ? null : mom;
                     const prev = cmp?.prev[cat.key] ?? 0;
-                    const change = cmp ? pctChange(spent, prev) : null;
-                    const prevNote = cmp && (prev > 0 ? `지난달 ${formatKRW(prev)}` : spent > 0 ? "지난달엔 안 썼어요" : "");
+                    const mt = cmp ? momText(spent, prev) : null;
+                    const prevNote = mt?.text;
                     // 예산을 안 정한 항목(통신비·교통비 등): 막대 없이 쓴 돈만
                     // 🔁 정기 결제로 나가는 항목은 그 금액도 (고정지출로 따로 계산)
                     const rec = scoped ? undefined : recurringBy.get(cat.key);
@@ -220,7 +232,7 @@ export function BudgetCard({ budget, s, period, txs, prevTxs, onOpenCategory, on
                           <span className="ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-bold bg-white text-toss-sub align-middle">{recOnly ? "🔁 정기 결제" : "기록만"}</span>
                           {recOnly ? <span className="budget-rec block text-xs text-toss-sub num">{recText}</span>
                             : <>
-                              {prevNote && <span className="block text-xs text-toss-sub num">{prevNote}</span>}
+                              {prevNote && <span className={`budget-mom block text-xs num ${mt?.tone}`}>{prevNote}</span>}
                               {rec && <span className="budget-rec block text-xs text-toss-sub num">🔁 정기 결제 {formatKRW(rec.amount)}은 고정지출로 따로</span>}
                             </>}
                         </div>
@@ -239,13 +251,11 @@ export function BudgetCard({ budget, s, period, txs, prevTxs, onOpenCategory, on
                         </div>
                         <ProgressBar pct={pct} barClass={st.bar} marker={cat.paced ? rowMarker : null} />
                         <div className="flex justify-between items-center text-xs text-toss-sub num mt-1 gap-2">
-                          <span className="truncate">
-                            {formatKRW(spent)} / {formatKRW(b)}
-                            {change !== null && change !== 0 && <> · <span className={change > 0 ? "text-toss-red" : "text-toss-green"}>지난달 {change > 0 ? "▲" : "▼"}{Math.abs(change)}%</span></>}
-                            {cmp && prev === 0 && spent > 0 && <> · 지난달엔 안 썼어요</>}
-                          </span>
+                          <span className="truncate">{formatKRW(spent)} / {formatKRW(b)}</span>
                           <span className={`font-bold shrink-0 ${st.text}`}>{st === STATUS.fast ? "빨라요 · " : ""}{pct}%</span>
                         </div>
+                        {/* 지난달 같은 기간과 비교: 잘리지 않게 한 줄 따로 */}
+                        {mt && <p className={`budget-mom text-xs num mt-0.5 ${mt.tone}`}>{mt.text}</p>}
                       </button>
                     );
                   })}
