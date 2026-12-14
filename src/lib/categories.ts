@@ -21,6 +21,13 @@ export type BudgetKey = keyof typeof ZERO_BUDGET;
 export const BUDGET_KEYS = Object.keys(ZERO_BUDGET) as BudgetKey[];
 
 export type GroupKey = "FOOD" | "LIVING" | "ESSENTIALS";
+/**
+ * ✉️ 가용 예산(하루 · 이번 주 · 이번 달 페이스 · 오늘의 한마디)과 따로 보는 항목.
+ * 경조사비는 한 번에 큰돈이 나가서 매일 쓰는 돈의 페이스를 흐려요. 예상 저축액 · 항목별 예산 · 성적표엔 그대로 들어가요 (12/14 태형)
+ */
+export const OUTSIDE_ALLOWANCE: readonly string[] = ["livingEvents"];
+export const inAllowance = (key: string) => !OUTSIDE_ALLOWANCE.includes(key);
+
 /** 기본 항목 9개 */
 export type BuiltinCategoryKey =
   | "foodIngredients" | "foodDining" | "foodCafe"

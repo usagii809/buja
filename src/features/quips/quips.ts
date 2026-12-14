@@ -128,10 +128,10 @@ export const TIERS: Tier[] = [
   }
 ];
 
-/** 한 달 변동지출 예산 중 몇 % 썼는지로 단계(0~9)를 정해요. 예산이 없거나 다음 달이면 null */
+/** 한 달 변동지출 예산 중 몇 % 썼는지로 단계(0~9)를 정해요 (✉️ 경조사비는 빼고). 예산이 없거나 다음 달이면 null */
 export function getSpendTier(s: Summary, period: PeriodInfo): number | null {
-  if (period.state === "future" || s.totalVariableBudget <= 0) return null;
-  const pct = (s.totalVariableSpent / s.totalVariableBudget) * 100;
+  if (period.state === "future" || s.paceBudget <= 0) return null;
+  const pct = (s.paceSpent / s.paceBudget) * 100;
   let tier = 0;
   TIERS.forEach((t, i) => { if (pct >= t.from) tier = i; });
   return tier;

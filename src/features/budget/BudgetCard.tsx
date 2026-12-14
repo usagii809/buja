@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { CATEGORIES, CATEGORY_MAP, GROUPS, budgetOf, isHiddenCategory, normalizeCategory, type Budget } from "../../lib/categories";
+import { CATEGORIES, CATEGORY_MAP, GROUPS, OUTSIDE_ALLOWANCE, budgetOf, inAllowance, isHiddenCategory, normalizeCategory, type Budget } from "../../lib/categories";
 import type { PeriodInfo } from "../../lib/dates";
 import { formatKRW } from "../../lib/format";
 import { setPref, usePref } from "../../lib/prefs";
@@ -42,7 +42,9 @@ export function BudgetCard({ budget, s, period, txs, prevTxs, onOpenCategory, on
   const effective: AvailableMode = isPast ? "month" : mode;
   const foodBudget = CATEGORIES.filter((c) => c.group === "FOOD").reduce((t, c) => t + budgetOf(budget, c.key), 0);
   const isFood = (t: Transaction) => CATEGORY_MAP[normalizeCategory(t.category)].group === "FOOD";
-  const all = computeAllowance(s.totalVariableBudget, txs, period, effective);
+  // ✉️ 변동지출 칸은 경조사비를 빼고 (한 번에 큰돈이라 페이스를 흐려요 · 아래 한 줄로 따로)
+  const all = computeAllowance(s.paceBudget, txs, period, effective, (t) => inAllowance(normalizeCategory(t.category)));
+  const outsideSpent = s.totalVariableSpent - s.paceSpent;
   const food = computeAllowance(foodBudget, txs, period, effective, isFood);
   const marker = period.state === "current" ? period.elapsedPct : null;
 
@@ -102,6 +104,18 @@ export function BudgetCard({ budget, s, period, txs, prevTxs, onOpenCategory, on
         <AllowanceBox title="🍽️ 식비" a={food} mode={effective} period={period} help={help === "food"} onHelp={() => toggleHelp("food")} blue
           onOpen={onOpenAllowance && (() => onOpenAllowance("food", { from: food.from, to: food.to }, `${scopeWord(effective, period)} 식비`, rangeLabel(food, period)))} />
       </div>
+
+      {/* ✉️ 이 달 경조사비: 가용 예산과 따로 (예상 저축액 · 항목별 예산엔 그대로) */}
+      {outsideSpent !== 0 && (
+        <button type="button" onClick={() => onOpenCategory?.([...OUTSIDE_ALLOWANCE], "경조사비")}
+          className={`outside-allowance w-full mt-3 flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-toss-bg text-left active:opacity-70 ${showCategories ? "mb-2" : ""}`}>
+          <span className="min-w-0">
+            <span className="block text-sm font-semibold text-toss-text">✉️ {period.m}월 경조사비 {formatKRW(outsideSpent)}</span>
+            <span className="block text-xs text-toss-sub truncate">가용 예산과 따로 봐요 · 예상 저축액엔 들어가요</span>
+          </span>
+          <span className="text-sm font-bold text-toss-blue shrink-0">›</span>
+        </button>
+      )}
 
       {help && <CalcHelp kind={help} a={help === "food" ? food : all} mode={effective} period={period} onClose={() => setHelp(null)} />}
       </>}
@@ -303,7 +317,7 @@ function CalcHelp({ kind, a, mode, period, onClose }: { kind: "variable" | "food
         <p className="font-bold text-toss-text">{kind === "food" ? "🍽️ 식비는" : "변동지출은"} 이렇게 계산해요</p>
         <button type="button" onClick={onClose} aria-label="닫기" className="text-toss-sub px-1">✕</button>
       </div>
-      {line(`이번 달 ${name} 예산`, formatKRW(a.monthBudget))}
+      {line(`이번 달 ${name} 예산${kind === "variable" ? " (경조사비 빼고)" : ""}`, formatKRW(a.monthBudget))}
       {line(`÷ ${period.m}월 일수`, `${period.dim}일`)}
       {line("= 하루 기준 (한 달 내내 같아요)", formatKRW(a.daily), true)}
       <div className="pt-1.5 mt-1 border-t border-toss-border space-y-1">
@@ -314,7 +328,7 @@ function CalcHelp({ kind, a, mode, period, onClose }: { kind: "variable" | "food
         {line("= 차이", diffText, true)}
       </div>
       <p className="text-xs text-toss-sub pt-1.5 leading-relaxed">
-        {kind === "food" ? "식재료 + 외식·배달 + 카페·디저트를 합쳐서 계산해요. " : "🔁 정기 결제는 고정지출이라 빼고, 생필품·경조사비처럼 한 번에 나가는 돈은 그날 쓴 돈으로 쳐요. "}
+        {kind === "food" ? "식재료 + 외식·배달 + 카페·디저트를 합쳐서 계산해요. " : "🔁 정기 결제는 고정지출이라 빼고, ✉️ 경조사비도 따로 봐요(예상 저축액엔 들어가요). 생필품처럼 한 번에 나가는 돈은 그날 쓴 돈으로 쳐요. "}
         {mode === "month" && !past ? `이번 달 예산은 ${formatKRW(a.monthBudget - a.monthSpent)} 남았어요.` : "덜 쓴 날이 있어도 하루 기준은 바뀌지 않아요."}
       </p>
     </div>

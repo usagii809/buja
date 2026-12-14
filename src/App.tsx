@@ -44,7 +44,7 @@ import { SearchSheet, type SearchState } from "./features/search/SearchSheet";
 import { DEFAULT_SEARCH } from "./features/search/calc";
 import { YearSheet } from "./features/yearly/YearSheet";
 import { TrendCard } from "./features/trend/TrendCard";
-import { budgetOf, CATEGORIES, CATEGORY_MAP, normalizeCategory, plannedSavingsOf, type CategoryKey } from "./lib/categories";
+import { budgetOf, CATEGORIES, CATEGORY_MAP, inAllowance, normalizeCategory, plannedSavingsOf, type CategoryKey } from "./lib/categories";
 import { getPeriodInfo, shiftMonth, toDateStr, todayStr, todayYm } from "./lib/dates";
 import { isHousehold, isVariable, recurringIsFixed, type Goal, type Transaction } from "./lib/types";
 import { nameForEmail } from "./lib/people";
@@ -510,7 +510,8 @@ function Dashboard({ user }: { user: User }) {
     onEditBudget: () => setSheet({ type: "budget" }), recurring: recMonth, onOpenRecurring: openRecurring,
     onOpenAllowance: (kind: "variable" | "food", range: { from: number; to: number }, title: string, subtitle: string) =>
       setSheet({ type: "txlist", title, ym, range, subtitle,
-        categories: CATEGORIES.filter((c) => kind === "variable" || c.group === "FOOD").map((c) => c.key) }) };
+        // ✉️ 변동지출 칸은 경조사비를 빼고 계산해서 내역도 빼요
+        categories: CATEGORIES.filter((c) => (kind === "variable" ? inAllowance(c.key) : c.group === "FOOD")).map((c) => c.key) }) };
   const allowanceEl = <BudgetCard {...budgetProps} part="allowance" />;
   const categoriesEl = <BudgetCard {...budgetProps} part="categories" />;
   const trendEl = <div ref={trendRef}><TrendCard period={period} spentSoFar={summary.totalVariableSpent} prevTxs={prevTxs} ym={ym} txs={txs} recentTxs={recentHousehold} pendingBefore={olderPending} today={toDateStr(now)} /></div>;

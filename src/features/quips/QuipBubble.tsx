@@ -32,7 +32,7 @@ export function QuipBubble({ s, period, now, override, ban }: { s: Summary; peri
   const tier = getSpendTier(s, period);
   if (tier === null) return null;
   const t = TIERS[tier];
-  const pct = Math.round((s.totalVariableSpent / s.totalVariableBudget) * 100);
+  const pct = Math.round((s.paceSpent / s.paceBudget) * 100);
   // 특별한 날(복권 1등 · 외식 금지 주) 문구가 먼저, 없으면 기념일 문구 · 효과 (이번 달 화면에서만)
   const today = todayStr(now);
   const egg = period.state === "current" ? dateEgg(today) : null;

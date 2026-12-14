@@ -1,4 +1,4 @@
-// 부자 되기 프로젝트 💰 — Scriptable 위젯 v5 (정기 결제는 고정지출 · 경조사비 항목)
+// 부자 되기 프로젝트 💰 — Scriptable 위젯 v6 (정기 결제는 고정지출 · ✉️ 경조사비는 남은 돈 · 오늘/이번 주에서 따로)
 // 여러 화면을 넘겨 보려면: 위젯을 여러 개 만들고(Parameter만 다르게) 하나를 다른 위젯 위로 끌어다 놓으면 '스택'이 돼요. 위아래로 스와이프.
 // 크기 (홈 화면 앱 아이콘 칸 기준): 2×2 · 4×2 · 4×4(전체 대시보드)
 // 위젯 편집 → Parameter 칸에 보기 모드를 적어요:
@@ -19,6 +19,8 @@ const FIXED_KEYS = ["fixedLoan", "fixedMaintenance", "fixedEvents"];
 // 🔁 이 달부터 정기 결제(자동 기록)는 고정지출로 쳐요 (앱의 RECURRING_FIXED_FROM)
 const RECURRING_FIXED_FROM = "2026-12";
 const isFixedRecurring = (t) => !!t.auto && String(t.date || "").slice(0, 7) >= RECURRING_FIXED_FROM;
+// ✉️ 앱의 OUTSIDE_ALLOWANCE: 남은 돈 · 오늘 · 이번 주 쓴 돈에선 빼요 (예상 저축액엔 들어가요)
+const OUTSIDE_ALLOWANCE = ["livingEvents"];
 const BUILTIN = [
   { key: "foodIngredients", short: "식재료", paced: true },
   { key: "foodDining", short: "외식·배달", paced: true },
@@ -211,7 +213,7 @@ function noSpend(txs, prevTxs, firstRecord, best, now) {
 function weekSpent(all, now) {
   const mon = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7));
   const from = dateStr(mon), to = dateStr(now);
-  return all.filter((t) => !t.company && !t.gift && !isFixedRecurring(t) && t.date >= from && t.date <= to).reduce((s, t) => s + num(t.amount), 0);
+  return all.filter((t) => !t.company && !t.gift && !isFixedRecurring(t) && !OUTSIDE_ALLOWANCE.includes(t.category) && t.date >= from && t.date <= to).reduce((s, t) => s + num(t.amount), 0);
 }
 
 /** 무지출 일수에 맞는 성장 단계 이모지 (0일 = 💸) */
@@ -245,6 +247,7 @@ function summarize({ defaultBudget, monthBudget, catConfig, txs, prevTxs = [], f
     const a = num(t.amount);
     usage[norm(t.category)] += a;
     by[spenderOf(t.spender)] += a;
+    if (OUTSIDE_ALLOWANCE.includes(norm(t.category))) return; // ✉️ 경조사비는 항목별 · 저축에만
     spent += a;
     if (isMine(t)) myMonth += a;
     if (t.date === today) {
@@ -269,11 +272,13 @@ function summarize({ defaultBudget, monthBudget, catConfig, txs, prevTxs = [], f
     // 초과 → 빠름 → 사용률 높은 순
     .sort((a, b) => ({ over: 0, fast: 1, ok: 2 }[a.status] - { over: 0, fast: 1, ok: 2 }[b.status]) || b.pct - a.pct);
 
-  const varBudget = cats.reduce((s, c) => s + num(budget[c.key]), 0);
+  const varBudgetAll = cats.reduce((s, c) => s + num(budget[c.key]), 0);
+  // 남은 돈 · 사용률은 경조사비를 빼고 (앱의 가용 예산 · 한마디와 같은 기준)
+  const varBudget = cats.filter((c) => !OUTSIDE_ALLOWANCE.includes(c.key)).reduce((s, c) => s + num(budget[c.key]), 0);
   const fixed = FIXED_KEYS.reduce((s, k) => s + num(budget[k]), 0) + recurringPosted + recurringPending;
   const income = num(budget.income);
   const projectedVariable = cats.reduce((s, c) => s + Math.max(num(budget[c.key]), usage[c.key]), 0);
-  const plannedSavings = income - fixed - varBudget;
+  const plannedSavings = income - fixed - varBudgetAll;
   const projectedSavings = income - fixed - projectedVariable;
 
   const paced = cats.filter((c) => c.paced);

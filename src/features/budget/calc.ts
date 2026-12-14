@@ -1,4 +1,4 @@
-import { CATEGORIES, budgetOf, type Budget, type CategoryKey, fixedTotalOf, normalizeCategory, variableBudgetOf } from "../../lib/categories";
+import { CATEGORIES, OUTSIDE_ALLOWANCE, budgetOf, type Budget, type CategoryKey, fixedTotalOf, normalizeCategory, variableBudgetOf } from "../../lib/categories";
 import type { PeriodInfo } from "../../lib/dates";
 import { isFixedRecurring, isVariable, recurringIsFixed, type Transaction } from "../../lib/types";
 
@@ -44,6 +44,9 @@ export interface Summary {
   usage: Usage;
   totalVariableBudget: number;
   totalVariableSpent: number;
+  /** ✉️ 가용 예산 · 한마디용: 변동지출에서 경조사비를 뺀 예산 · 쓴 돈 */
+  paceBudget: number;
+  paceSpent: number;
   /** 진행 중인 달: 항목마다 max(예산, 실제) / 끝난 달: 실제 지출 */
   projectedVariable: number;
   plannedSavings: number;
@@ -71,6 +74,8 @@ export function computeSummary(budget: Budget, txs: Transaction[], period: Perio
   const fixedTotal = fixedBudget + recurring;
   const totalVariableBudget = variableBudgetOf(budget);
   const totalVariableSpent = sumUsage(usage);
+  const outsideBudget = OUTSIDE_ALLOWANCE.reduce((t, k) => t + budgetOf(budget, k), 0);
+  const outsideSpent = OUTSIDE_ALLOWANCE.reduce((t, k) => t + (usage[k as keyof Usage] || 0), 0);
 
   const projectedVariable = CATEGORIES.reduce((s, c) => {
     const spent = usage[c.key];
@@ -95,6 +100,8 @@ export function computeSummary(budget: Budget, txs: Transaction[], period: Perio
     usage,
     totalVariableBudget,
     totalVariableSpent,
+    paceBudget: totalVariableBudget - outsideBudget,
+    paceSpent: totalVariableSpent - outsideSpent,
     projectedVariable,
     plannedSavings,
     projectedSavings,
