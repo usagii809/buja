@@ -101,6 +101,8 @@ python3 e2e/scripts/offline.py    # 오프라인 모드
 python3 e2e/scripts/loading.py    # 느린 인터넷에서 로딩 표시
 python3 e2e/scripts/atomic.py     # 동시에 누르기 (복권 · 정산 · 쿠폰 · 꺼내기 · 자동 기록)
 python3 e2e/scripts/features.py   # (알림 허용한 전체 Chromium으로 열어요) 도넛 · 항목/날짜 내역 · "덜 썼어요" 한 줄 · 지난 달 목표
+python3 e2e/scripts/numcheck.py    # 🔢 숫자 맞추기: 화면 숫자 = 저장된 기록으로 직접 센 값 · 눌러서 나오는 내역 합계 (v3.1.109)
+python3 e2e/scripts/monkey.py     # 🐒 마구 누르기 4×600번 (약 15분) · 걸리면 씨앗 번호로 똑같이 재현 (v3.1.109)
 rm -rf e2e/dist                   # 끝나면 지우기 (커밋하지 않아요)
 ```
 
