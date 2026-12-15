@@ -19,7 +19,7 @@ import { SettlePanel } from "./features/settle/SettlePanel";
 import { LoginView } from "./features/auth/LoginView";
 import { BudgetCard } from "./features/budget/BudgetCard";
 import { BudgetSheet } from "./features/budget/BudgetSheet";
-import { budgetAlert, computeSummary, pooledSpent } from "./features/budget/calc";
+import { budgetAlert, computeSummary, pooledSpent, remainderSpentOf } from "./features/budget/calc";
 import { SavingsCard } from "./features/budget/SavingsCard";
 import { ExpenseSheet } from "./features/expenses/ExpenseSheet";
 import { APP_VERSION, setAppUpdateBadge, takeJustUpdated, useUpdateAvailable } from "./lib/version";
@@ -44,7 +44,7 @@ import { SearchSheet, type SearchState } from "./features/search/SearchSheet";
 import { DEFAULT_SEARCH } from "./features/search/calc";
 import { YearSheet } from "./features/yearly/YearSheet";
 import { TrendCard } from "./features/trend/TrendCard";
-import { budgetOf, CATEGORIES, CATEGORY_MAP, inAllowance, isReserveMember, RESERVE_KEY, normalizeCategory, normalizeSpender, plannedSavingsOf, type CategoryKey } from "./lib/categories";
+import { budgetOf, CATEGORIES, CATEGORY_MAP, GROUPS, remainderPlanFor, inAllowance, isReserveMember, RESERVE_KEY, normalizeCategory, normalizeSpender, plannedSavingsOf, type CategoryKey } from "./lib/categories";
 import { getPeriodInfo, shiftMonth, toDateStr, todayStr, todayYm } from "./lib/dates";
 import { isHousehold, isVariable, recurringIsFixed, type Goal, type ListTarget, type Transaction } from "./lib/types";
 import { nameForEmail } from "./lib/people";
@@ -387,6 +387,14 @@ function Dashboard({ user }: { user: User }) {
     if (date.slice(0, 7) !== ym) return null;
     // 💰 예비비에서 쓰는 항목(병원비 등)은 예비비 예산으로 알려요
     const target = isReserveMember(category) && budgetOf(month.budget, RESERVE_KEY) > 0 ? RESERVE_KEY : category;
+    // 📦 세부 예산 없이 묶음 나머지를 쓰는 항목은 '생활 나머지'로 (예비비에서 쓰는 항목은 예비비가 쓰는 나머지로)
+    if (budgetOf(month.budget, target) <= 0) {
+      const plan = remainderPlanFor(month.budget, isReserveMember(category) ? RESERVE_KEY : category);
+      if (plan) {
+        const g = GROUPS.find((x) => x.key === plan.group);
+        return budgetAlert(`${g?.label ?? ""} 나머지`, plan.remainder, remainderSpentOf(summary.usage, plan), added);
+      }
+    }
     const label = CATEGORY_MAP[target]?.label ?? target;
     return budgetAlert(label, budgetOf(month.budget, target), pooledSpent(summary.usage, target), added);
   }, [ym, month.budget, summary]);

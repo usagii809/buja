@@ -1,4 +1,4 @@
-import { CATEGORIES, OUTSIDE_ALLOWANCE, RESERVE_KEY, budgetOf, isReserveMember, reserveMemberKeys, type Budget, type CategoryKey, fixedTotalOf, normalizeCategory, variableBudgetOf } from "../../lib/categories";
+import { CATEGORIES, OUTSIDE_ALLOWANCE, RESERVE_KEY, budgetOf, groupPlansOf, isReserveMember, reserveMemberKeys, type Budget, type CategoryKey, type GroupPlan, fixedTotalOf, normalizeCategory, variableBudgetOf } from "../../lib/categories";
 import type { PeriodInfo } from "../../lib/dates";
 import { isFixedRecurring, isVariable, recurringIsFixed, type Transaction } from "../../lib/types";
 
@@ -21,6 +21,10 @@ export const sumUsage = (u: Usage) => Object.values(u).reduce((s, v) => s + v, 0
 export const reserveSpentOf = (u: Usage) => (u[RESERVE_KEY] || 0) + reserveMemberKeys().reduce((s, k) => s + (u[k] || 0), 0);
 /** 예산과 비교할 쓴 돈: 예비비는 받아주는 항목까지 합쳐서 */
 export const pooledSpent = (u: Usage, key: string) => (key === RESERVE_KEY ? reserveSpentOf(u) : u[key] || 0);
+/** 📦 묶음에서 쓴 돈 (예비비에서 쓰는 항목은 예비비가 있는 묶음 쪽으로) */
+export const groupSpentOf = (u: Usage, plan: GroupPlan) => plan.units.reduce((s, k) => s + pooledSpent(u, k), 0);
+/** 📦 나머지에서 쓴 돈 (세부 예산이 없는 항목들) */
+export const remainderSpentOf = (u: Usage, plan: GroupPlan) => plan.remainderKeys.reduce((s, k) => s + pooledSpent(u, k), 0);
 
 // 상태 색: 초과 = 빨강, 오늘 위치보다 10%p 이상 빠르게 씀 = 주황, 그 외 정상
 export const STATUS = {
@@ -83,15 +87,22 @@ export function computeSummary(budget: Budget, txs: Transaction[], period: Perio
   const outsideSpent = OUTSIDE_ALLOWANCE.reduce((t, k) => t + (usage[k as keyof Usage] || 0), 0);
 
   // 💰 예비비에서 쓰는 항목은 따로 세지 않고 예비비 하나로 (예비비 예산 안이면 저축이 그대로예요)
-  const projectedVariable = CATEGORIES.reduce((s, c) => {
-    if (period.state === "past") return s + usage[c.key];
-    if (isReserveMember(c.key)) return s;
-    return s + Math.max(budgetOf(budget, c.key), pooledSpent(usage, c.key));
-  }, 0);
+  // 📦 묶음 예산이 있는 묶음은 묶음 단위로: 한 항목이 넘쳐도 묶음 안에서 메워져요
+  const plans = groupPlansOf(budget);
+  const inPlan = new Set(plans.flatMap((p) => p.units));
+  const projectedVariable = period.state === "past"
+    ? CATEGORIES.reduce((s, c) => s + usage[c.key], 0)
+    : plans.reduce((s, p) => s + Math.max(p.budget, groupSpentOf(usage, p)), 0)
+      + CATEGORIES.reduce((s, c) => {
+        if (isReserveMember(c.key) || inPlan.has(c.key)) return s;
+        return s + Math.max(budgetOf(budget, c.key), pooledSpent(usage, c.key));
+      }, 0);
   const plannedSavings = income - fixedTotal - totalVariableBudget;
   const projectedSavings = income - fixedTotal - projectedVariable;
 
-  const paced = CATEGORIES.filter((c) => c.paced);
+  // 오늘 위치 비교('빨라요')는 '조금씩 자주' 항목만. 📦 묶음 나머지를 쓰는 항목은 가끔 쓰는 항목과 섞여서 빼요
+  const onRemainder = new Set(plans.flatMap((p) => p.remainderKeys));
+  const paced = CATEGORIES.filter((c) => c.paced && !onRemainder.has(c.key));
   const pacedBudget = paced.reduce((s, c) => s + budgetOf(budget, c.key), 0);
   const pacedSpent = paced.reduce((s, c) => s + usage[c.key], 0);
 

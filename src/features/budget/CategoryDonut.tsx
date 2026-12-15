@@ -20,15 +20,17 @@ const REST = "rgb(var(--toss-border))";
 
 const won = (n: number) => `${compactKRW(n)}원`;
 
-export function CategoryDonut({ cats, groups, selected, showBudget, onToggle, onToggleGroup, onToggleBudget, onPick }: {
+export function CategoryDonut({ cats, pools = [], groups, selected, showBudget, onToggle, onToggleGroup, onToggleBudget, onPick }: {
   cats: DonutCat[]; groups: DonutGroup[]; selected: Set<string>;
+  /** 📦 여러 항목이 같이 쓰는 예산 (묶음 나머지): 그 항목이 하나라도 들어가면 예산에 더해요 */
+  pools?: { keys: string[]; budget: number }[];
   /** 남은 예산(회색)까지 넣어서 볼지: 넣으면 비율이 '예산 대비', 빼면 '쓴 돈 대비' */
   showBudget: boolean;
   onToggle: (key: string) => void; onToggleGroup: (keys: string[], on: boolean) => void; onToggleBudget: () => void; onPick?: (key: string) => void;
 }) {
   const used = cats.filter((c) => selected.has(c.key));
   const spent = used.reduce((s, c) => s + Math.max(0, c.spent), 0);
-  const budget = used.reduce((s, c) => s + c.budget, 0);
+  const budget = used.reduce((s, c) => s + c.budget, 0) + pools.reduce((s, p) => s + (p.keys.some((k) => selected.has(k)) ? p.budget : 0), 0);
   const over = budget > 0 && spent > budget;
   const rest = Math.max(0, budget - spent);
   // 한 바퀴 = 예산을 넣으면 예산(넘으면 쓴 돈), 빼면 쓴 돈

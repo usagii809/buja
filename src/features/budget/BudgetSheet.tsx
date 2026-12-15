@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { useDragSort } from "../../ui/dragSort";
 import { saveBudget, saveCategoryOrder, saveDefaultBudget } from "../../data/db";
-import { CATEGORIES, CATEGORY_MAP, RESERVE_KEY, isReserveMember, reserveMemberKeys, FIXED_FIELDS, LEGACY_FIXED_FIELDS, MONTH_ONLY, BUDGET_KEYS, budgetOf, isHiddenCategory, GROUPS, moveInOrder, ZERO_BUDGET, fixedTotalOf, plannedSavingsOf, variableBudgetOf, type Budget, type BudgetKey } from "../../lib/categories";
+import { CATEGORIES, CATEGORY_MAP, RESERVE_KEY, isReserveMember, reserveMemberKeys, FIXED_FIELDS, LEGACY_FIXED_FIELDS, MONTH_ONLY, BUDGET_KEYS, budgetOf, isHiddenCategory, GROUPS, moveInOrder, groupBudgetKey, groupBudgetOf, groupPlanOf, ZERO_BUDGET, fixedTotalOf, plannedSavingsOf, variableBudgetOf, type Budget, type BudgetKey } from "../../lib/categories";
 import type { PeriodInfo } from "../../lib/dates";
 import { formatKRW } from "../../lib/format";
+import { josa } from "../../lib/josa";
 import { MoneyInput, primaryButton } from "../../ui/controls";
 import { useFeedback } from "../../ui/feedback";
 import { Sheet, useSubmitOnce } from "../../ui/Sheet";
@@ -167,16 +168,28 @@ export function BudgetSheet({ period, budget, defaultBudget, recurring, onOpenRe
             const shown = cats.map((c) => c.key);
             const monthOnly = isDefault ? CATEGORIES.filter((c) => c.group === g.key && MONTH_ONLY.includes(c.key) && !isHiddenCategory(c.key)) : [];
             if (!cats.length && !monthOnly.length) return null; // 항목이 없는 묶음 (새로 만든 묶음)
+            // 📦 묶음 예산: 적으면 세부 예산 없는 항목이 나머지를 같이 써요 (비우면 예전처럼 항목 합계)
+            const plan = groupPlanOf(draft, g.key);
+            const subTotal = cats.filter((c) => !MONTH_ONLY.includes(c.key)).reduce((t, c) => t + budgetOf(draft, c.key), 0);
+            const gid = `edit_${groupBudgetKey(g.key)}`;
+            // 나머지를 같이 쓰는 항목 (💰 예비비가 나머지를 쓰면 예비비에서 쓰는 항목도)
+            const remainderNames = plan ? plan.remainderKeys.flatMap((k) => (k === RESERVE_KEY ? [k, ...reserveMemberKeys()] : [k])).map((k) => CATEGORY_MAP[k]?.short).filter(Boolean) : [];
+            const usesRemainder = (k: string) => !!plan && (plan.units.includes(k) || (isReserveMember(k) && plan.remainderKeys.includes(RESERVE_KEY)));
             return (
               <div key={g.key} className="space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <span className={`px-2 py-0.5 rounded-md text-xs font-bold ${g.badge}`}>{g.label}</span>
-                  <span className="text-xs font-bold text-toss-sub num">소계 {formatKRW(cats.reduce((t, c) => t + budgetOf(draft, c.key), 0))}</span>
+                <div className="flex items-center justify-between gap-2">
+                  <span className={`px-2 py-0.5 rounded-md text-xs font-bold shrink-0 ${g.badge}`}>{g.label}</span>
+                  <span className="flex items-center gap-2 min-w-0">
+                    <label htmlFor={gid} className="text-xs font-bold text-toss-sub whitespace-nowrap">묶음 예산</label>
+                    <MoneyInput id={gid} value={groupBudgetOf(draft, g.key)} onChange={set(groupBudgetKey(g.key) as BudgetKey)}
+                      placeholder={`소계 ${subTotal.toLocaleString("ko-KR")}`} className={`group-budget ${inputCls} !w-32 !py-1.5 !text-sm`} />
+                  </span>
                 </div>
                 <div data-sort-group={g.key} className="space-y-2.5">
                 {cats.map((c, i) => (
                   <div key={c.key} data-sort-row={c.key} style={drag.styleOf(g.key, i)}>
-                  <Field id={`edit_${c.key}`} label={c.label} value={budgetOf(draft, c.key)} onChange={setCat(c.key)} empty="기록만"
+                  <Field id={`edit_${c.key}`} label={c.label} value={budgetOf(draft, c.key)} onChange={setCat(c.key)}
+                    empty={usesRemainder(c.key) && !budgetOf(draft, c.key) ? "나머지에서" : "기록만"}
                     handle={cats.length > 1 ? (
                       <button type="button" aria-label={`${c.short} 순서 바꾸기`} className="sort-handle -ml-1.5 w-6 self-stretch shrink-0 flex items-center justify-center text-toss-muted text-base cursor-grab active:cursor-grabbing select-none"
                         style={{ touchAction: "none" }} onPointerDown={(e) => drag.start(e, g.key, i, shown)}>⠿</button>
@@ -184,10 +197,26 @@ export function BudgetSheet({ period, budget, defaultBudget, recurring, onOpenRe
                     hint={recurringHint(c.key)
                       ?? reserveHint(c.key)
                       ?? (MONTH_ONLY.includes(c.key) ? `✉️ 경조사가 있는 달만 적어요 · ${period.m}월에만 쓰고 다음 달로 안 넘어가요` : undefined)
+                      ?? (plan && plan.remainderKeys.includes(c.key) ? `📦 비워두면 ${g.label} 나머지에서 같이 써요` : undefined)
                       ?? (NO_LIMIT_OK.includes(c.key) && !budgetOf(draft, c.key) ? "비워두면 예산 없이 기록만 해요" : undefined)} />
                   </div>
                 ))}
                 </div>
+                {plan && (
+                  <div className="group-remainder px-3 py-2.5 rounded-xl bg-white/70 text-xs leading-relaxed">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-toss-text">📦 나머지</span>
+                      <span className="font-bold num text-toss-blue">{formatKRW(plan.remainder)}</span>
+                    </div>
+                    <p className="text-toss-sub">
+                      {remainderNames.length ? `${josa(remainderNames.join(" · "), "이", "가")} 같이 써요` : "세부 예산이 없는 항목이 같이 써요"}
+                      {" · "}한 항목이 넘쳐도 {g.label} 안에서 메워져요
+                    </p>
+                    {plan.overSet > 0 && (
+                      <p className="group-over text-toss-red font-semibold mt-0.5">세부 예산 합계가 묶음 예산보다 {formatKRW(plan.overSet)} 많아요 · {formatKRW(plan.budget)}으로 계산해요</p>
+                    )}
+                  </div>
+                )}
                 {monthOnly.map((c) => (
                   <p key={c.key} className="month-only-hint px-3 py-2.5 rounded-xl bg-white/70 text-xs text-toss-sub leading-relaxed">
                     ✉️ <b className="text-toss-text">{c.label}</b>는 기본 예산엔 없어요. 경조사가 있는 달에 <b>분석 › 예산 › 예산 설정</b>에서 그 달에만 적어요

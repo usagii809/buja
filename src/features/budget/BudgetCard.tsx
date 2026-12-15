@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { CATEGORIES, CATEGORY_MAP, GROUPS, MONTH_ONLY, RESERVE_KEY, categoryColor, foodGroupLabel, isReserveMember, reserveMemberKeys, reserveUnit, tieReserve, OUTSIDE_ALLOWANCE, budgetOf, inAllowance, isHiddenCategory, normalizeCategory, type Budget } from "../../lib/categories";
+import { CATEGORIES, CATEGORY_MAP, GROUPS, MONTH_ONLY, RESERVE_KEY, categoryColor, foodGroupLabel, isReserveMember, reserveMemberKeys, reserveUnit, tieReserve, OUTSIDE_ALLOWANCE, budgetOf, groupBudgetTotal, groupPlanOf, remainderPlanFor, type GroupPlan, inAllowance, isHiddenCategory, normalizeCategory, type Budget } from "../../lib/categories";
 import type { PeriodInfo } from "../../lib/dates";
 import { formatKRW } from "../../lib/format";
 import { josa } from "../../lib/josa";
@@ -8,7 +8,7 @@ import type { Transaction } from "../../lib/types";
 import { Card, ProgressBar, Segmented } from "../../ui/controls";
 import { CategoryDonut } from "./CategoryDonut";
 import type { RecurringMonth } from "../recurring/calc";
-import { compareWithPrev, computeAllowance, getStatus, pctChange, pooledSpent, STATUS, type Allowance, type AvailableMode, type Summary } from "./calc";
+import { compareWithPrev, computeAllowance, getStatus, pctChange, pooledSpent, groupSpentOf, remainderSpentOf, STATUS, type Allowance, type AvailableMode, type Summary } from "./calc";
 
 const TITLES: Record<AvailableMode, string> = { day: "하루 가용 예산", week: "이번 주 가용 예산", month: "이번 달 가용 예산" };
 
@@ -43,7 +43,8 @@ export function BudgetCard({ budget, s, period, txs, prevTxs, onOpenCategory, on
 
   const isPast = period.state === "past";
   const effective: AvailableMode = isPast ? "month" : mode;
-  const foodBudget = CATEGORIES.filter((c) => c.group === "FOOD").reduce((t, c) => t + budgetOf(budget, c.key), 0);
+  // 📦 식비 묶음 예산이 있으면 그것, 없으면 항목 합계
+  const foodBudget = groupBudgetTotal(budget, "FOOD");
   const isFood = (t: Transaction) => CATEGORY_MAP[normalizeCategory(t.category)].group === "FOOD";
   // ✉️ 변동지출 칸은 경조사비를 빼고 (한 번에 큰돈이라 페이스를 흐려요 · 아래 한 줄로 따로)
   const all = computeAllowance(s.paceBudget, txs, period, effective, (t) => inAllowance(normalizeCategory(t.category)));
@@ -80,6 +81,16 @@ export function BudgetCard({ budget, s, period, txs, prevTxs, onOpenCategory, on
     const a = computeAllowance(budgetOf(budget, key), txs, period, catMode, (t) => { const k = normalizeCategory(t.category); return k === key || (withPool && isReserveMember(k)); });
     return { spent: a.spent, budget: a.limit };
   };
+  // 📦 여러 항목을 한 예산으로 (묶음 · 나머지): 예비비가 들어 있으면 예비비에서 쓰는 항목도 같이
+  const expand = (keys: string[]) => keys.flatMap((k) => (k === RESERVE_KEY ? [k, ...reserveMemberKeys()] : [k]));
+  const scopeOfPool = (keys: string[], monthBudget: number, monthSpent: number) => {
+    if (!scoped) return { spent: monthSpent, budget: monthBudget };
+    const set = new Set(expand(keys));
+    const a = computeAllowance(monthBudget, txs, period, catMode, (t) => set.has(normalizeCategory(t.category)));
+    return { spent: a.spent, budget: a.limit };
+  };
+  const groupScope = (p: GroupPlan) => scopeOfPool(p.units, p.budget, groupSpentOf(s.usage, p));
+  const remainderScope = (p: GroupPlan) => scopeOfPool(p.remainderKeys, p.remainder, remainderSpentOf(s.usage, p));
   const members = reserveMemberKeys().map((k) => CATEGORY_MAP[k]?.short).filter(Boolean);
   const scopeLabel = scoped ? "이번 주" : `${period.m}월`;
   // 오늘 위치: 이번 달은 한 달 중, 이번 주는 한 주 중
@@ -188,10 +199,14 @@ export function BudgetCard({ budget, s, period, txs, prevTxs, onOpenCategory, on
             color: categoryColor(c.key) }; });
           if (!cats.length) return null;
           // 💰 예비비와 '예비비에서 쓰기' 항목은 한 묶음으로 (조각은 각자 색 그대로)
-          const selected = tieReserve(donutPick ?? CATEGORIES.filter((c) => budgetOf(budget, c.key) > 0).map((c) => c.key));
+          // 처음엔 예산이 있는 항목 + 📦 묶음 나머지를 쓰는 항목
+          const selected = tieReserve(donutPick ?? CATEGORIES.filter((c) => budgetOf(budget, c.key) > 0 || !!remainderPlanFor(budget, c.key)).map((c) => c.key));
           const save = (next: Set<string>) => setPref("donutPick", [...tieReserve(next)]);
           const unit = (keys: string[]) => [...new Set(keys.flatMap(reserveUnit))];
-          return <CategoryDonut cats={cats} showBudget={donutBudget !== false}
+          // 📦 묶음 나머지 예산: 나머지를 쓰는 항목이 하나라도 들어가면 도넛 예산에 더해요
+          const pools = GROUPS.map((g) => groupPlanOf(budget, g.key)).filter((p): p is GroupPlan => !!p && p.remainder > 0)
+            .map((p) => ({ keys: expand(p.remainderKeys), budget: remainderScope(p).budget }));
+          return <CategoryDonut cats={cats} pools={pools} showBudget={donutBudget !== false}
             onToggleBudget={() => setPref("donutBudget", donutBudget === false)} groups={GROUPS.map((g) => ({ key: g.key, label: g.shortLabel }))} selected={selected}
             onToggle={(k) => { const n = new Set(selected); const on = !n.has(k); unit([k]).forEach((x) => (on ? n.add(x) : n.delete(x))); save(n); }}
             onToggleGroup={(keys, on) => { const n = new Set(selected); unit(keys).forEach((k) => (on ? n.add(k) : n.delete(k))); save(n); }}
@@ -205,13 +220,37 @@ export function BudgetCard({ budget, s, period, txs, prevTxs, onOpenCategory, on
             if (!cats.length) return null;
             const gBudget = cats.reduce((t, c) => t + scopeOf(c.key, false).budget, 0);
             const gSpent = cats.reduce((t, c) => t + scopeOf(c.key, false).spent, 0);
+            // 📦 묶음 예산이 있으면 묶음 막대 (한 항목이 넘쳐도 묶음 안에서 메워져요 · 오늘 위치 없이)
+            const plan = groupPlanOf(budget, g.key);
+            const gs = plan ? groupScope(plan) : null;
+            const gst = gs ? getStatus(gs.spent, gs.budget, statusPeriod, false) : null;
+            const gRemain = gs ? gs.budget - gs.spent : 0;
+            const rs = plan ? remainderScope(plan) : null;
+            const onRemainder = (k: string) => !!plan && (plan.remainderKeys.includes(k) || (isReserveMember(k) && plan.remainderKeys.includes(RESERVE_KEY)));
             return (
               <div key={g.key}>
+                {gs && gst ? (
+                  <button type="button" onClick={() => onOpenCategory?.(expand(plan!.units), g.label)}
+                    className="budget-group-plan block w-full text-left rounded-xl -mx-1 px-1 py-0.5 mb-3 active:bg-toss-bg transition">
+                    <div className="flex items-center justify-between text-sm mb-1.5">
+                      <span className={`budget-group px-2 py-0.5 rounded-md text-xs font-bold ${g.badge}`}>{g.label} ›</span>
+                      <span className={`font-bold num shrink-0 ml-2 ${gRemain < 0 ? "text-toss-red" : "text-toss-text"}`}>
+                        {gRemain < 0 ? `${formatKRW(-gRemain)} 넘었어요` : `${formatKRW(gRemain)} 남음`}
+                      </span>
+                    </div>
+                    <ProgressBar pct={Math.max(0, gs.budget > 0 ? Math.round((gs.spent / gs.budget) * 100) : 0)} barClass={gst.bar} marker={null} />
+                    <div className="flex justify-between items-center text-xs text-toss-sub num mt-1 gap-2">
+                      <span className="truncate">{formatKRW(gs.spent)} / {formatKRW(gs.budget)} · 묶음 예산</span>
+                      <span className={`font-bold shrink-0 ${gst.text}`}>{gs.budget > 0 ? Math.round((gs.spent / gs.budget) * 100) : 0}%</span>
+                    </div>
+                  </button>
+                ) : (
                 <div className="flex items-center justify-between mb-2.5">
                   <button type="button" onClick={() => onOpenCategory?.(cats.map((c) => c.key), g.label)}
                     className={`budget-group px-2 py-0.5 rounded-md text-xs font-bold active:opacity-60 ${g.badge}`}>{g.label} ›</button>
                   <span className="text-xs text-toss-sub num">{gBudget > 0 ? `${formatKRW(gSpent)} / ${formatKRW(gBudget)}` : `${formatKRW(gSpent)} 썼어요`}</span>
                 </div>
+                )}
                 <div className="space-y-3.5">
                   {cats.map((cat) => {
                     const sc = scopeOf(cat.key);
@@ -229,6 +268,8 @@ export function BudgetCard({ budget, s, period, txs, prevTxs, onOpenCategory, on
                     // 🔁 정기 결제로 나가는 항목은 그 금액도 (고정지출로 따로 계산)
                     const rec = scoped ? undefined : recurringBy.get(cat.key);
                     if (b <= 0) {
+                      // 예비비가 예산 없이 나머지를 쓰면, 예비비에서 쓰는 항목은 각자 줄에 있으니 예비비 줄은 자기 것만
+                      if (cat.key === RESERVE_KEY && onRemainder(cat.key)) { const own = scopeOf(cat.key, false); if (own.spent === 0 && !rec) return null; }
                       const recOnly = !!rec && spent === 0;
                       // 날짜는 정기 결제 창에 있으니 여기선 빼요 (여러 개면 정신없어서 · 12/15 태형)
                       const recText = rec && `${rec.count > 1 ? `${rec.count}건 · ` : ""}${rec.posted ? "" : "아직 안 나간 것 있어요 · "}고정지출로 따로 계산해요`;
@@ -239,14 +280,14 @@ export function BudgetCard({ budget, s, period, txs, prevTxs, onOpenCategory, on
                         className="budget-row w-full text-left flex items-center justify-between gap-2 py-1 px-3 -mx-1 rounded-xl bg-toss-bg/70 active:opacity-70">
                         <div className="min-w-0">
                           <span className="text-sm font-semibold text-toss-text">{cat.label}</span>
-                          <span className="ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-bold bg-white text-toss-sub align-middle">{recOnly ? "🔁 정기 결제" : isReserveMember(cat.key) ? "💰 예비비에서" : "기록만"}</span>
+                          <span className="ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-bold bg-white text-toss-sub align-middle">{recOnly ? "🔁 정기 결제" : isReserveMember(cat.key) ? "💰 예비비에서" : onRemainder(cat.key) ? "📦 나머지에서" : "기록만"}</span>
                           {recOnly ? <span className="budget-rec block text-xs text-toss-sub num">{recText}</span>
                             : <>
                               {prevNote && <span className={`budget-mom block text-xs num ${mt?.tone}`}>{prevNote}</span>}
                               {rec && <span className="budget-rec block text-xs text-toss-sub num">🔁 정기 결제 {formatKRW(rec.amount)}은 고정지출로 따로</span>}
                             </>}
                         </div>
-                        <span className="text-sm font-bold num shrink-0 text-toss-text">{recOnly ? formatKRW(rec.amount) : spent > 0 ? `${formatKRW(spent)} 썼어요` : "아직 없어요"}</span>
+                        <span className="text-sm font-bold num shrink-0 text-toss-text">{(() => { const sp = cat.key === RESERVE_KEY && onRemainder(cat.key) ? scopeOf(cat.key, false).spent : spent; return recOnly ? formatKRW(rec.amount) : sp > 0 ? `${formatKRW(sp)} 썼어요` : "아직 없어요"; })()}</span>
                       </button>
                       );
                     }
@@ -272,6 +313,31 @@ export function BudgetCard({ budget, s, period, txs, prevTxs, onOpenCategory, on
                       </button>
                     );
                   })}
+                  {/* 📦 나머지: 세부 예산이 없는 항목이 같이 쓰는 돈 */}
+                  {/* 세부 예산이 하나도 없으면 묶음 막대와 같아서 빼요 */}
+                  {plan && rs && plan.subTotal > 0 && (plan.remainder > 0 || rs.spent !== 0) && (() => {
+                    const rRemain = rs.budget - rs.spent;
+                    const rPct = Math.max(0, rs.budget > 0 ? Math.round((rs.spent / rs.budget) * 100) : rs.spent > 0 ? 100 : 0);
+                    const rst = getStatus(rs.spent, rs.budget, statusPeriod, false);
+                    const names = expand(plan.remainderKeys).map((k) => CATEGORY_MAP[k]?.short).filter(Boolean);
+                    return (
+                      <button type="button" onClick={() => onOpenCategory?.(expand(plan.remainderKeys), `${g.label} 나머지`)}
+                        className="budget-remainder block w-full text-left rounded-xl -mx-1 px-1 py-0.5 active:bg-toss-bg transition">
+                        <div className="flex items-center justify-between text-sm mb-1.5">
+                          <span className="font-semibold text-toss-text truncate min-w-0">📦 나머지</span>
+                          <span className={`font-bold num shrink-0 ml-2 ${rRemain < 0 ? "text-toss-red" : "text-toss-text"}`}>
+                            {rRemain < 0 ? `${formatKRW(-rRemain)} 넘었어요` : `${formatKRW(rRemain)} 남음`}
+                          </span>
+                        </div>
+                        <ProgressBar pct={rPct} barClass={rst.bar} marker={null} />
+                        <div className="flex justify-between items-center text-xs text-toss-sub num mt-1 gap-2">
+                          <span className="truncate">{formatKRW(rs.spent)} / {formatKRW(rs.budget)}</span>
+                          <span className={`font-bold shrink-0 ${rst.text}`}>{rPct}%</span>
+                        </div>
+                        {names.length > 0 && <p className="text-xs text-toss-sub mt-0.5 truncate">{names.join(" · ")}에 쓴 돈</p>}
+                      </button>
+                    );
+                  })()}
                 </div>
               </div>
             );

@@ -24,17 +24,20 @@ const OUTSIDE_ALLOWANCE = ["livingEvents"];
 // ✉️ 앱의 MONTH_ONLY: 그 달에만 잡는 예산 (기본 예산에 남아 있어도 다음 달로 안 넘겨요)
 const MONTH_ONLY = ["livingEvents"];
 const BUILTIN = [
-  { key: "foodIngredients", short: "식재료", paced: true },
-  { key: "foodDining", short: "외식·배달", paced: true },
-  { key: "foodCafe", short: "카페·디저트", paced: true },
-  { key: "livingTelecom", short: "통신비", paced: false },
-  { key: "livingTransport", short: "교통비", paced: true },
-  { key: "livingOther", short: "기타 생활", paced: true },
-  { key: "essentialConsumables", short: "정기 소모품", paced: false },
-  { key: "essentialClothing", short: "의류", paced: false },
-  { key: "livingEvents", short: "경조사비", paced: false },
-  { key: "livingReserve", short: "예비비", paced: false }
+  { key: "foodIngredients", short: "식재료", paced: true, group: "FOOD" },
+  { key: "foodDining", short: "외식·배달", paced: true, group: "FOOD" },
+  { key: "foodCafe", short: "카페·디저트", paced: true, group: "FOOD" },
+  { key: "livingTelecom", short: "통신비", paced: false, group: "LIVING" },
+  { key: "livingTransport", short: "교통비", paced: true, group: "LIVING" },
+  { key: "livingOther", short: "기타 생활", paced: true, group: "LIVING" },
+  { key: "essentialConsumables", short: "정기 소모품", paced: false, group: "ESSENTIALS" },
+  { key: "essentialClothing", short: "의류", paced: false, group: "ESSENTIALS" },
+  { key: "livingEvents", short: "경조사비", paced: false, group: "LIVING" },
+  { key: "livingReserve", short: "예비비", paced: false, group: "LIVING" }
 ];
+// 📦 앱의 묶음 예산 (v3.1): 예산 문서의 grp_LIVING 같은 값 · 세부 예산 없는 항목은 묶음 나머지를 같이 써요
+const GROUP_KEYS = ["FOOD", "LIVING", "ESSENTIALS", "EXTRA"];
+const GROUP_NAMES = { FOOD: "식비", LIVING: "생활", ESSENTIALS: "생필품 · 의류" };
 // 💰 앱의 RESERVE_KEY: 예비비에서 쓰는 항목(config/categories.reserveFrom)의 지출은 예비비 예산과 비교해요
 const RESERVE_KEY = "livingReserve";
 const STAGES = [["🌱", "새싹"], ["🌿", "풀잎"], ["🌷", "꽃"], ["🌳", "나무"], ["🍎", "열매"], ["🏠", "내 집"], ["🏢", "빌딩"], ["🌉", "한강뷰"]];
@@ -132,10 +135,12 @@ const spenderOf = (s) => (s === "남편" || s === "태형" ? "태형" : s === "�
 /** config/categories(이름 바꾸기 · 이모지 · 직접 추가한 항목)를 반영한 항목 목록 */
 function buildCategories(cfg) {
   const ov = (cfg && cfg.overrides) || {};
+  const hasExtra = !!(cfg && Array.isArray(cfg.groups) && cfg.groups.some((g) => g && g.key === "EXTRA" && String(g.label || "").trim()));
+  const groupOf = (g, fallback) => (g === "EXTRA" ? (hasExtra ? "EXTRA" : "LIVING") : GROUP_KEYS.includes(g) ? g : fallback);
   const list = BUILTIN.map((c) => {
     const o = ov[c.key] || {};
     const label = String(o.label || "").trim() || c.short;
-    return { key: c.key, label: o.emoji ? `${o.emoji} ${label}` : label, paced: typeof o.paced === "boolean" ? o.paced : c.paced };
+    return { key: c.key, label: o.emoji ? `${o.emoji} ${label}` : label, paced: typeof o.paced === "boolean" ? o.paced : c.paced, group: groupOf(o.group, c.group) };
   });
   const seen = new Set();
   ((cfg && Array.isArray(cfg.custom) && cfg.custom) || []).forEach((c) => {
@@ -143,7 +148,7 @@ function buildCategories(cfg) {
     const label = String(c.label || "").trim();
     if (!label) return;
     seen.add(c.key);
-    list.push({ key: c.key, label: c.emoji ? `${c.emoji} ${label}` : label, paced: c.paced !== false });
+    list.push({ key: c.key, label: c.emoji ? `${c.emoji} ${label}` : label, paced: c.paced !== false, group: groupOf(c.group, "LIVING") });
   });
   return list;
 }
@@ -235,6 +240,8 @@ function summarize({ defaultBudget, monthBudget, catConfig, txs, prevTxs = [], f
   const base = { ...(defaultBudget || {}) };
   MONTH_ONLY.forEach((k) => { base[k] = 0; });
   const budget = { ...base, ...(monthBudget || {}) };
+  // 📦 그 달 예산을 따로 정한 달은 묶음 예산도 그 달 것만 (없으면 0 · 앱과 같게)
+  if (monthBudget) GROUP_KEYS.forEach((g) => { budget[`grp_${g}`] = num(monthBudget[`grp_${g}`]); });
   const cats = buildCategories(catConfig);
   const reserveFrom = new Set(((catConfig && Array.isArray(catConfig.reserveFrom) && catConfig.reserveFrom) || [])
     .filter((k) => k !== RESERVE_KEY && !OUTSIDE_ALLOWANCE.includes(k) && cats.some((c) => c.key === k)));
@@ -278,24 +285,41 @@ function summarize({ defaultBudget, monthBudget, catConfig, txs, prevTxs = [], f
   // 💰 예비비 줄은 예비비에서 쓰는 항목까지 합쳐서, 그 항목들은 따로 줄을 안 만들어요
   const reserveSpent = usage[RESERVE_KEY] + [...reserveFrom].reduce((s, k) => s + usage[k], 0);
   const pooled = (k) => (k === RESERVE_KEY ? reserveSpent : usage[k]);
+  // 📦 묶음 예산: 나머지 = 묶음 예산 − 세부 예산 (경조사비는 묶음 밖) · 한 항목이 넘쳐도 묶음 안에서 메워져요
+  const groupNames = Object.fromEntries(((catConfig && Array.isArray(catConfig.groups) && catConfig.groups) || [])
+    .filter((g) => g && GROUP_KEYS.includes(g.key) && String(g.label || "").trim()).map((g) => [g.key, String(g.label).trim()]));
+  const plans = GROUP_KEYS.map((g) => {
+    const set = num(budget[`grp_${g}`]);
+    if (set <= 0) return null;
+    const members = cats.filter((c) => c.group === g && !OUTSIDE_ALLOWANCE.includes(c.key));
+    const subTotal = members.reduce((s, c) => s + bud(c.key), 0);
+    const units = members.filter((c) => !reserveFrom.has(c.key)).map((c) => c.key);
+    return { group: g, name: groupNames[g] || GROUP_NAMES[g] || g, budget: Math.max(set, subTotal), remainder: Math.max(0, set - subTotal), units, remainderKeys: units.filter((k) => bud(k) <= 0) };
+  }).filter(Boolean);
+  const onRemainder = new Set(plans.flatMap((p) => p.remainderKeys));
+  const inPlan = new Set(plans.flatMap((p) => p.units));
   const catRows = cats
-    .filter((c) => !reserveFrom.has(c.key))
+    .filter((c) => !reserveFrom.has(c.key) && !onRemainder.has(c.key))
     .map((c) => ({ ...c, spent: pooled(c.key), budget: bud(c.key) }))
+    // 📦 나머지는 묶음마다 한 줄 ("생활 나머지")
+    .concat(plans.filter((p) => p.remainderKeys.length).map((p) => ({ key: `grp_${p.group}`, label: `${p.name} 나머지`, paced: false, spent: p.remainderKeys.reduce((s, k) => s + pooled(k), 0), budget: p.remainder })))
     .filter((c) => c.spent !== 0 || c.budget > 0)
     .map((c) => ({ ...c, pct: c.budget > 0 ? (c.spent / c.budget) * 100 : c.spent > 0 ? 100 : 0, status: statusOf(c.spent, c.budget, c.paced) }))
     // 초과 → 빠름 → 사용률 높은 순
     .sort((a, b) => ({ over: 0, fast: 1, ok: 2 }[a.status] - { over: 0, fast: 1, ok: 2 }[b.status]) || b.pct - a.pct);
 
-  const varBudgetAll = cats.reduce((s, c) => s + bud(c.key), 0);
+  const remainders = plans.reduce((s, p) => s + p.remainder, 0);
+  const varBudgetAll = cats.reduce((s, c) => s + bud(c.key), 0) + remainders;
   // 남은 돈 · 사용률은 경조사비를 빼고 (앱의 가용 예산 · 한마디와 같은 기준)
-  const varBudget = cats.filter((c) => !OUTSIDE_ALLOWANCE.includes(c.key)).reduce((s, c) => s + bud(c.key), 0);
+  const varBudget = cats.filter((c) => !OUTSIDE_ALLOWANCE.includes(c.key)).reduce((s, c) => s + bud(c.key), 0) + remainders;
   const fixed = FIXED_KEYS.reduce((s, k) => s + num(budget[k]), 0) + recurringPosted + recurringPending;
   const income = num(budget.income);
-  const projectedVariable = cats.reduce((s, c) => (reserveFrom.has(c.key) ? s : s + Math.max(bud(c.key), pooled(c.key))), 0);
+  const projectedVariable = plans.reduce((s, p) => s + Math.max(p.budget, p.units.reduce((t, k) => t + pooled(k), 0)), 0)
+    + cats.reduce((s, c) => (reserveFrom.has(c.key) || inPlan.has(c.key) ? s : s + Math.max(bud(c.key), pooled(c.key))), 0);
   const plannedSavings = income - fixed - varBudgetAll;
   const projectedSavings = income - fixed - projectedVariable;
 
-  const paced = cats.filter((c) => c.paced);
+  const paced = cats.filter((c) => c.paced && !onRemainder.has(c.key));
   const pacedSpent = paced.reduce((s, c) => s + usage[c.key], 0);
   const pacedBudget = paced.reduce((s, c) => s + bud(c.key), 0);
   const pct = varBudget > 0 ? (spent / varBudget) * 100 : spent > 0 ? 999 : 0;

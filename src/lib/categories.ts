@@ -14,7 +14,12 @@ export const ZERO_BUDGET = {
   livingEvents: 0,
   livingReserve: 0,
   essentialConsumables: 0,
-  essentialClothing: 0
+  essentialClothing: 0,
+  // 📦 묶음 예산 (v3.1): 0이면 묶음 예산 없이 항목 합계 그대로
+  grp_FOOD: 0,
+  grp_LIVING: 0,
+  grp_ESSENTIALS: 0,
+  grp_EXTRA: 0
 };
 /** 기본 항목 + 직접 추가한 항목(c_로 시작하는 키)의 예산 */
 export type Budget = typeof ZERO_BUDGET & { [key: string]: number };
@@ -343,5 +348,66 @@ export function normalizeBudget(raw: unknown): Budget {
 }
 
 export const fixedTotalOf = (b: Budget) => b.fixedLoan + b.fixedMaintenance + b.fixedEvents;
-export const variableBudgetOf = (b: Budget) => CATEGORIES.reduce((s, c) => s + budgetOf(b, c.key), 0);
+
+// ── 📦 묶음 예산 (v3.1 · 12/15 태형: A안) ──
+// 묶음(생활 · 예비비 …)에 예산을 잡고, 그 밑 항목엔 세부 예산을 적을 수 있어요.
+// 세부 예산을 안 적은 항목은 묶음의 '나머지'를 같이 써요 (💰 예비비와 같은 방식).
+// 한 항목이 넘쳐도 묶음 안에서 메워져요: 예상 저축액은 묶음 단위로 max(묶음 예산, 묶음에서 쓴 돈).
+// ✉️ 경조사비는 그 달에만 · 가용 예산 밖이라 묶음 예산에 안 들어가요.
+/** 묶음 예산 키 (예산 문서에 grp_LIVING처럼) */
+export const groupBudgetKey = (g: string) => `grp_${g}`;
+export const groupBudgetOf = (b: Budget, g: string) => Number(b[groupBudgetKey(g)]) || 0;
+/** 묶음 예산에 들어가는 항목 (경조사비처럼 가용 예산 밖인 항목은 빼요) */
+export const groupMembers = (g: string) => CATEGORIES.filter((c) => c.group === g && !OUTSIDE_ALLOWANCE.includes(c.key));
+
+export interface GroupPlan {
+  group: GroupKey;
+  /** 적어둔 묶음 예산 */
+  set: number;
+  /** 세부 예산 합계 */
+  subTotal: number;
+  /** 실제로 쓰는 묶음 예산 = max(묶음 예산, 세부 예산 합계) */
+  budget: number;
+  /** 나머지 = 묶음 예산 − 세부 예산 (세부 예산이 없는 항목이 같이 써요) */
+  remainder: number;
+  /** 세부 예산이 넘치는 만큼 (예산 설정 경고용) */
+  overSet: number;
+  /** 나머지를 쓰는 항목 (세부 예산 없음 · 예비비에서 쓰는 항목은 예비비 쪽으로) */
+  remainderKeys: string[];
+  /** 이 묶음의 지출을 세는 항목 (예비비에서 쓰는 항목은 예비비 쪽으로) */
+  units: string[];
+}
+/** 묶음 예산이 있으면 그 계획, 없으면 null (= 예전처럼 항목 합계) */
+export function groupPlanOf(b: Budget, g: string): GroupPlan | null {
+  const set = groupBudgetOf(b, g);
+  if (set <= 0) return null;
+  const members = groupMembers(g);
+  const subTotal = members.reduce((t, c) => t + budgetOf(b, c.key), 0);
+  const units = members.filter((c) => !reserveMembers.has(c.key)).map((c) => c.key);
+  return {
+    group: g as GroupKey, set, subTotal,
+    budget: Math.max(set, subTotal),
+    remainder: Math.max(0, set - subTotal),
+    overSet: Math.max(0, subTotal - set),
+    remainderKeys: units.filter((k) => budgetOf(b, k) <= 0),
+    units
+  };
+}
+/** 묶음 예산 계획 전부 (묶음 예산이 있는 묶음만) */
+export const groupPlansOf = (b: Budget): GroupPlan[] => GROUPS.map((g) => groupPlanOf(b, g.key)).filter((p): p is GroupPlan => !!p);
+/** 이 항목이 쓰는 나머지 (세부 예산 없이 묶음 나머지를 쓰면 그 계획) */
+export function remainderPlanFor(b: Budget, key: string): GroupPlan | null {
+  const c = CATEGORY_MAP[key];
+  const plan = c ? groupPlanOf(b, c.group) : null;
+  return plan && plan.remainderKeys.includes(key) ? plan : null;
+}
+/** 묶음의 예산: 묶음 예산이 있으면 그것, 없으면 항목 합계 (경조사비 포함 여부는 includeOutside) */
+export function groupBudgetTotal(b: Budget, g: string, includeOutside = false): number {
+  const plan = groupPlanOf(b, g);
+  const outside = includeOutside ? CATEGORIES.filter((c) => c.group === g && OUTSIDE_ALLOWANCE.includes(c.key)).reduce((t, c) => t + budgetOf(b, c.key), 0) : 0;
+  return (plan ? plan.budget : groupMembers(g).reduce((t, c) => t + budgetOf(b, c.key), 0)) + outside;
+}
+/** 변동지출 예산 = 항목 예산 합계 + 묶음마다 나머지 */
+export const variableBudgetOf = (b: Budget) =>
+  CATEGORIES.reduce((s, c) => s + budgetOf(b, c.key), 0) + groupPlansOf(b).reduce((s, p) => s + p.remainder, 0);
 export const plannedSavingsOf = (b: Budget) => b.income - fixedTotalOf(b) - variableBudgetOf(b);
