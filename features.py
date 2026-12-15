@@ -1,0 +1,426 @@
+import asyncio, os
+from playwright.async_api import async_playwright
+# v2.8.61 화면 점검: 항목별 내역 · 무지출 날짜 내역 · 도넛 · 한 줄 문구 · 지난 달 목표
+URL = os.environ.get("BUJA_URL", "http://localhost:4173/")
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "out"); os.makedirs(OUT, exist_ok=True)
+LAUNCH = {"args": ["--no-sandbox"], **({"executable_path": os.environ["CHROME"]} if os.environ.get("CHROME") else {})}
+ok_all = True
+def log(name, ok, info=""):
+    global ok_all; ok_all &= bool(ok); print(("✅" if ok else "❌"), name, info, flush=True)
+
+SEED = """() => { const S=window.__store, B='ledgers/shared_household/';
+  S.set(B+'profiles/u1',{name:'태형', prefs:{periodMode:'month'}}); S.set(B+'profiles/u2',{name:'경은'});
+  S.set(B+'config/defaultBudget',{income:4000000, foodIngredients:400000, foodDining:300000, foodCafe:100000, livingTransport:150000, livingOther:200000});
+  const now=new Date(), ym=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0'), d=(n)=>ym+'-'+String(n).padStart(2,'0');
+  // 15일엔 기본 휴대폰 요금(15일)이 앱을 열자마자 기록되면서 처음 예산으로 이 달 예산을 박아둬요 → 지우고 위 기본 예산을 쓰게
+  S.delete(B+'months/'+ym);
+  const add=(id,day,cat,amt,extra={})=>S.set(B+'transactions/'+id,{date:d(day),yearMonth:ym,category:cat,amount:amt,memo:id,spender:'태형',createdBy:'u1',createdAt:day*1000,...extra});
+  add('마트',2,'foodIngredients',52000); add('카페',2,'foodCafe',6500); add('치킨',3,'foodDining',28000);
+  add('지하철',3,'livingTransport',1450); add('회사점심',3,'foodDining',12000,{company:true}); add('다이소',5,'livingOther',8000);
+  S.set(B+'goals/btc',{name:'비트코인', emoji:'📈', target:10000000, saved:500000, history:[{at:new Date(ym+'-03').getTime(),amount:500000}], createdAt:new Date(ym+'-01').getTime()});
+  const w=new Date(now.getTime()-7*86400000), d7=w.getFullYear()+'-'+String(w.getMonth()+1).padStart(2,'0')+'-'+String(w.getDate()).padStart(2,'0');
+  S.set(B+'lottery/bomb_'+d7, {date:d7, uid:'u2', name:'경은', tier:'bomb', revealed:true, createdAt:w.getTime()});
+  window.__fire(); }"""
+
+async def main(width=390):
+    async with async_playwright() as p:
+        b = await p.chromium.launch(**LAUNCH)
+        ctx = await b.new_context(viewport={"width":width,"height":844}, device_scale_factor=2)
+        pg = await ctx.new_page(); pg.set_default_timeout(5000)
+        errs=[]; pg.on("pageerror", lambda e: errs.append(str(e)))
+        # 달 초(1~6일)엔 시험용 날짜(2·3·5일)가 아직 안 와서, 날짜를 이번 달 20일 낮으로 맞춰요
+        import datetime as _dt
+        _n = _dt.datetime.now()
+        if _n.day < 7: await pg.clock.set_system_time(_dt.datetime(_n.year, _n.month, 20, 12, 0))
+        await pg.goto(URL); await pg.wait_for_timeout(1500)
+        await pg.evaluate(SEED); await pg.wait_for_timeout(800)
+        tag=str(width)
+        # 🧭 v3 아래 탭: 항목별 예산 · 도넛은 분석 › 예산, 가용 예산 · 무지출 · 목표는 홈, 설정은 나
+        async def tab(name, sub=None):
+            await pg.locator(f"[data-tab={name}]").click(); await pg.wait_for_timeout(350)
+            if sub: await pg.locator(f"[data-sub={sub}]").click(); await pg.wait_for_timeout(350)
+        await tab("analysis", "budget")
+
+        # 1. 덜 썼어요 👍 한 줄
+        card = pg.locator(".category-donut").first
+        await card.scroll_into_view_if_needed(); await pg.wait_for_timeout(300)
+        await pg.locator(".category-donut").first.locator("xpath=ancestor::section[1]").screenshot(path=f"{OUT}/{tag}_donut.png")
+        log("도넛 보임", await pg.locator(".category-donut .donut-seg").count() >= 4, str(await pg.locator(".category-donut .donut-seg").count()))
+        pct = await pg.locator(".category-donut span.text-xl").inner_text()
+        exp = await pg.evaluate("""() => { const t=document.querySelector('.category-donut .donut-sub').textContent; return t; }""")
+        log("도넛 가운데 퍼센트 · 쓴 돈/예산", pct.strip().endswith("%") and "/" in exp, pct+" "+exp)
+
+        # 🍩 넣고 빼기: 이름을 누르면 빠지고(회색) 다시 누르면 들어가요 · 계정에 저장
+        sub0 = await pg.locator(".category-donut .donut-sub").inner_text()
+        bchip = pg.locator(".category-donut .donut-budget")
+        btxt = await bchip.inner_text()
+        # v3.0.91: 줄 이름이 '남은 예산', 칸엔 "○원 남음" (넘으면 "없음 · ○원 넘었어요")
+        blabel = await pg.locator(".category-donut .donut-budget-label").inner_text()
+        log("남은 예산 줄: ○원 남음 / 넘었어요", "남은" in blabel and any(x in btxt for x in ["남음", "넘었어요"]), f"{blabel.replace(chr(10),' ')} | {btxt}")
+        pct_with = await pg.locator(".donut-chip", has_text="식재료").inner_text()
+        await bchip.click(); await pg.wait_for_timeout(300)
+        pct_without = await pg.locator(".donut-chip", has_text="식재료").inner_text()
+        center = await pg.locator(".category-donut .donut-sub").inner_text()
+        flag = await pg.evaluate("()=>window.__store.get('ledgers/shared_household/profiles/u1').prefs?.donutBudget")
+        num = lambda t: int(''.join(ch for ch in t.split()[-1] if ch.isdigit()) or 0)
+        log("예산 빼면 식재료 비율이 커지고(쓴 돈 대비) 가운데는 쓴 돈", num(pct_without) > num(pct_with) and "쓴 돈" in center and flag is False, f"{pct_with} → {pct_without} / {center!r}")
+        await pg.locator(".category-donut .donut-budget-label").click(); await pg.wait_for_timeout(300)
+        log("예산 이름 눌러 다시 넣기", await bchip.get_attribute("aria-pressed")=="true")
+        sub0 = await pg.locator(".category-donut .donut-sub").inner_text()
+        chip = pg.locator(".donut-chip", has_text="식재료")
+        await chip.click(); await pg.wait_for_timeout(300)
+        off = await chip.get_attribute("aria-pressed")
+        sub1 = await pg.locator(".category-donut .donut-sub").inner_text()
+        saved = await pg.evaluate("()=>window.__store.get('ledgers/shared_household/profiles/u1').prefs?.donutPick||null")
+        log("식재료 빼기 → 회색 · 합계 바뀜 · 계정 저장", off=="false" and sub0!=sub1 and saved is not None and "foodIngredients" not in saved, f"{sub0!r}→{sub1!r}")
+        # 📱 통신비는 예산 없이 정기 결제(휴대폰 요금)로만 나가요: 도넛엔 없고, 항목별 예산 줄엔 정기 결제 금액 (v3.0.93)
+        tel_row = pg.locator(".budget-row", has_text="통신비")
+        tel_txt = (await tel_row.first.inner_text()) if await tel_row.count() else ""
+        log("통신비: 도넛엔 없고 줄엔 🔁 정기 결제 55,000원", await pg.locator(".donut-chip", has_text="통신비").count() == 0 and "정기 결제" in tel_txt and "55,000" in tel_txt, tel_txt.replace("\n"," / "))
+        tel = pg.locator(".donut-chip", has_text="의류")
+        was = await tel.get_attribute("aria-pressed")
+        await tel.click(); await pg.wait_for_timeout(300)
+        now_ = await tel.get_attribute("aria-pressed"); log("예산 없는 의류 넣고 빼기 (누를 때마다 바뀜)", was != now_, f"{was}→{now_}")
+        await pg.locator(".donut-group", has_text="식비").click(); await pg.wait_for_timeout(300)
+        food = await pg.evaluate("()=>[...document.querySelectorAll('.donut-chip')].filter(b=>/식재료|외식|카페/.test(b.textContent)).map(b=>b.getAttribute('aria-pressed'))")
+        log("식비 묶음 누르면 묶음째", all(x=="true" for x in food) or all(x=="false" for x in food), str(food))
+        await pg.evaluate("()=>{const S=window.__store,k='ledgers/shared_household/profiles/u1',v=S.get(k);const p={...(v.prefs||{})};delete p.donutPick;delete p.donutBudget;S.set(k,{...v,prefs:p});window.__fire();}")
+        await pg.wait_for_timeout(400)
+        await pg.locator(".category-donut").first.screenshot(path=f"{OUT}/{tag}_donut2.png")
+
+        # 📊 분석 탭 항목별 예산: 이번 주 / 이번 달 (홈의 하루 · 이번 주 · 이번 달과 따로 · 처음엔 이번 달)
+        row = lambda: pg.locator(".budget-row", has_text="식재료").first.inner_text()
+        mode0 = await pg.evaluate("()=>window.__store.get('ledgers/shared_household/profiles/u1').prefs?.periodMode||null")
+        m_txt = await row(); m_lab = await pg.locator(".budget-scope").inner_text()
+        await pg.get_by_role("button", name="이번 주", exact=True).first.click(); await pg.wait_for_timeout(400)
+        w_txt = await row(); w_lab = await pg.locator(".budget-scope").inner_text()
+        mode1 = await pg.evaluate("()=>window.__store.get('ledgers/shared_household/profiles/u1').prefs?.periodMode||null")
+        log("항목별: 처음엔 이번 달 · 이번 주로 바꿔도 홈 가용 예산은 그대로", "월" in m_lab and "이번 주" in w_lab and m_txt != w_txt and mode0 == mode1, f"{m_lab}/{w_lab} mode {mode0}→{mode1} | {m_txt.splitlines()[-2:]} → {w_txt.splitlines()[-2:]}")
+        await pg.locator(".category-donut").first.screenshot(path=f"{OUT}/{tag}_donut_day.png")
+        await pg.locator(".budget-scope").locator("xpath=ancestor::section[1]").locator("button[data-seg]").last.click(); await pg.wait_for_timeout(400)
+
+        # 4. 항목 누르면 그 항목 기록
+        await pg.locator(".budget-row", has_text="외식").first.click(); await pg.wait_for_timeout(500)
+        dlg = pg.locator("[role=dialog]")
+        t = await dlg.inner_text()
+        log("외식 내역: 치킨만 (회사 점심은 빼요)", "치킨" in t and "회사점심" not in t and "마트" not in t, t[:80].replace("\n"," "))
+        await pg.screenshot(path=f"{OUT}/{tag}_cat_sheet.png")
+        await dlg.locator(".tx-row", has_text="치킨").first.click(); await pg.wait_for_timeout(500)
+        log("기록 누르면 고치기 창", await pg.locator("[role=dialog] input[value='치킨'], [role=dialog] input[value='28,000']").count() > 0)
+        await pg.keyboard.press("Escape"); await pg.wait_for_timeout(800)
+        d = pg.locator("[role=dialog]")
+        log("닫으면 내역으로 돌아가요", await d.count()==1 and "외식 · 배달 내역" in await d.inner_text(), str(await d.count()))
+        for _ in range(3):
+            if await pg.locator("[role=dialog]").count()==0: break
+            await pg.keyboard.press("Escape"); await pg.wait_for_timeout(350)
+
+        # 묶음 배지
+        await pg.locator(".budget-group").first.click(); await pg.wait_for_timeout(400)
+        t = await pg.locator("[role=dialog]").inner_text()
+        log("식비 묶음 내역: 마트·카페·치킨", all(x in t for x in ["마트","카페","치킨"]) and "지하철" not in t)
+        await pg.keyboard.press("Escape"); await pg.wait_for_timeout(400)
+
+        # 도넛 조각/범례 누르기
+        await pg.locator(".category-donut .donut-seg").first.dispatch_event("click"); await pg.wait_for_timeout(400)
+        log("도넛 조각 누르면 내역", await pg.locator("[role=dialog]").count()==1)
+        await pg.keyboard.press("Escape"); await pg.wait_for_timeout(400)
+
+        # 5. 무지출 달력 날짜 누르기 (홈)
+        await tab("home")
+        day3 = pg.locator(".nospend-day").nth(2)
+        await day3.scroll_into_view_if_needed(); await day3.click(); await pg.wait_for_timeout(400)
+        t = await pg.locator("[role=dialog]").inner_text()
+        log("3일 내역: 치킨·지하철 + 회사 별도", "치킨" in t and "지하철" in t and "회사" in t and "마트" not in t, t[:120].replace("\n"," "))
+        await pg.screenshot(path=f"{OUT}/{tag}_day_sheet.png")
+        await pg.keyboard.press("Escape"); await pg.wait_for_timeout(400)
+        await pg.locator(".nospend-day").nth(3).click(); await pg.wait_for_timeout(400)
+        t = await pg.locator("[role=dialog]").inner_text()
+        log("4일 빈 날: 쓴 돈 없음", "쓴 돈이 없어요" in t)
+        await pg.keyboard.press("Escape"); await pg.wait_for_timeout(400)
+
+        # 💣 금지 띠: 복권 창 대신 폭탄 · 눈물
+        await pg.evaluate("window.scrollTo(0,0)")
+        strip = pg.locator(".ban-strip")
+        if await strip.count():
+            await strip.first.click(); await pg.wait_for_timeout(250)
+            rain = await pg.locator(".emoji-rain").count(); dlg = await pg.locator("[role=dialog]").count()
+            log("금지 띠 → 폭탄 비 · 창 안 열림", rain > 0 and dlg == 0, f"rain={rain} dialog={dlg}")
+        else:
+            print("  (금지 띠 없음 · 건너뜀)")
+        # 3. 문구
+        basis = await pg.evaluate("()=>[...document.querySelectorAll('.allowance-diff > span:first-child')].map(e=>e.textContent)")
+        log("예산보다 문구", any(" 지출 예산보다" in b for b in basis) and any("식비 예산보다" in b for b in basis), str(basis))
+        # 🏠 변동지출 · 식비 칸을 누르면 그 기간에 쓴 내역 (회사 돈은 빼고) · ? 는 계산 방법 그대로
+        await pg.get_by_role("button", name="식비 쓴 내역 보기").click(); await pg.wait_for_timeout(500)
+        t = await pg.locator("[role=dialog]").inner_text()
+        log("식비 칸 → 식비 내역 (마트 · 카페 · 치킨, 회사 점심 · 지하철 빼고)", all(x in t for x in ["식비 내역","마트","카페","치킨"]) and "회사점심" not in t and "지하철" not in t, t[:90].replace("\n"," "))
+        await pg.screenshot(path=f"{OUT}/{tag}_allowance_food.png")
+        await pg.keyboard.press("Escape"); await pg.wait_for_timeout(400)
+        await pg.get_by_role("button", name="지출 쓴 내역 보기", exact=True).click(); await pg.wait_for_timeout(500)
+        t = await pg.locator("[role=dialog]").inner_text()
+        log("지출 칸 → 지하철 · 다이소까지", all(x in t for x in ["지출 내역","지하철","다이소","치킨"]) and "회사점심" not in t, t[:90].replace("\n"," "))
+        await pg.keyboard.press("Escape"); await pg.wait_for_timeout(400)
+        # ✉️ 경조사비는 변동지출 칸에서 빼고 아래 한 줄로 따로
+        spent0 = await pg.get_by_role("button", name="지출 쓴 내역 보기", exact=True).inner_text()
+        await pg.evaluate("""()=>{const S=window.__store,B='ledgers/shared_household/',n=new Date(),p=x=>String(x).padStart(2,'0'),ym=n.getFullYear()+'-'+p(n.getMonth()+1);
+          S.set(B+'transactions/events1',{date:ym+'-03',yearMonth:ym,category:'livingEvents',amount:600000,memo:'결혼식',spender:'공동',createdBy:'u1',createdAt:3000});window.__fire();}""")
+        await pg.wait_for_timeout(500)
+        spent1 = await pg.get_by_role("button", name="지출 쓴 내역 보기", exact=True).inner_text()
+        line = await pg.locator(".outside-allowance").inner_text() if await pg.locator(".outside-allowance").count() else ""
+        log("✉️ 경조사비 60만: 변동지출 칸 그대로 · 아래 한 줄로 따로", spent0 == spent1 and "경조사비" in line and "600,000" in line and "💐" not in line, line.replace("\n"," "))
+        await pg.locator(".allowance").first.locator("xpath=ancestor::section[1]").screenshot(path=f"{OUT}/{tag}_outside.png")
+        await pg.locator(".outside-allowance").click(); await pg.wait_for_timeout(500)
+        t = await pg.locator("[role=dialog]").inner_text()
+        log("경조사비 줄 → 경조사비 내역", "결혼식" in t, t[:60].replace("\n"," "))
+        await pg.keyboard.press("Escape"); await pg.wait_for_timeout(400)
+        await pg.evaluate("()=>{window.__store.delete('ledgers/shared_household/transactions/events1');window.__fire();}")
+        await pg.wait_for_timeout(400)
+        await pg.get_by_role("button", name="계산 방법").first.click(); await pg.wait_for_timeout(300)
+        log("? 는 계산 방법 (창 안 열림)", await pg.locator("[role=dialog]").count()==0 and await pg.get_by_text("이렇게 계산해요").count()==1)
+        await pg.get_by_role("button", name="계산 방법").first.click(); await pg.wait_for_timeout(300)
+
+        # 🔔 알림 켜짐은 계정 하나로: 다른 기기에서 켜면 이 기기도 켜짐 + '이 기기에서도 받기'
+        await pg.evaluate("()=>{const S=window.__store,k='ledgers/shared_household/profiles/u1',v=S.get(k);S.set(k,{...v,prefs:{...(v.prefs||{}),pushOn:true}});window.__fire();}")
+        await pg.wait_for_timeout(400)
+        await tab("me"); await pg.wait_for_timeout(300)
+        sw = pg.locator("#notifyRow [role=switch]")
+        if await sw.count():
+            log("다른 기기에서 켠 알림 → 여기도 켜짐 · 이 기기에서도 받기", await sw.get_attribute("aria-checked")=="true" and await pg.locator("#pushHereBtn").count()==1)
+            await sw.click(); await pg.wait_for_timeout(600)
+            v = await pg.evaluate("()=>window.__store.get('ledgers/shared_household/profiles/u1').prefs.pushOn")
+            log("여기서 끄면 계정도 꺼짐", v is False and await sw.get_attribute("aria-checked")=="false", str(v))
+        else:
+            print("  (알림 스위치 없음 · 건너뜀)")
+        for _ in range(3):
+            if await pg.locator("[role=dialog]").count()==0: break
+            await pg.keyboard.press("Escape"); await pg.wait_for_timeout(350)
+
+        # 1. 덜 썼어요 줄바꿈 (홈)
+        await tab("home")
+        lines = await pg.evaluate("""() => { const el=document.querySelector('.allowance-diff .flex'); if(!el) return 'none'; const r=el.getBoundingClientRect(), box=el.closest('.allowance-diff').parentElement.getBoundingClientRect(); return {h:r.height, text:el.textContent, spill: Math.round(r.right-box.right)}; }""")
+        log("덜/더 썼어요 한 줄 · 칸 밖으로 안 넘침", lines!='none' and (lines['h'] < 24 or width < 360) and lines['spill'] <= 0, str(lines))
+        await pg.evaluate("window.scrollTo(0,0)"); await pg.wait_for_timeout(200)
+        await pg.screenshot(path=f"{OUT}/{tag}_top.png")
+        w = await pg.evaluate("document.documentElement.scrollWidth - window.innerWidth")
+        log("가로 넘침 없음", w <= 1, str(w))
+
+        # 저장 두 번 시작 막기 (키보드 엔터 + 기록하기를 같이 누름 → 방금 저장한 기록 때문에 "같은 지출" 창이 떴어요)
+        await pg.get_by_role("button", name="지출 기록").click(); await pg.wait_for_timeout(400)
+        await pg.fill("#expenseAmount","7777"); await pg.fill("#expenseMemo","두번누름")
+        await pg.locator("button[type=submit][form=expenseForm]").click(); await pg.press("#expenseMemo","Enter")
+        await pg.wait_for_timeout(900)
+        warned = await pg.locator("[role=alertdialog]").count()
+        if warned: await pg.locator("[role=alertdialog] button", has_text="취소").click(); await pg.wait_for_timeout(400)
+        n = await pg.evaluate("()=>[...window.__store.values()].filter(v=>v&&v.memo==='두번누름').length")
+        log("기록하기 + 엔터: 한 건만 · 같은 지출 창 안 뜸", n==1 and not warned, f"saved={n} warned={warned}")
+        for _ in range(3):
+            if await pg.locator("[role=dialog]").count()==0: break
+            await pg.keyboard.press("Escape"); await pg.wait_for_timeout(350)
+        # 진짜 같은 지출: 취소하면 안 저장 · 다시 눌러 '그래도 추가'하면 저장 (잠금이 풀리는지)
+        await pg.get_by_role("button", name="지출 기록").click(); await pg.wait_for_timeout(400)
+        await pg.fill("#expenseAmount","7777"); await pg.fill("#expenseMemo","두번누름")
+        sub = pg.locator("button[type=submit][form=expenseForm]")
+        await sub.click(); await pg.wait_for_timeout(400)
+        await pg.locator("[role=alertdialog] button", has_text="취소").click(); await pg.wait_for_timeout(300)
+        n1 = await pg.evaluate("()=>[...window.__store.values()].filter(v=>v&&v.memo==='두번누름').length")
+        await sub.click(); await pg.wait_for_timeout(400)
+        await pg.locator("[role=alertdialog] button", has_text="그래도 추가").click(); await pg.wait_for_timeout(700)
+        n2 = await pg.evaluate("()=>[...window.__store.values()].filter(v=>v&&v.memo==='두번누름').length")
+        log("같은 지출: 취소 → 안 저장, 다시 '그래도 추가' → 저장", n1==1 and n2==2, f"{n1}→{n2}")
+        for _ in range(3):
+            if await pg.locator("[role=dialog]").count()==0: break
+            await pg.keyboard.press("Escape"); await pg.wait_for_timeout(350)
+
+        # 🏢 경은 지출에도 회사 돈 (공동이면 안 보여요)
+        await pg.get_by_role("button", name="지출 기록").click(); await pg.wait_for_timeout(400)
+        await pg.fill("#expenseAmount","9000"); await pg.fill("#expenseMemo","경은회사점심")
+        dlg = pg.locator("[role=dialog]")
+        await dlg.get_by_role("button", name="공동", exact=True).click(); await pg.wait_for_timeout(150)
+        hidden_shared = await dlg.get_by_role("switch", name="회사 돈").count() == 0
+        await dlg.get_by_role("button", name="경은", exact=True).click(); await pg.wait_for_timeout(150)
+        await dlg.get_by_role("switch", name="회사 돈").click()
+        await pg.locator("button[type=submit][form=expenseForm]").click(); await pg.wait_for_timeout(900)
+        v = await pg.evaluate("()=>[...window.__store.values()].find(v=>v&&v.memo==='경은회사점심')")
+        log("경은 회사 돈 저장 · 공동엔 스위치 없음", v and v.get("company") is True and v.get("spender")=="경은" and hidden_shared, str(v and {k: v[k] for k in ("spender","company")}))
+        for _ in range(3):
+            if await pg.locator("[role=dialog]").count()==0: break
+            await pg.keyboard.press("Escape"); await pg.wait_for_timeout(350)
+
+        # 🧾 금액 · 항목이 보이는 곳은 눌러서 내역 (분석 › 비교 · 흐름 · 예산 · 결산 › 연간 결산)
+        async def closeall():
+            for _ in range(4):
+                if await pg.locator("[role=dialog]").count()==0: break
+                await pg.keyboard.press("Escape"); await pg.wait_for_timeout(350)
+        await tab("analysis", "compare")
+        r = pg.locator("button.insight-row", has_text="외식").first
+        if await r.count():
+            await r.click(); await pg.wait_for_timeout(500)
+            t = await pg.locator("[role=dialog]").inner_text()
+            log("비교 › 외식 줄 → 외식 내역 (치킨)", "외식" in t and "내역" in t and "치킨" in t and "회사점심" not in t, t[:70].replace("\n"," "))
+            await closeall()
+        else:
+            log("비교 › 항목 줄이 버튼", False, "button.insight-row 없음")
+        ln = pg.locator("button.insight-line").first
+        if await ln.count():
+            await ln.click(); await pg.wait_for_timeout(500)
+            log("비교 › 문구 → 그 항목 내역", await pg.locator("[role=dialog]").count()==1)
+            await closeall()
+        await tab("analysis", "trend")
+        await pg.locator(".trend-open").first.click(); await pg.wait_for_timeout(500)
+        log("흐름 › 고른 막대 '내역 보기'", await pg.locator("[role=dialog]").count()==1)
+        await closeall()
+        cr = pg.locator("button.compare-row").first
+        if await cr.count():
+            await cr.click(); await pg.wait_for_timeout(500)
+            t = await pg.locator("[role=dialog]").inner_text()
+            log("흐름 › '오늘까지' 줄 → 변동지출 내역", "변동지출 내역" in t, t[:50].replace("\n"," "))
+            await closeall()
+        await tab("analysis", "budget")
+        await pg.locator("button.legend-row", has_text="변동지출").click(); await pg.wait_for_timeout(500)
+        t = await pg.locator("[role=dialog]").inner_text()
+        log("예상 저축액 › 변동지출 → 내역 (회사 점심 빼고)", "변동지출 내역" in t and "치킨" in t and "회사점심" not in t, t[:50].replace("\n"," "))
+        await closeall()
+        # ✉️ 경조사비는 그 달에만 예산: 예산도 없고 안 쓴 달엔 항목별 예산에 줄 없음 · 예산 설정엔 칸 + 안내
+        log("경조사비: 예산 · 지출 없는 달엔 항목별 예산 · 도넛에 없음", await pg.locator(".budget-row", has_text="경조사비").count()==0 and await pg.locator(".donut-chip", has_text="경조사비").count()==0)
+        await pg.get_by_role("button", name="예산 설정").first.click(); await pg.wait_for_timeout(500)
+        hint = await pg.locator("[role=dialog]").inner_text()
+        log("예산 설정: 경조사비 칸 + '다음 달로 안 넘어가요'", await pg.locator("#edit_livingEvents").count()==1 and "다음 달로 안 넘어가요" in hint)
+        # 경조사비 60만 + '다음 달에도' 켠 채 저장 → 이 달엔 60만, 기본 예산엔 0
+        await pg.fill("#edit_livingEvents", "600000"); await pg.locator("[role=dialog] button[type=submit]").last.click(); await pg.wait_for_timeout(800)
+        v = await pg.evaluate("()=>{const S=window.__store,B='ledgers/shared_household/',n=new Date(),ym=n.getFullYear()+'-'+String(n.getMonth()+1).padStart(2,'0');return [S.get(B+'months/'+ym)?.livingEvents, S.get(B+'config/defaultBudget')?.livingEvents]}")
+        log("경조사비 예산은 이 달에만 (기본 예산엔 0)", v[0]==600000 and (v[1] or 0)==0, str(v))
+        await closeall()
+        # 다시 열면 '다음 달에도'는 이 달 예산이 기본과 같으면 켜진 채 (경조사비는 비교에서 빼요)
+        await pg.get_by_role("button", name="예산 설정").first.click(); await pg.wait_for_timeout(500)
+        log("다시 열면: 기본 예산과 같으면 '다음 달에도' 켜짐", await pg.locator("[role=dialog] input[type=checkbox]").is_checked())
+        await pg.fill("#edit_livingEvents", "0"); await pg.locator("[role=dialog] button[type=submit]").last.click(); await pg.wait_for_timeout(800)
+        await closeall()
+        # '다음 달에도'를 끄고 카페 예산만 바꿔 저장 → 다시 열면 꺼진 채 + '이 달은 따로 정해둔 예산'
+        await pg.get_by_role("button", name="예산 설정").first.click(); await pg.wait_for_timeout(500)
+        await pg.fill("#edit_foodCafe", "123000"); await pg.locator("[role=dialog] input[type=checkbox]").uncheck()
+        await pg.locator("[role=dialog] button[type=submit]").last.click(); await pg.wait_for_timeout(800)
+        await closeall()
+        await pg.get_by_role("button", name="예산 설정").first.click(); await pg.wait_for_timeout(500)
+        unchecked = not await pg.locator("[role=dialog] input[type=checkbox]").is_checked()
+        note = await pg.locator(".month-only-note").count()
+        dflt = await pg.evaluate("()=>window.__store.get('ledgers/shared_household/config/defaultBudget').foodCafe")
+        log("이 달만 저장 → 다시 열면 '다음 달에도' 꺼짐 · 안내 · 기본 예산 그대로", unchecked and note==1 and dflt==100000, f"unchecked={unchecked} note={note} default={dflt}")
+        await pg.fill("#edit_foodCafe", "100000"); await pg.locator("[role=dialog] button[type=submit]").last.click(); await pg.wait_for_timeout(800)
+        await closeall()
+        # 🏠 홈 '예산 설정' = 기본 예산 설정 (경조사비 칸 없음 · '12월 예산에도 적용')
+        await tab("home")
+        await pg.locator(".budget-default").click(); await pg.wait_for_timeout(500)
+        title = await pg.locator("[role=dialog] h3").first.inner_text()
+        log("홈 예산 설정 → 기본 예산 설정 (경조사비 칸 대신 안내)", "기본 예산" in title and await pg.locator("#edit_livingEvents").count()==0 and await pg.locator(".month-only-hint").count()==1, title)
+        await pg.fill("#edit_foodCafe", "111000")
+        cb = pg.locator("[role=dialog] input[type=checkbox]")
+        if await cb.is_checked(): await cb.uncheck()
+        await pg.locator("[role=dialog] button[type=submit]").last.click(); await pg.wait_for_timeout(800)
+        v = await pg.evaluate("()=>{const S=window.__store,B='ledgers/shared_household/',n=new Date(),ym=n.getFullYear()+'-'+String(n.getMonth()+1).padStart(2,'0');return [S.get(B+'config/defaultBudget')?.foodCafe, S.get(B+'months/'+ym)?.foodCafe]}")
+        log("기본 예산만 저장 (이 달 예산은 그대로)", v[0]==111000 and v[1]==100000, str(v))
+        await pg.locator(".budget-default").click(); await pg.wait_for_timeout(500)
+        await pg.fill("#edit_foodCafe", "100000")
+        if not await cb.is_checked(): await cb.check()
+        await pg.locator("[role=dialog] button[type=submit]").last.click(); await pg.wait_for_timeout(800)
+        v = await pg.evaluate("()=>{const S=window.__store,B='ledgers/shared_household/',n=new Date(),ym=n.getFullYear()+'-'+String(n.getMonth()+1).padStart(2,'0');return [S.get(B+'config/defaultBudget')?.foodCafe, S.get(B+'months/'+ym)?.foodCafe]}")
+        log("'이 달 예산에도 적용' 켜면 둘 다", v[0]==100000 and v[1]==100000, str(v))
+        await closeall()
+        await tab("analysis", "budget")
+        await tab("analysis", "report")
+        await pg.locator("#openYearBtn").click(); await pg.wait_for_timeout(1500)
+        yc = pg.locator("button.year-cat").first
+        if await yc.count():
+            name = (await yc.inner_text()).split("\n")[0]
+            await yc.click(); await pg.wait_for_timeout(500)
+            t1 = await pg.locator("[role=dialog] h3").first.inner_text()
+            await pg.click("[role=dialog] [aria-label='뒤로']"); await pg.wait_for_timeout(700)
+            t2 = await pg.locator("[role=dialog] h3").first.inner_text()
+            log("연간 결산 › 항목 → 올해 그 항목 내역 → ‹ 뒤로 결산", "내역" in t1 and "결산" in t2, f"{name}: {t1} -> {t2}")
+        else:
+            log("연간 결산 › 항목 줄", False, "year-cat 없음")
+        await closeall()
+        await tab("home")
+
+        # 정기 결제 추가: 버튼 + 엔터 → 규칙 1개
+        await tab("me"); await pg.click("#openRecurringBtn"); await pg.wait_for_timeout(400)
+        await pg.fill("#recMemo","두번구독"); await pg.fill("#recAmount","13900")
+        await pg.click("#recSubmitBtn"); await pg.press("#recAmount","Enter"); await pg.wait_for_timeout(800)
+        n = await pg.evaluate("()=>[...window.__store.entries()].filter(([k,v])=>k.includes('/recurring/')&&v.memo==='두번구독').length")
+        log("정기 결제 버튼 + 엔터: 규칙 1개", n==1, str(n))
+        # 🔁 날짜가 지난 새 정기 결제: '이번 달 것도 지금 기록하기' (v3.0.93)
+        rec_tx = lambda memo: pg.evaluate("(m)=>{const ids=[...window.__store.entries()].filter(([k,v])=>k.includes('/recurring/')&&v.memo===m).map(([k])=>k.split('/').pop()); return [...window.__store.entries()].filter(([k,v])=>k.includes('/transactions/')&&ids.includes(v.recurringId)).length}", memo)
+        await pg.fill("#recMemo","바로구독"); await pg.fill("#recAmount","7000"); await pg.select_option("#recDay","1")
+        pn = pg.locator("#recPostNow")
+        log("날짜 지난 정기 결제: 체크칸 켜진 채", await pn.count()==1 and await pn.is_checked())
+        await pg.click("#recSubmitBtn"); await pg.wait_for_timeout(1200)
+        log("켜고 추가 → 이번 달 것 바로 기록", await rec_tx("바로구독")==1, str(await rec_tx("바로구독")))
+        await pg.fill("#recMemo","건너뛴구독"); await pg.fill("#recAmount","8000"); await pg.select_option("#recDay","2")
+        await pg.locator("#recPostNow").uncheck()
+        await pg.click("#recSubmitBtn"); await pg.wait_for_timeout(1000)
+        card = pg.locator(".rec-rule", has_text="건너뛴구독")
+        log("끄고 추가 → 기록 없음 · '아직 기록 안 됐어요' 안내", await rec_tx("건너뛴구독")==0 and await card.locator(".rec-skipped").count()==1, await card.inner_text() if await card.count() else "")
+        await card.locator(".rec-catchup").click(); await pg.wait_for_timeout(1200)
+        log("지금 기록 → 기록 1건 · 안내 사라짐", await rec_tx("건너뛴구독")==1 and await card.locator(".rec-skipped").count()==0, str(await rec_tx("건너뛴구독")))
+        for _ in range(4):
+            if await pg.locator("[role=dialog]").count()==0: break
+            await pg.keyboard.press("Escape"); await pg.wait_for_timeout(350)
+        # 목표 모으기 두 번 누름 → 한 번만 (홈)
+        await tab("home")
+        before = await pg.evaluate("()=>window.__store.get('ledgers/shared_household/goals/g1').saved")
+        g = pg.locator("button", has_text="신혼여행").filter(has_text="목표까지").first
+        await g.scroll_into_view_if_needed(); await g.click(); await pg.wait_for_timeout(400)
+        await pg.fill("#goalAmount","10000")
+        await pg.locator("#goalDepositBtn").dblclick(); await pg.wait_for_timeout(800)
+        after = await pg.evaluate("()=>window.__store.get('ledgers/shared_household/goals/g1').saved")
+        log("목표 모으기 두 번 눌러도 한 번만", after-before==10000, f"+{after-before}")
+        for _ in range(4):
+            if await pg.locator("[role=dialog]").count()==0: break
+            await pg.keyboard.press("Escape"); await pg.wait_for_timeout(350)
+        await pg.evaluate("window.scrollTo(0,0)")
+
+        # 6. 지난 달: 비트코인은 이번 달부터
+        await pg.get_by_role("button", name="이전 달").first.click(); await pg.wait_for_timeout(1200)
+        body = await pg.locator("body").inner_text()
+        log("지난 달 목표 안내", "부터 모으고 있어요" in body or "저축 목표가 없었어요" in body)
+        g = pg.get_by_text("부터 모으고 있어요").first
+        if await g.count(): await g.scroll_into_view_if_needed(); await pg.screenshot(path=f"{OUT}/{tag}_prev_goals.png")
+        log("페이지 에러 없음", not errs, "; ".join(errs)[:200])
+        await b.close()
+
+async def update_dot():
+    """새 버전: 창이 열려 있으면 빨간 점만 → 닫고 다시 보면 자동 업데이트(새로고침) → 같은 버전으로 또 새로고침하지 않음"""
+    async with async_playwright() as p:
+        b = await p.chromium.launch(**LAUNCH)
+        pg = await (await b.new_context(viewport={"width":390,"height":844}, device_scale_factor=2)).new_page()
+        await pg.goto(URL); await pg.wait_for_timeout(1500)
+        log("평소엔 빨간 점 없음", await pg.locator(".update-dot").count()==0)
+        await pg.route("**/version.json*", lambda r: r.fulfill(status=200, content_type="application/json", body='{"version":"v9.9.99","builtAt":9999999999999}'))
+        # 나 탭(설정 화면)을 열고, 창(검색)을 하나 띄워둬요 → 창이 열려 있으면 새로고침 안 해요
+        await pg.locator("[data-tab=me]").click(); await pg.wait_for_timeout(400)
+        await pg.locator("[data-quick=search]").click(); await pg.wait_for_timeout(600)
+        await pg.evaluate("window.__mark = 1; document.dispatchEvent(new Event('visibilitychange'))"); await pg.wait_for_timeout(1200)
+        log("창이 열려 있으면 새로고침 안 하고 빨간 점만", await pg.evaluate("window.__mark")==1 and await pg.locator(".update-dot").count()==1)
+        log("'새 버전이 나왔어요' 알림", await pg.get_by_text("새 버전(v9.9.99)이 나왔어요").count() > 0)
+        btn = pg.get_by_text("지금 업데이트")
+        log("설정에 업데이트 버튼", await btn.count()==1)
+        for _ in range(3):
+            if await pg.locator("[role=dialog]").count()==0: break
+            await pg.keyboard.press("Escape"); await pg.wait_for_timeout(400)
+        await pg.locator(".update-dot").locator("..").screenshot(path=f"{OUT}/update_dot.png")
+        await pg.evaluate("document.dispatchEvent(new Event('visibilitychange'))"); await pg.wait_for_timeout(3500)
+        reloaded = await pg.evaluate("window.__mark") is None
+        log("창을 닫고 다시 보면 자동 업데이트(새로고침)", reloaded)
+        await pg.evaluate("window.__mark2 = 1"); await pg.wait_for_timeout(2500)
+        log("같은 버전으로 또 새로고침하지 않음 (빨간 점만)", await pg.evaluate("window.__mark2")==1 and await pg.locator(".update-dot").count()==1)
+        # 진짜로 새 버전이 열렸다고 치고: '자동 업데이트됐어요'
+        await pg.unroute("**/version.json*")
+        ver = await pg.evaluate("fetch('./version.json',{cache:'no-store'}).then(r=>r.json()).then(v=>v.version)")
+        await pg.evaluate(f"sessionStorage.setItem('buja_justUpdated', JSON.stringify({{to:'{ver}', auto:true}}))")
+        await pg.reload(); await pg.wait_for_timeout(2000)
+        log("업데이트 뒤 '자동 업데이트됐어요' 알림", await pg.get_by_text("자동 업데이트됐어요").count() > 0, ver)
+        await b.close()
+
+if __name__ == "__main__":
+    asyncio.run(update_dot())
+    for w in (390, 360, 320): asyncio.run(main(w))
+    print("ALL OK" if ok_all else "SOME FAILED")

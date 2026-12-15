@@ -1,0 +1,677 @@
+// Firestore 읽기/쓰기는 전부 이 파일에서. 화면 코드는 여기 함수만 불러요.
+import {
+  addDoc, arrayRemove, arrayUnion, collection, deleteDoc, deleteField, doc, getDoc, getDocs, increment, limit,
+  orderBy, query, runTransaction, setDoc, updateDoc, where, writeBatch, type DocumentData, type WriteBatch
+} from "firebase/firestore";
+import { auth, db } from "../lib/firebase";
+import { asDefaultBudget, MONTH_ONLY, applyCategoryConfig, BUDGET_KEYS, normalizeBudget, normalizeCategory, normalizeSpender, type Budget, type CategoryConfig } from "../lib/categories";
+import { dueDateInMonth, todayStr, todayYm } from "../lib/dates";
+import type { Goal, LotteryTicket, Profile, RecurringRule, Settlement, Transaction } from "../lib/types";
+
+const BASE = "ledgers/shared_household";
+
+/** 우리가 일부러 멈춘 이유(한글 메시지)는 그대로 보여주고, 그 외 오류는 기본 문구로 */
+export function userMessage(err: unknown, fallback: string): string {
+  const m = err instanceof Error ? err.message : "";
+  return /[가-힣]/.test(m) ? m : fallback;
+}
+export const refs = {
+  transactions: () => collection(db, `${BASE}/transactions`),
+  transaction: (id: string) => doc(db, `${BASE}/transactions/${id}`),
+  months: () => collection(db, `${BASE}/months`),
+  month: (ym: string) => doc(db, `${BASE}/months/${ym}`),
+  defaultBudget: () => doc(db, `${BASE}/config/defaultBudget`),
+  recurring: () => collection(db, `${BASE}/recurring`),
+  recurringRule: (id: string) => doc(db, `${BASE}/recurring/${id}`),
+  goals: () => collection(db, `${BASE}/goals`),
+  goal: (id: string) => doc(db, `${BASE}/goals/${id}`),
+  noSpendBest: () => doc(db, `${BASE}/config/noSpendBest`),
+  categories: () => doc(db, `${BASE}/config/categories`),
+  settlements: () => collection(db, `${BASE}/settlements`),
+  profiles: () => collection(db, `${BASE}/profiles`),
+  profile: (uid: string) => doc(db, `${BASE}/profiles/${uid}`),
+  lotteries: () => collection(db, `${BASE}/lottery`),
+  lottery: (id: string) => doc(db, `${BASE}/lottery/${id}`),
+  // 같이 보기: 복권 · 쿠폰 · 저축 소식에 단 반응 (문서 id = 소식 id)
+  feedReactions: () => collection(db, `${BASE}/feedReactions`),
+  feedReaction: (id: string) => doc(db, `${BASE}/feedReactions/${id}`),
+  // 🔔 알림 받을 기기 (문서 id = 기기 구독 주소의 해시)
+  pushSub: (id: string) => doc(db, `${BASE}/pushSubs/${id}`),
+  pushSubs: () => collection(db, `${BASE}/pushSubs`),
+  // 📦 오래된 달의 요약 (그래프 · 비교용. 진짜 기록에서 언제든 다시 만들 수 있어요)
+  monthSummary: (ym: string) => doc(db, `${BASE}/monthSummaries/${ym}`),
+  // 예산 문서(months)와 섞이지 않게 따로 둬요
+  settlement: (ym: string) => doc(db, `${BASE}/settlements/${ym}`)
+};
+
+export const monthQuery = (ym: string) => query(refs.transactions(), where("yearMonth", "==", ym));
+
+export const withId = <T>(id: string, data: DocumentData) => ({ id, ...data }) as T;
+
+// ── 지출 ──
+export type ExpenseInput = Pick<Transaction, "date" | "category" | "spender" | "amount" | "memo" | "items" | "company" | "gift" | "refundOf">;
+
+/** Firestore는 undefined 값을 못 받아서 빼고 보내요 */
+const clean = <T extends object>(o: T) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T;
+
+/**
+ * 오프라인이면 서버 확인을 기다리지 않아요.
+ * 기록은 이미 폰 안에 저장돼서 화면에 바로 보이고, 연결되면 알아서 올라가요.
+ * 반환값: "synced" = 서버까지 저장됨 / "queued" = 폰에 저장, 연결되면 올라감
+ */
+export async function localFirst(write: Promise<unknown>, waitMs = 2500): Promise<"synced" | "queued"> {
+  write.catch((err) => console.error("서버 저장 오류:", err));
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return "queued";
+  const timer = new Promise<"queued">((r) => setTimeout(() => r("queued"), waitMs));
+  return Promise.race([write.then(() => "synced" as const), timer]);
+}
+
+export function addExpense(input: ExpenseInput, uid: string) {
+  // 기록과 '오래된 달 요약 다시 만들기' 표시를 한 묶음으로 (둘 중 하나만 저장되는 일 없게)
+  const batch = writeBatch(db);
+  staleInBatch(batch, [input.date]);
+  // 문서 id를 먼저 만들고 저장해요 (오프라인에서도 바로 화면에 나와요)
+  batch.set(doc(refs.transactions()), {
+    ...clean(input),
+    yearMonth: input.date.slice(0, 7),
+    createdBy: uid,
+    createdAt: Date.now()
+  });
+  return batch.commit();
+}
+/** 고치기. refundOf가 빈 문자열이면 원래 결제와의 연결을 끊어요 */
+export function updateExpense(id: string, input: ExpenseInput, prev?: Pick<Transaction, "date">) {
+  const batch = writeBatch(db);
+  staleInBatch(batch, [input.date, prev?.date]);
+  const { refundOf, ...rest } = input;
+  const link = refundOf ? { refundOf } : refundOf === "" ? { refundOf: deleteField() } : {};
+  batch.update(refs.transaction(id), { ...clean(rest), ...link, yearMonth: input.date.slice(0, 7), updatedAt: Date.now() });
+  return batch.commit();
+}
+export const deleteExpense = (id: string) => deleteDoc(refs.transaction(id));
+/** 지운 기록 되살리기 (같은 id · 같은 내용으로 다시 저장) */
+export function restoreExpenses(txs: Transaction[]) {
+  const batch = writeBatch(db);
+  staleInBatch(batch, txs.map((t) => t.date));
+  txs.forEach(({ id, pending: _pending, ...data }) => batch.set(refs.transaction(id), clean(data as Record<string, unknown>)));
+  return batch.commit();
+}
+/** 결제와 연결된 환불까지 한 번에 지워요 (따로 지우면 중간에 한쪽만 남을 수 있어서) */
+export function deleteExpenses(txs: Pick<Transaction, "id" | "date">[]) {
+  const batch = writeBatch(db);
+  staleInBatch(batch, txs.map((t) => t.date));
+  txs.forEach((t) => batch.delete(refs.transaction(t.id)));
+  return batch.commit();
+}
+
+// ── 📦 기록 읽기 줄이기 ──
+// - 최근 몇 달(오늘로부터 120일 전이 속한 달의 1일부터 · 앞으로 날짜 포함)은 실시간 구독 하나로 받아서
+//   이번 달 · 지난달 · 무지출 · 자동완성 · 같이 보기 · 비교가 모두 나눠 써요
+// - 그보다 오래된 달은 '달 요약' 문서 하나만 읽어요 (그래프 · 카테고리 비교용)
+//   요약은 진짜 기록에서 다시 만들 수 있어서, 없거나 · 낡았거나(stale) · 그 달을 열면 새로 만들어요
+export const HISTORY_DAYS = 120;
+export const SUMMARY_VERSION = 1;
+
+/** 실시간으로 받는 기록의 시작일 (YYYY-MM-01) */
+export function historyStart(now = new Date()): string {
+  return `${todayStr(new Date(now.getTime() - HISTORY_DAYS * 86400000)).slice(0, 7)}-01`;
+}
+export const historyQuery = (start: string) => query(refs.transactions(), where("date", ">=", start));
+
+/** 요약에 넣는 기록: 가계부 기록만 (회사 돈 · 쿠폰/상품권 빼고) */
+const summaryKey = (t: Transaction) =>
+  `${String(t.date).slice(8, 10)}|${normalizeCategory(t.category)}|${normalizeSpender(t.spender)}|${t.auto ? 1 : 0}`;
+
+/** 한 달 기록 → 요약 (날짜 · 카테고리 · 사람 · 자동 기록별 합계) */
+export function summarizeMonth(txs: Transaction[]): Record<string, number> {
+  const rows: Record<string, number> = {};
+  for (const t of txs) {
+    if (t.company || t.gift || !t.date) continue;
+    const k = summaryKey(t);
+    rows[k] = (rows[k] || 0) + (Number(t.amount) || 0);
+  }
+  return rows;
+}
+
+/** 요약 → 계산에 그대로 쓸 수 있는 '합계 기록' (그래프 · 비교는 합계만 보니까 결과가 같아요) */
+export function summaryToTxs(ym: string, rows: Record<string, number>): Transaction[] {
+  return Object.entries(rows).map(([k, amount]) => {
+    const [dd, category, spender, auto] = k.split("|");
+    return {
+      id: `sum:${ym}:${k}`, date: `${ym}-${dd}`, yearMonth: ym, category, spender, amount, memo: "",
+      ...(auto === "1" ? { auto: true } : {}), createdBy: "", createdAt: 0
+    } as unknown as Transaction;
+  });
+}
+
+/** 요약 저장 (그 달 진짜 기록으로) */
+export const saveMonthSummary = (ym: string, txs: Transaction[]) =>
+  setDoc(refs.monthSummary(ym), { v: SUMMARY_VERSION, ym, rows: summarizeMonth(txs), builtAt: Date.now() });
+
+/**
+ * 오래된 달 하나의 '합계 기록' (가계부 기록만)
+ * 요약이 있으면 문서 1개만 읽고, 없거나 낡았으면 그 달 기록을 읽어서 요약을 새로 만들어 둬요
+ */
+export async function loadOldMonth(ym: string): Promise<Transaction[]> {
+  const snap = await getDoc(refs.monthSummary(ym));
+  const d = snap.exists() ? snap.data() : null;
+  if (d && d.v === SUMMARY_VERSION && !d.stale && d.rows && typeof d.rows === "object") return summaryToTxs(ym, d.rows as Record<string, number>);
+  const txs = await loadMonthTransactions(ym);
+  saveMonthSummary(ym, txs).catch((err) => console.warn("달 요약 저장 참고:", err));
+  return txs.filter((t) => !t.company && !t.gift);
+}
+
+/** 고친 기록 중 '최근 기록' 범위보다 오래된 달 (요약을 다시 만들어야 하는 달) */
+function staleMonths(dates: (string | undefined)[]) {
+  const start = historyStart().slice(0, 7);
+  return [...new Set(dates.filter((d): d is string => !!d && d.length >= 7).map((d) => d.slice(0, 7)).filter((ym) => ym < start))];
+}
+/** 같은 묶음(batch) 안에서 그 달 요약을 '낡음'으로 표시 → 기록과 함께 저장되거나 함께 안 돼요 */
+export function staleInBatch(batch: WriteBatch, dates: (string | undefined)[]) {
+  staleMonths(dates).forEach((ym) => batch.set(refs.monthSummary(ym), { stale: true }, { merge: true }));
+}
+/** 묶음 밖에서 쓰는 곳용 (카테고리 정리 · 백업 불러오기) */
+export function markSummariesStale(dates: (string | undefined)[]) {
+  staleMonths(dates).forEach((ym) => setDoc(refs.monthSummary(ym), { stale: true }, { merge: true }).catch((err) => console.warn("달 요약 표시 참고:", err)));
+}
+
+// ── 같이 보기: 반응 ──
+/** 최근 30일 안에 남긴 기록 (새 소식 피드) */
+export const FEED_DAYS = 30;
+export const feedQuery = (since: number) => query(refs.transactions(), where("createdAt", ">=", since));
+/** emoji가 null이면 반응 지우기 */
+export const setReaction = (txId: string, uid: string, emoji: string | null) =>
+  updateDoc(refs.transaction(txId), { [`reactions.${uid}`]: emoji ? { e: emoji, at: Date.now() } : deleteField() });
+
+/** 복권 · 쿠폰 · 저축 소식에 반응 (emoji가 null이면 지우기) */
+export const setActivityReaction = (itemId: string, uid: string, emoji: string | null) =>
+  setDoc(refs.feedReaction(itemId), { [uid]: emoji ? { e: emoji, at: Date.now() } : deleteField() }, { merge: true });
+
+/** 최근 120일 기록 (자동완성 · 무지출 최장 기록용) */
+export async function loadRecentTransactions(days = HISTORY_DAYS): Promise<Transaction[]> {
+  const since = todayStr(new Date(Date.now() - days * 86400000));
+  const snap = await getDocs(query(refs.transactions(), where("date", ">=", since)));
+  return snap.docs.map((d) => withId<Transaction>(d.id, d.data()));
+}
+
+/** fromYm 1일 ~ toYm 말일 기록 (월별 그래프용) */
+export async function loadRangeTransactions(fromYm: string, toYm: string): Promise<Transaction[]> {
+  const snap = await getDocs(query(refs.transactions(), where("date", ">=", `${fromYm}-01`), where("date", "<=", `${toYm}-31`)));
+  return snap.docs.map((d) => withId<Transaction>(d.id, d.data()));
+}
+
+/** 가장 처음 남긴 기록의 날짜 (무지출 챌린지는 이 날부터 세요) */
+export async function loadFirstRecordDate(): Promise<string | null> {
+  const snap = await getDocs(query(refs.transactions(), orderBy("date"), limit(1)));
+  const d = snap.docs[0]?.data().date;
+  return typeof d === "string" ? d : null;
+}
+
+/** 모든 기록 (전체 기간 검색용). 둘이 쓰는 가계부라 수천 건 수준이고, 한 번 받으면 폰에 캐시돼요 */
+export async function loadAllTransactions(): Promise<Transaction[]> {
+  const snap = await getDocs(refs.transactions());
+  return snap.docs.map((d) => withId<Transaction>(d.id, d.data()));
+}
+
+/** 연간 결산용: 그 해 기록 · 달별 예산 · 복권 */
+export async function loadYearData(year: number) {
+  const y = String(year);
+  const [txSnap, monthSnap, lotterySnap] = await Promise.all([
+    getDocs(query(refs.transactions(), where("date", ">=", `${y}-01-01`), where("date", "<=", `${y}-12-31`))),
+    getDocs(refs.months()),
+    getDocs(query(refs.lotteries(), where("date", ">=", `${y}-01-01`), where("date", "<=", `${y}-12-31`)))
+  ]);
+  const months: Record<string, Budget> = {};
+  monthSnap.docs.forEach((d) => { if (d.id.startsWith(y)) months[d.id] = normalizeBudget(d.data()); });
+  return {
+    txs: txSnap.docs.map((d) => withId<Transaction>(d.id, d.data())),
+    months,
+    tickets: lotterySnap.docs.map((d) => withId<LotteryTicket>(d.id, d.data()))
+  };
+}
+
+export async function loadMonthTransactions(ym: string): Promise<Transaction[]> {
+  const snap = await getDocs(monthQuery(ym));
+  return snap.docs.map((d) => withId<Transaction>(d.id, d.data()));
+}
+
+// ── 예산 ──
+/**
+ * 📝 기본 예산 저장 (나 탭 · 홈 '예산 설정'): 예산을 따로 정하지 않은 달에 써요.
+ * alsoYm을 주면 그 달 예산도 같이 (✉️ 경조사비처럼 그 달에만 잡는 값은 그 달 것을 그대로 둬요)
+ */
+export async function saveDefaultBudget(budget: Budget, alsoYm: string | null) {
+  const payload = budgetPayload(budget);
+  const batch = writeBatch(db);
+  batch.set(refs.defaultBudget(), { ...payload, ...asDefaultBudget(budget) }, { merge: true });
+  if (alsoYm) {
+    const forMonth: Record<string, unknown> = { ...payload };
+    MONTH_ONLY.forEach((k) => { delete forMonth[k]; });
+    batch.set(refs.month(alsoYm), forMonth, { merge: true });
+  }
+  await batch.commit();
+}
+
+const budgetPayload = (budget: Budget) => ({
+  ...budget,
+  updatedAt: Date.now(),
+  v29: true,
+  // 예전 키 정리
+  essentialReserve: deleteField(),
+  miscLiving: deleteField(),
+  misc_living: deleteField()
+});
+
+export async function saveBudget(ym: string, budget: Budget, alsoDefault: boolean) {
+  const payload = {
+    ...budget,
+    updatedAt: Date.now(),
+    v29: true,
+    // 예전 키 정리
+    essentialReserve: deleteField(),
+    miscLiving: deleteField(),
+    misc_living: deleteField()
+  };
+  // 기본 예산과 이 달 예산을 한 묶음으로 (하나만 바뀌는 일 없게)
+  const batch = writeBatch(db);
+  // ✉️ 경조사비처럼 그 달에만 잡는 예산은 기본 예산(다음 달)으로 안 넘겨요
+  if (alsoDefault) batch.set(refs.defaultBudget(), { ...payload, ...asDefaultBudget(budget) }, { merge: true });
+  batch.set(refs.month(ym), payload, { merge: true });
+  await batch.commit();
+}
+
+/** 첫 지출이 생기는 달은 그 시점 예산을 고정 → 나중에 기본 예산을 바꿔도 지난달 결과가 변하지 않음 */
+export async function pinMonthBudget(ym: string, budget: Budget) {
+  if (!BUDGET_KEYS.some((k) => budget[k] > 0)) return;
+  await setDoc(refs.month(ym), { ...budget, pinnedAt: Date.now(), v29: true }, { merge: true });
+}
+
+/**
+ * 📦 v2.9 예산 옮기기 (한 번만): 기본 예산 · 이번 달 예산
+ * - 고정지출 경조사비(fixedEvents)는 비워요 (경조사비는 있는 달에만 그 달 예산에: MONTH_ONLY)
+ * - 통신비는 예산 없이 정기 결제만 있어요 → 통신비 예산은 비워요 (12/14 태형)
+ * - 다른 항목의 정기 결제는 이제 고정지출로 따로 잡히니까, 그 금액만큼 그 항목 예산에서 빼요 (0 아래로는 안 내려가요 · 예산이 없던 항목은 그대로)
+ * 새로 저장하는 예산엔 v29 표시가 붙어서 다시 옮기지 않아요. 두 기기가 동시에 열어도 트랜잭션이라 한 번만.
+ * 지난 달 예산은 그대로 둬요 (그땐 경조사비 기록이 없었고, 정기 결제도 변동지출로 계산했으니까)
+ */
+export function migrateBudgetsV29(ym: string, rules: Pick<RecurringRule, "category" | "amount">[]) {
+  const byCat: Record<string, number> = {};
+  rules.forEach((r) => { const k = normalizeCategory(r.category); byCat[k] = (byCat[k] || 0) + (Number(r.amount) || 0); });
+  return runTransaction(db, async (tr) => {
+    const targets = [refs.defaultBudget(), refs.month(ym)];
+    const snaps = await Promise.all(targets.map((r) => tr.get(r)));
+    let changed = 0;
+    snaps.forEach((snap, i) => {
+      if (!snap.exists()) return;
+      const d = snap.data();
+      if (d.v29) return;
+      tr.set(targets[i], budgetPatchV29(d, byCat), { merge: true });
+      changed++;
+    });
+    return changed;
+  });
+}
+
+/** v2.9로 옮길 때 고칠 값 (테스트용으로 따로) */
+export function budgetPatchV29(d: DocumentData, recurringByCat: Record<string, number>): Record<string, unknown> {
+  const patch: Record<string, unknown> = { v29: true };
+  const ev = Number(d.fixedEvents) || 0;
+  if (ev > 0) patch.fixedEvents = 0;
+  for (const [k, amt] of Object.entries(recurringByCat)) {
+    const cur = Number(d[k]) || 0;
+    if (cur > 0 && amt > 0) patch[k] = Math.max(0, cur - amt);
+  }
+  if ((Number(d.livingTelecom) || 0) > 0) patch.livingTelecom = 0;
+  return patch;
+}
+
+// ── 카테고리 직접 추가 · 숨기기 ──
+const configDoc = (cfg: CategoryConfig) => ({ custom: cfg.custom || [], hidden: cfg.hidden || [], overrides: cfg.overrides || {}, groups: cfg.groups || [], reserveFrom: cfg.reserveFrom || [], updatedAt: Date.now() });
+export const saveCategoryConfig = (cfg: CategoryConfig) => setDoc(refs.categories(), configDoc(cfg));
+
+/** 이 카테고리를 쓰는 기록 · 자동 기록 규칙이 있는지 */
+export async function categoryInUse(key: string): Promise<{ txs: number; rules: number }> {
+  const [t, r] = await Promise.all([
+    getDocs(query(refs.transactions(), where("category", "==", key))),
+    getDocs(query(refs.recurring(), where("category", "==", key)))
+  ]);
+  return { txs: t.size ?? t.docs.length, rules: r.size ?? r.docs.length };
+}
+
+/** 카테고리 지우기: 쓰던 기록 · 자동 기록 · 예산을 다른 카테고리(to)로 옮기고 목록에서 빼요 */
+export async function removeCategory(key: string, to: string, next: CategoryConfig) {
+  const [t, r, m, d] = await Promise.all([
+    getDocs(query(refs.transactions(), where("category", "==", key))),
+    getDocs(query(refs.recurring(), where("category", "==", key))),
+    getDocs(refs.months()),
+    getDoc(refs.defaultBudget())
+  ]);
+  const ops: ((b: ReturnType<typeof writeBatch>) => void)[] = [];
+  t.docs.forEach((x) => ops.push((b) => b.update(x.ref, { category: to, updatedAt: Date.now() })));
+  markSummariesStale(t.docs.map((x) => String(x.data().date || "")));
+  r.docs.forEach((x) => ops.push((b) => b.update(x.ref, { category: to })));
+  // 예산은 옮길 카테고리에 더해요
+  const moveBudget = (ref: ReturnType<typeof refs.month>, data: DocumentData | undefined) => {
+    const v = Number(data?.[key]) || 0;
+    if (data && key in data) ops.push((b) => b.set(ref, { [key]: deleteField(), ...(v ? { [to]: (Number(data[to]) || 0) + v } : {}) }, { merge: true }));
+  };
+  m.docs.forEach((x) => moveBudget(x.ref, x.data()));
+  if (d.exists()) moveBudget(refs.defaultBudget(), d.data());
+  ops.push((b) => b.set(refs.categories(), configDoc(next)));
+  for (let i = 0; i < ops.length; i += 400) {
+    const batch = writeBatch(db);
+    ops.slice(i, i + 400).forEach((fn) => fn(batch));
+    await batch.commit();
+  }
+  return { txs: t.docs.length, rules: r.docs.length };
+}
+
+// ── 매달 자동 기록 ──
+export type RecurringInput = Pick<RecurringRule, "memo" | "amount" | "day" | "category" | "spender">;
+
+/**
+ * 이번 달 날짜가 이미 지났으면: postNow면 이번 달 것도 바로 기록, 아니면 이번 달은 건너뜀 (직접 기록했을 때)
+ * (postedMonths를 비워두면 앱의 자동 기록이 곧바로 이번 달 것을 남겨요)
+ */
+export async function addRecurring(input: RecurringInput, postNow = false) {
+  const ym = todayYm();
+  const passed = dueDateInMonth(input.day, ym) < todayStr();
+  const skip = passed && !postNow;
+  await addDoc(refs.recurring(), { ...input, postedMonths: skip ? [ym] : [], createdAt: Date.now() });
+  return { startsNextMonth: skip, postedNow: passed && postNow };
+}
+/** 이번 달을 건너뛴 정기 결제를 지금 기록: '이번 달 남김' 표시를 지우면 자동 기록이 곧바로 남겨요 */
+export const catchUpRecurring = (id: string) => updateDoc(refs.recurringRule(id), { postedMonths: arrayRemove(todayYm()) });
+/**
+ * 🔁 정기 결제 고치기: 이번 달에 이미 남긴 기록도 항목 · 이름 · 누가를 같이 맞춰요
+ * (규칙만 바꾸면 이번 달 기록은 예전 항목에 남아서, 분석 › 항목별 예산과 정기 결제가 어긋나 보였어요 · 12/15 태형)
+ * 금액은 이미 나간 돈이라 그대로 두고 다음 달부터 바뀌어요. 지난 달 기록도 그대로예요
+ */
+export async function updateRecurring(id: string, input: RecurringInput) {
+  const batch = writeBatch(db);
+  batch.update(refs.recurringRule(id), { ...input });
+  await syncPostedThisMonth(batch, [id], { category: input.category, memo: input.memo, spender: input.spender });
+  await batch.commit();
+}
+/** 🔗 카테고리 관리에서 정기 결제를 이 항목으로 가져오기 (이번 달 기록도 같이) */
+export async function moveRecurringToCategory(ids: string[], category: string) {
+  if (!ids.length) return;
+  const batch = writeBatch(db);
+  ids.forEach((id) => batch.update(refs.recurringRule(id), { category }));
+  await syncPostedThisMonth(batch, ids, { category });
+  await batch.commit();
+}
+async function syncPostedThisMonth(batch: WriteBatch, ids: string[], patch: Partial<Pick<RecurringInput, "category" | "memo" | "spender">>) {
+  const ym = todayYm();
+  const txRefs = ids.map((id) => refs.transaction(`rec_${id}_${ym}`));
+  const snaps = await Promise.all(txRefs.map((r) => getDoc(r)));
+  const dates: string[] = [];
+  snaps.forEach((snap, i) => {
+    if (!snap.exists() || !snap.data().auto) return;
+    const d = snap.data();
+    const next: Record<string, unknown> = {};
+    if (patch.category !== undefined && normalizeCategory(patch.category) !== d.category) next.category = normalizeCategory(patch.category);
+    if (patch.memo !== undefined && patch.memo !== (d.memo || "")) next.memo = patch.memo;
+    if (patch.spender !== undefined && normalizeSpender(patch.spender) !== d.spender) next.spender = normalizeSpender(patch.spender);
+    if (!Object.keys(next).length) return;
+    batch.update(txRefs[i], { ...next, updatedAt: Date.now() });
+    dates.push(String(d.date || ""));
+  });
+  if (dates.length) staleInBatch(batch, dates);
+}
+export const deleteRecurring = (id: string) => deleteDoc(refs.recurringRule(id));
+
+let autoPosting = false;
+/**
+ * 날짜가 된 자동 기록을 이번 달 내역으로 남겨요. 앱을 열 때마다 확인해요.
+ * 문서 id를 고정해서 두 폰이 동시에 열어도 한 건만 생겨요.
+ */
+export async function runRecurring(rules: RecurringRule[], uid: string, beforeFirstPost?: (ym: string) => Promise<void>) {
+  // 같은 기기에서 겹쳐 부르는 것만 막아요 (다른 기기와 겹치는 건 아래 트랜잭션이 막아요)
+  if (autoPosting) return 0;
+  autoPosting = true;
+  try {
+    return await postRecurring(rules, uid, beforeFirstPost);
+  } finally {
+    autoPosting = false;
+  }
+}
+/** 매달 자동 기록 남기기 (기기 잠금 없이 · 시험용으로도 써요) */
+export async function postRecurring(rules: RecurringRule[], uid: string, beforeFirstPost?: (ym: string) => Promise<void>) {
+  let posted = 0;
+  try {
+    const ym = todayYm();
+    const today = todayStr();
+    for (const r of rules) {
+      if ((r.postedMonths || []).includes(ym)) continue;
+      const due = dueDateInMonth(r.day, ym);
+      if (due > today) continue;
+      if (posted === 0 && beforeFirstPost) await beforeFirstPost(ym).catch(() => undefined);
+      // 폰 · PC가 동시에 열어도 한 번만, 기록과 '남김 표시'가 같이 저장되게 (따로 저장하면 지운 자동 기록이 되살아날 수 있어요)
+      const done = await runTransaction(db, async (tr) => {
+        const rule = await tr.get(refs.recurringRule(r.id));
+        if (!rule.exists() || ((rule.data().postedMonths as string[] | undefined) || []).includes(ym)) return false;
+        tr.set(refs.transaction(`rec_${r.id}_${ym}`), {
+        date: due,
+        yearMonth: ym,
+        category: normalizeCategory(r.category),
+        spender: normalizeSpender(r.spender),
+        amount: Number(r.amount) || 0,
+        memo: r.memo || "",
+        auto: true,
+        recurringId: r.id,
+        createdBy: uid,
+        createdAt: Date.now()
+        });
+        tr.update(refs.recurringRule(r.id), { postedMonths: arrayUnion(ym) });
+        return true;
+      });
+      if (done) posted++;
+    }
+  } catch (err) {
+    console.warn("자동 기록 참고:", err);
+  }
+  return posted;
+}
+
+// ── 저축 목표 ──
+export type GoalInput = Pick<Goal, "name" | "emoji" | "target" | "saved" | "monthly">;
+/** 지금 로그인한 계정 (같이 보기에 '누가 했는지' 남기려고) */
+const myUid = () => auth.currentUser?.uid;
+const withBy = <T extends object>(o: T) => { const by = myUid(); return by ? { ...o, by } : o; };
+
+export const addGoal = (input: GoalInput) =>
+  addDoc(refs.goals(), { ...input, history: [], createdAt: Date.now(), ...(myUid() ? { createdBy: myUid() } : {}) });
+export const updateGoal = (id: string, input: GoalInput) => updateDoc(refs.goal(id), { ...input });
+export const deleteGoal = (id: string) => deleteDoc(refs.goal(id));
+/** amount > 0 모으기, < 0 꺼내기 */
+/** 모으기(+) · 꺼내기(−). 꺼낼 땐 지금 모은 돈을 확인하고 같은 트랜잭션에서 빼요 (둘이 동시에 꺼내도 마이너스가 안 되게) */
+export async function moveGoalMoney(id: string, amount: number) {
+  if (amount >= 0) return moveGoalMoneyRaw(id, amount);
+  await runTransaction(db, async (tr) => {
+    const g = await tr.get(refs.goal(id));
+    if (!g.exists()) throw new Error("목표가 없어요");
+    const saved = Number(g.data().saved) || 0;
+    if (saved + amount < 0) throw new Error("모은 돈보다 많이 꺼낼 수 없어요");
+    tr.update(refs.goal(id), { saved: increment(amount), history: arrayUnion(withBy({ at: Date.now(), amount })) });
+  });
+}
+const moveGoalMoneyRaw = (id: string, amount: number) =>
+  updateDoc(refs.goal(id), { saved: increment(amount), history: arrayUnion(withBy({ at: Date.now(), amount })) });
+
+// ── 무지출 최장 기록 (두 사람이 같이 봐요) ──
+export const saveNoSpendBest = (best: { days: number; from: string; to: string }) =>
+  setDoc(refs.noSpendBest(), { ...best, updatedAt: Date.now() });
+
+// ── 프로필 ──
+export const saveProfile = (uid: string, data: Partial<Omit<Profile, "uid">>) =>
+  setDoc(refs.profile(uid), { ...data, updatedAt: Date.now() }, { merge: true });
+/** 💪 운동 · 🍺 금주 챌린지: 바뀐 칸만 (내 프로필 habits 안에 합쳐서 저장) */
+export const saveHabits = (uid: string, patch: Partial<NonNullable<Profile["habits"]>>) =>
+  setDoc(refs.profile(uid), { habits: patch, updatedAt: Date.now() }, { merge: true });
+export const removeProfilePhoto = (uid: string) => setDoc(refs.profile(uid), { photo: deleteField() }, { merge: true });
+
+// ── 오늘의 복권 ──
+export const lotteryQuery = (fromDate: string) => query(refs.lotteries(), where("date", ">=", fromDate));
+
+/** 오늘 복권이 이미 있으면 그대로, 없으면 새로 뽑아 저장 (다시 뽑기 방지) */
+export async function getOrCreateTicket(uid: string, date: string, draw: () => Omit<LotteryTicket, "id" | "uid" | "date" | "revealed">, name?: string): Promise<LotteryTicket> {
+  const id = `${date}_${uid}`;
+  // 폰 · PC에서 동시에 열어도 복권은 한 장만: 확인과 뽑기를 한 트랜잭션으로 (따로 하면 나중 기기가 먼저 뽑은 걸 덮어써요)
+  return runTransaction(db, async (tr) => {
+    const snap = await tr.get(refs.lottery(id));
+    if (snap.exists()) return withId<LotteryTicket>(id, snap.data());
+    const ticket = { ...draw(), uid, date, revealed: false, createdAt: Date.now(), ...(name ? { name } : {}) };
+    tr.set(refs.lottery(id), ticket);
+    return { id, ...ticket };
+  });
+}
+export const revealTicket = (id: string) => updateDoc(refs.lottery(id), { revealed: true, revealedAt: Date.now() });
+
+// ── 복권 쿠폰함 ──
+export const COUPON_TIERS = ["jackpot", "prize", "love"] as const;
+export const couponQuery = () => query(refs.lotteries(), where("tier", "in", [...COUPON_TIERS]));
+/** 쿠폰 쓰기: 둘이 동시에 눌러도 한 번만 (이미 썼으면 알려줘요) */
+export async function markCouponUsed(id: string) {
+  await runTransaction(db, async (tr) => {
+    const t = await tr.get(refs.lottery(id));
+    if (!t.exists()) throw new Error("쿠폰이 없어요");
+    if (t.data().usedAt) throw new Error("이미 쓴 쿠폰이에요");
+    tr.update(refs.lottery(id), { usedAt: Date.now() });
+  });
+}
+
+// ── 월말 정산 ──
+/** 남은 돈을 저축 목표에 넣고, 그 달에 '정산 완료'를 남겨요 (한 번에 저장) */
+export async function settleMonth(ym: string, goal: Pick<Goal, "id" | "name">, amount: number, by?: string) {
+  // 둘이 동시에 정산해도 한 번만: 정산 기록이 이미 있으면 멈춰요 (아니면 목표에 두 번 들어가요)
+  await runTransaction(db, async (tr) => {
+    const done = await tr.get(refs.settlement(ym));
+    if (done.exists()) throw new Error("이미 정산한 달이에요");
+    const at = Date.now();
+    tr.update(refs.goal(goal.id), { saved: increment(amount), history: arrayUnion(withBy({ at, amount, settle: ym })) });
+    const settlement: Settlement = { at, goalId: goal.id, goalName: goal.name, amount, ...(by ? { by } : {}) };
+    tr.set(refs.settlement(ym), settlement);
+  });
+}
+/** 이번 달은 안 옮기기: 이미 정산한 달이면 덮어쓰지 않아요 (정산 기록이 '건너뜀'으로 바뀌는 일 없게) */
+export async function skipSettlement(ym: string, by?: string) {
+  await runTransaction(db, async (tr) => {
+    const done = await tr.get(refs.settlement(ym));
+    if (done.exists()) throw new Error("이미 정산한 달이에요");
+    tr.set(refs.settlement(ym), { at: Date.now(), skipped: true, ...(by ? { by } : {}) });
+  });
+}
+
+// ── 백업 / 복원 ──
+const docsOf = (snap: { docs: { id: string; data: () => DocumentData }[] }) => snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+
+/** 전체 백업 (v4): 앱이 쓰는 데이터를 전부 담아요 */
+export async function exportBackup(defaultBudget: Budget) {
+  const [txSnap, monthSnap, recSnap, goalSnap, settleSnap, lotterySnap, profileSnap, bestSnap, catSnap] = await Promise.all([
+    getDocs(refs.transactions()), getDocs(refs.months()), getDocs(refs.recurring()), getDocs(refs.goals()),
+    getDocs(refs.settlements()), getDocs(refs.lotteries()), getDocs(refs.profiles()), getDoc(refs.noSpendBest()), getDoc(refs.categories())
+  ]);
+  const months: Record<string, Budget> = {};
+  monthSnap.forEach((d) => { months[d.id] = normalizeBudget(d.data()); });
+  const settlements: Record<string, DocumentData> = {};
+  settleSnap.docs.forEach((d) => { settlements[d.id] = d.data(); });
+  return {
+    version: 4,
+    exportedAt: new Date().toISOString(),
+    defaultBudget,
+    months,
+    transactions: docsOf(txSnap),
+    recurring: docsOf(recSnap),
+    goals: docsOf(goalSnap),
+    /** 월말 정산 기록 (없으면 복원 후 정산을 또 해서 목표에 두 번 들어갈 수 있어요) */
+    settlements,
+    /** 복권 · 쿠폰 */
+    lottery: docsOf(lotterySnap),
+    /** 프로필 (이름 · 사진) */
+    profiles: docsOf(profileSnap),
+    noSpendBest: bestSnap.exists() ? bestSnap.data() : null,
+    /** 직접 추가한 카테고리 · 숨긴 카테고리 */
+    categories: catSnap.exists() ? catSnap.data() : null
+  };
+}
+
+export interface ParsedBackup {
+  defaultBudget: Budget | null;
+  months: [string, Budget][];
+  transactions: Record<string, unknown>[];
+  recurring: Record<string, unknown>[];
+  goals: Record<string, unknown>[];
+  settlements: [string, Record<string, unknown>][];
+  lottery: Record<string, unknown>[];
+  profiles: Record<string, unknown>[];
+  noSpendBest: Record<string, unknown> | null;
+  categories: CategoryConfig | null;
+}
+
+export function parseBackup(raw: unknown): ParsedBackup {
+  const p = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const arr = (v: unknown) => (Array.isArray(v) ? (v as Record<string, unknown>[]) : []);
+  const obj = (v: unknown) => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
+  return {
+    defaultBudget: p.defaultBudget && typeof p.defaultBudget === "object" ? normalizeBudget(p.defaultBudget) : null,
+    months: p.months && typeof p.months === "object"
+      ? Object.entries(p.months as Record<string, unknown>).filter(([ym]) => /^\d{4}-\d{2}$/.test(ym)).map(([ym, b]) => [ym, normalizeBudget(b)])
+      : [],
+    // 0원이 아닌 기록 (음수 = 환불)
+    transactions: arr(p.transactions).filter((t) => t && t.date && Number(t.amount) && Number.isFinite(Number(t.amount))),
+    recurring: arr(p.recurring).filter((r) => r && r.id),
+    goals: arr(p.goals).filter((g) => g && g.id),
+    settlements: Object.entries(obj(p.settlements) || {})
+      .filter(([ym, v]) => /^\d{4}-\d{2}$/.test(ym) && obj(v)).map(([ym, v]) => [ym, v as Record<string, unknown>]),
+    lottery: arr(p.lottery).filter((t) => t && t.id && t.uid && t.date),
+    profiles: arr(p.profiles).filter((x) => x && x.id),
+    noSpendBest: obj(p.noSpendBest) && Number((p.noSpendBest as Record<string, unknown>).days) > 0 ? (p.noSpendBest as Record<string, unknown>) : null,
+    categories: obj(p.categories) as CategoryConfig | null
+  };
+}
+
+/** 같은 id는 덮어써서 여러 번 불러와도 중복되지 않음 */
+export async function importBackup(b: ParsedBackup) {
+  const ops: ((batch: ReturnType<typeof writeBatch>) => void)[] = [];
+  // 직접 추가한 카테고리를 먼저 적용해야 기록의 카테고리가 '기타 생활비'로 바뀌지 않아요
+  if (b.categories) {
+    const cats = b.categories;
+    applyCategoryConfig(cats);
+    ops.push((x) => x.set(refs.categories(), cats));
+  }
+  b.settlements.forEach(([ym, s]) => ops.push((x) => x.set(refs.settlement(ym), s)));
+  b.lottery.forEach(({ id, ...rest }) => ops.push((x) => x.set(refs.lottery(String(id)), rest)));
+  b.profiles.forEach(({ id, ...rest }) => ops.push((x) => x.set(refs.profile(String(id)), rest, { merge: true })));
+  if (b.noSpendBest) { const best = b.noSpendBest; ops.push((x) => x.set(refs.noSpendBest(), best)); }
+  if (b.defaultBudget) { const d = b.defaultBudget; ops.push((x) => x.set(refs.defaultBudget(), d, { merge: true })); }
+  b.months.forEach(([ym, budget]) => ops.push((x) => x.set(refs.month(ym), budget, { merge: true })));
+  b.recurring.forEach(({ id, ...rest }) => ops.push((x) => x.set(refs.recurringRule(String(id)), rest)));
+  b.goals.forEach(({ id, ...rest }) => ops.push((x) => x.set(refs.goal(String(id)), rest)));
+  markSummariesStale(b.transactions.map((item) => String(item.date)));
+  b.transactions.forEach((item) => {
+    const ref = item.id ? refs.transaction(String(item.id)) : doc(refs.transactions());
+    const date = String(item.date);
+    ops.push((x) => x.set(ref, {
+      date,
+      yearMonth: date.slice(0, 7),
+      category: normalizeCategory(item.category as string),
+      spender: normalizeSpender(item.spender as string),
+      amount: Number(item.amount) || 0,
+      memo: String(item.memo || ""),
+      items: String(item.items || ""),
+      ...(item.company ? { company: true } : {}),
+      ...(item.gift && !item.company ? { gift: true } : {}),
+      ...(item.auto ? { auto: true, recurringId: String(item.recurringId || "") } : {}),
+      ...(item.refundOf ? { refundOf: String(item.refundOf) } : {}),
+      ...(item.reactions && typeof item.reactions === "object" ? { reactions: item.reactions } : {}),
+      ...(item.createdBy ? { createdBy: String(item.createdBy) } : {}),
+      createdAt: Number(item.createdAt) || Date.now()
+    }));
+  });
+  for (let i = 0; i < ops.length; i += 400) {
+    const batch = writeBatch(db);
+    ops.slice(i, i + 400).forEach((fn) => fn(batch));
+    await batch.commit();
+  }
+}

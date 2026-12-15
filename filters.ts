@@ -1,0 +1,35 @@
+import { CATEGORY_MAP, GROUPS, normalizeCategory, normalizeSpender, type GroupKey } from "../../lib/categories";
+import { isGift, isHousehold, type Transaction } from "../../lib/types";
+
+export type FilterKey = "ALL" | "태형" | "경은" | "공동" | "COMPANY" | "GIFT" | GroupKey | "AUTO";
+
+/** 내역 필터 (묶음 이름을 바꾸거나 묶음을 추가하면 따라가요) */
+export const filterOptions = (): [FilterKey, string][] => [
+  ["ALL", "전체"],
+  ["태형", "태형"],
+  ["경은", "경은"],
+  ["공동", "공동"],
+  ["COMPANY", "🏢 회사 돈"],
+  ["GIFT", "🎁 상품권"],
+  ...GROUPS.map((g): [FilterKey, string] => [g.key, g.filterLabel]),
+  ["AUTO", "🔁 정기 결제"]
+];
+
+/** 필터 + 검색어(사용처·품목·카테고리)로 거르기 */
+export function matchTx(tx: Transaction, key: FilterKey, query = ""): boolean {
+  const cat = CATEGORY_MAP[normalizeCategory(tx.category)];
+  let ok: boolean;
+  switch (key) {
+    case "ALL": ok = true; break;
+    case "태형": case "경은": case "공동": ok = normalizeSpender(tx.spender) === key; break;
+    case "COMPANY": ok = !!tx.company; break;
+    case "GIFT": ok = isGift(tx); break;
+    case "AUTO": ok = !!tx.auto; break;
+    // 카테고리 묶음은 가계부 지출만 (회사 돈 점심 · 상품권으로 산 것은 식비에 안 섞이게)
+    default: ok = isHousehold(tx) && cat.group === key;
+  }
+  if (!ok) return false;
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  return `${tx.memo || ""} ${tx.items || ""} ${cat.label}`.toLowerCase().includes(q);
+}

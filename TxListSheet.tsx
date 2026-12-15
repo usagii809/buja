@@ -1,0 +1,42 @@
+// 📋 골라 본 내역: 항목별 예산을 누르면 그 항목 기록 · 무지출 달력의 날짜를 누르면 그날 기록
+import { formatKRW, moneyTone } from "../../lib/format";
+import { isFixedRecurring, isGift, isHousehold, type Transaction } from "../../lib/types";
+import { Sheet } from "../../ui/Sheet";
+import type { RefundIndex } from "./refunds";
+import { groupByDate, TxDayGroups } from "./TxRows";
+
+export function TxListSheet({ title, subtitle, txs, now, refundIndex, onEdit, onClose, empty = "기록이 없어요", oneDay = false }: {
+  title: string; subtitle?: string; txs: Transaction[]; now: Date; refundIndex?: RefundIndex;
+  onEdit: (tx: Transaction) => void; onClose: () => void; empty?: string;
+  /** 하루치면 날짜 머리줄은 빼요 (제목에 날짜가 있으니까) */
+  oneDay?: boolean;
+}) {
+  const sorted = [...txs].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0)));
+  // 🔁 고정지출로 치는 정기 결제는 목록엔 보이고, 합계에선 따로
+  const household = sorted.filter((t) => isHousehold(t) && !isFixedRecurring(t));
+  const recurringTotal = sorted.filter((t) => isHousehold(t) && isFixedRecurring(t)).reduce((s, t) => s + (Number(t.amount) || 0), 0);
+  const company = sorted.filter((t) => t.company);
+  const giftTotal = sorted.filter(isGift).reduce((s, t) => s + (Number(t.amount) || 0), 0);
+  const total = household.reduce((s, t) => s + (Number(t.amount) || 0), 0);
+  const companyTotal = company.reduce((s, t) => s + (Number(t.amount) || 0), 0);
+  const onlyRecurring = recurringTotal > 0 && household.length === 0;
+  return (
+    <Sheet title={title} subtitle={subtitle} onClose={onClose}>
+      <div className="tx-list-summary flex items-baseline justify-between mb-3 px-1">
+        <span className="text-sm text-toss-sub">{sorted.length}건</span>
+        <span className="text-lg font-bold num text-toss-text">
+          {/* 🔁 정기 결제만 있는 목록(통신비 · 구독료)은 0원 대신 정기 결제 합계를 크게 (12/15 태형: "0원이 무슨 뜻이지?") */}
+          {onlyRecurring
+            ? <><span className={moneyTone(recurringTotal)}>{formatKRW(recurringTotal)}</span><span className="ml-1.5 text-xs font-semibold text-toss-green">🔁 정기 결제 · 고정지출</span></>
+            : <span className={moneyTone(total)}>{formatKRW(total)}</span>}
+          {companyTotal > 0 && <span className="ml-1.5 text-xs font-semibold text-indigo-500">· 🏢 회사 돈 {formatKRW(companyTotal)} 별도</span>}
+          {giftTotal > 0 && <span className="ml-1.5 text-xs font-semibold text-pink-500">· 🎁 상품권 {formatKRW(giftTotal)} 별도</span>}
+          {recurringTotal > 0 && !onlyRecurring && <span className="ml-1.5 text-xs font-semibold text-toss-green">· 🔁 정기 결제 {formatKRW(recurringTotal)} 별도</span>}
+        </span>
+      </div>
+      {sorted.length === 0
+        ? <p className="py-10 text-center text-sm text-toss-sub">{empty}</p>
+        : <TxDayGroups groups={groupByDate(sorted)} now={now} refundIndex={refundIndex} onEdit={onEdit} showDate={!oneDay} />}
+    </Sheet>
+  );
+}
