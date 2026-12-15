@@ -1,7 +1,7 @@
 // 💪 운동 · 🍺 술 기록 (홈 무지출 카드 옆 탭 · 12/15 태형)
 // 챌린지가 아니라 기록이에요: 시작일 · 연속 며칠 없이, 그날 있었던 일만 눌러서 남겨요
 // - 운동: 운동한 날을 눌러요 (다시 누르면 지워요)
-// - 술: 누를 때마다 빈칸 → 🍵 안 마신 날 → 🍺 마신 날 → 빈칸. 누르지 않은 날은 기록 없음
+// - 술: 날짜를 누르면 '🍵 안 마셨어요 / 🍺 마셨어요 / 기록 지우기' 중에서 골라요 (눌러서 바로 바뀌면 잘못 눌러도 모르고 지나가서 · 12/15 태형). 고르지 않은 날은 기록 없음
 // 기록은 각자 프로필(profiles/{uid}.habits)에: 사람마다 따로라서
 import type { PeriodInfo } from "../../lib/dates";
 
@@ -33,13 +33,12 @@ export type DrinkMark = "sober" | "drink" | null;
 export const drinkMarkOf = (h: Pick<Required<Habits>, "drink" | "sober">, date: string): DrinkMark =>
   h.drink.includes(date) ? "drink" : h.sober.includes(date) ? "sober" : null;
 
-/** 🍺 누를 때마다: 빈칸 → 안 마신 날 → 마신 날 → 빈칸 (둘 중 한쪽에만 들어가요) */
-export function cycleDrink(h: Pick<Required<Habits>, "drink" | "sober">, date: string): { drink: string[]; sober: string[] } {
-  const mark = drinkMarkOf(h, date);
+/** 🍺 그날 기록을 정해요 (null = 지우기 · 둘 중 한쪽에만 들어가요) */
+export function setDrinkMark(h: Pick<Required<Habits>, "drink" | "sober">, date: string, mark: DrinkMark): { drink: string[]; sober: string[] } {
   const drink = h.drink.filter((d) => d !== date);
   const sober = h.sober.filter((d) => d !== date);
-  if (mark === null) sober.push(date);
-  else if (mark === "sober") drink.push(date);
+  if (mark === "sober") sober.push(date);
+  else if (mark === "drink") drink.push(date);
   return { drink: drink.sort(), sober: sober.sort() };
 }
 

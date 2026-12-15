@@ -1,6 +1,6 @@
 // 🌱 홈 카드: 무지출 챌린지 · 💪 운동 기록 · 🍺 술 기록 (12/15 태형: 운동 · 술은 챌린지가 아니라 기록)
 // 고른 탭은 계정에 저장돼서 폰 · 웹이 같아요 (사람마다 따로)
-import { useState, type ComponentProps } from "react";
+import { useRef, useState, type ComponentProps } from "react";
 import { saveHabits } from "../../data/db";
 import { todayStr, type PeriodInfo } from "../../lib/dates";
 import { offlineBlocked } from "../../lib/online";
@@ -9,7 +9,7 @@ import type { Profile } from "../../lib/types";
 import { Card, Segmented } from "../../ui/controls";
 import { useFeedback } from "../../ui/feedback";
 import { NoSpendCard } from "./NoSpendCard";
-import { countInMonth, cycleDrink, drinkMarkOf, readHabits, toggleDate, type HabitKind } from "./habits";
+import { countInMonth, drinkMarkOf, setDrinkMark, readHabits, toggleDate, type HabitKind } from "./habits";
 
 type Tab = "spend" | HabitKind;
 const TABS: [Tab, string][] = [["spend", "무지출"], ["exercise", "운동"], ["drink", "금주"]];
@@ -28,7 +28,7 @@ const md = (d: string) => `${Number(d.slice(5, 7))}월 ${Number(d.slice(8))}일`
 function HabitCard({ kind, period, now, uid, profiles, tabs }: {
   kind: HabitKind; period: PeriodInfo; now: Date; uid: string; profiles: Profile[]; tabs: React.ReactNode;
 }) {
-  const { toast } = useFeedback();
+  const { toast, choose } = useFeedback();
   const today = todayStr(now);
   const me = profiles.find((p) => p.uid === uid);
   const partner = profiles.find((p) => p.uid !== uid && p.name);
@@ -37,11 +37,11 @@ function HabitCard({ kind, period, now, uid, profiles, tabs }: {
   const serverKey = JSON.stringify(server);
   const [local, setLocal] = useState<{ h: typeof server; base: string } | null>(null);
   const mine = local && local.base === serverKey ? local.h : server;
+  const mineRef = useRef(mine);
+  mineRef.current = mine;
 
-  // 여러 번 빠르게 눌러도 순서대로: 마지막 상태를 그대로 저장 (merge라 다른 기록은 그대로)
-  const tap = async (ds: string) => {
-    if (offlineBlocked()) return;
-    const next = kind === "exercise" ? { ...mine, exercise: toggleDate(mine.exercise, ds) } : { ...mine, ...cycleDrink(mine, ds) };
+  // 저장: 화면에 먼저 보이고 뒤에서 저장 (merge라 다른 기록은 그대로)
+  const save = async (next: typeof mine) => {
     setLocal({ h: next, base: serverKey });
     try {
       await saveHabits(uid, kind === "exercise" ? { exercise: next.exercise } : { drink: next.drink, sober: next.sober });
@@ -50,6 +50,26 @@ function HabitCard({ kind, period, now, uid, profiles, tabs }: {
       setLocal(null);
       toast("저장하지 못했어요. 다시 시도해 주세요");
     }
+  };
+  const tap = async (ds: string) => {
+    if (offlineBlocked()) return;
+    if (kind === "exercise") return save({ ...mine, exercise: toggleDate(mine.exercise, ds) });
+    // 🍺 술은 골라서: 잘못 눌러도 바로 바뀌지 않게 (12/15 태형)
+    const cur = drinkMarkOf(mine, ds);
+    const pick = await choose({
+      title: `${md(ds)} (${"일월화수목금토"[new Date(`${ds}T00:00:00`).getDay()]})`,
+      message: cur === "sober" ? "지금: 🍵 안 마신 날" : cur === "drink" ? "지금: 🍺 마신 날" : "아직 기록이 없어요",
+      choices: [
+        { key: "sober", label: `🍵 안 마셨어요${cur === "sober" ? " ✓" : ""}`, ...(cur === "sober" ? { tone: "primary" as const } : {}) },
+        { key: "drink", label: `🍺 마셨어요${cur === "drink" ? " ✓" : ""}`, ...(cur === "drink" ? { tone: "primary" as const } : {}) },
+        ...(cur ? [{ key: "clear", label: "기록 지우기" }] : [])
+      ]
+    });
+    if (!pick) return;
+    const mark = pick === "clear" ? null : (pick as "sober" | "drink");
+    if (mark === cur) return;
+    // 고르는 사이 서버 값이 바뀌었을 수 있어서 지금 값 기준으로
+    await save({ ...mineRef.current, ...setDrinkMark(mineRef.current, ds, mark) });
   };
 
   // 이 달 며칠 (오늘까지)
@@ -104,7 +124,7 @@ function HabitCard({ kind, period, now, uid, profiles, tabs }: {
       <p className="text-xs text-toss-sub mt-3 leading-relaxed">
         {kind === "exercise"
           ? "운동한 날을 누르면 💪, 다시 누르면 지워요 · 각자 따로 기록돼요"
-          : "누를 때마다 🍵 안 마심 → 🍺 마심 → 지우기 · 각자 따로 기록돼요"}
+          : "날짜를 눌러서 🍵 안 마신 날 · 🍺 마신 날을 골라요 · 각자 따로 기록돼요"}
       </p>
     </Card>
   );

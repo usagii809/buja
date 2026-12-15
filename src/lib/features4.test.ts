@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { applyCategoryConfig, CATEGORY_MAP, foodGroupLabel, GROUPS } from "./categories";
 import { filterOptions } from "../features/expenses/filters";
-import { countInMonth, cycleDrink, drinkMarkOf, readHabits, toggleDate } from "../features/noSpend/habits";
+import { countInMonth, drinkMarkOf, readHabits, setDrinkMark, toggleDate } from "../features/noSpend/habits";
 
 afterEach(() => applyCategoryConfig({}));
 
@@ -49,12 +49,12 @@ describe("💪 운동 · 🍺 술 기록", () => {
     expect(countInMonth(["2026-11-30", "2026-12-01", "2026-12-14", "2026-12-20"], { key: "2026-12" }, today)).toBe(2);
   });
 
-  it("술: 빈칸 → 안 마심 → 마심 → 빈칸 (한쪽에만)", () => {
+  it("술: 고른 대로 · 한쪽에만 · 지우기", () => {
     const d = "2026-12-03";
     let h = { drink: [] as string[], sober: ["2026-12-01"] };
-    h = cycleDrink(h, d); expect(drinkMarkOf(h, d)).toBe("sober"); expect(h.sober).toEqual(["2026-12-01", d]);
-    h = cycleDrink(h, d); expect(drinkMarkOf(h, d)).toBe("drink"); expect(h.sober).toEqual(["2026-12-01"]);
-    h = cycleDrink(h, d); expect(drinkMarkOf(h, d)).toBe(null); expect(h).toEqual({ drink: [], sober: ["2026-12-01"] });
+    h = setDrinkMark(h, d, "drink"); expect(drinkMarkOf(h, d)).toBe("drink"); expect(h).toEqual({ drink: [d], sober: ["2026-12-01"] });
+    h = setDrinkMark(h, d, "sober"); expect(drinkMarkOf(h, d)).toBe("sober"); expect(h).toEqual({ drink: [], sober: ["2026-12-01", d] });
+    h = setDrinkMark(h, d, null); expect(drinkMarkOf(h, d)).toBe(null); expect(h).toEqual({ drink: [], sober: ["2026-12-01"] });
   });
 });
 
