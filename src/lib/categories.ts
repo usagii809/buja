@@ -190,6 +190,8 @@ export interface CategoryConfig {
   order?: string[];
   /** 🔁 예산 없이 정기 결제만 나가는 항목 (예산 칸이 잠겨요 · 값이 없으면 통신비만) */
   noBudget?: string[];
+  /** ↕️ 묶음 순서 (카테고리 관리에서 묶음 ⠿를 끌어서 · 없는 묶음은 원래 자리 뒤로 · v3.1.107) */
+  groupOrder?: GroupKey[];
 }
 
 export interface CategoryOverride {
@@ -246,6 +248,8 @@ export function applyCategoryConfig(raw: unknown) {
       return label && label !== g.label ? { ...g, label, shortLabel: label, filterLabel: label, renamed: true } : g;
     }),
     ...(names.has("EXTRA") ? [{ key: "EXTRA" as const, label: names.get("EXTRA")!, shortLabel: names.get("EXTRA")!, filterLabel: names.get("EXTRA")!, custom: true, ...EXTRA_STYLE }] : []));
+  // ↕️ 묶음 순서 (모든 화면이 GROUPS 순서를 따라가요)
+  GROUPS.splice(0, GROUPS.length, ...sortGroups(GROUPS, cfg.groupOrder));
   const customs: Category[] = [];
   const seen = new Set<string>();
   (Array.isArray(cfg.custom) ? cfg.custom : []).forEach((c) => {
@@ -286,6 +290,46 @@ function sortByOrder(list: Category[], order: unknown): Category[] {
   const rank = new Map(keys.map((k, i) => [k, i]));
   return list.map((c, i) => ({ c, i, r: rank.get(c.key) ?? Infinity }))
     .sort((a, b) => (a.r - b.r) || (a.i - b.i)).map((x) => x.c);
+}
+
+/** ↕️ 정해둔 묶음 순서대로 (순서에 없는 묶음은 원래 자리대로 뒤에) */
+export function sortGroups<T extends { key: string }>(list: readonly T[], groupOrder: unknown): T[] {
+  const keys = Array.isArray(groupOrder) ? groupOrder.filter((k): k is string => typeof k === "string") : [];
+  const rank = new Map(keys.map((k, i) => [k, i]));
+  return list.map((g, i) => ({ g, i, r: rank.get(g.key) ?? Infinity }))
+    .sort((a, b) => (a.r - b.r) || (a.i - b.i)).map((x) => x.g);
+}
+
+/**
+ * ↕️ 묶음 순서대로 다시 줄 세운 전체 항목 순서 (묶음 안 순서는 그대로).
+ * 묶음을 넘어 옮기거나 묶음 순서를 바꾸면 이걸로 저장해서, 묶음 없이 늘어놓는 화면(도넛 · 정기 결제 항목 고르기)도 같은 순서가 돼요
+ */
+export function groupedOrder(order: string[], groupOf: (key: string) => string | undefined, groupKeys: string[]): string[] {
+  const known = new Set(groupKeys);
+  return [...groupKeys.flatMap((g) => order.filter((k) => groupOf(k) === g)), ...order.filter((k) => !known.has(groupOf(k) ?? ""))];
+}
+
+/** ↕️ 항목(key)을 다른 묶음(group)의 index번째로 옮긴 전체 순서 (묶음 순서대로 다시 줄 세워요) */
+export function moveAcrossGroups(order: string[], groupOf: (key: string) => string | undefined, groupKeys: string[], key: string, group: string, index: number): string[] {
+  const rest = groupedOrder(order.filter((k) => k !== key), groupOf, groupKeys);
+  const inGroup = rest.filter((k) => groupOf(k) === group);
+  const i = Math.max(0, Math.min(index, inGroup.length));
+  // 묶음 안 index번째 항목 앞에, 끝이면 그 묶음 마지막 항목 뒤에 (빈 묶음이면 앞 묶음들 뒤에)
+  const at = i < inGroup.length ? rest.indexOf(inGroup[i])
+    : inGroup.length ? rest.indexOf(inGroup[inGroup.length - 1]) + 1
+    : groupKeys.slice(0, groupKeys.indexOf(group)).reduce((n, g) => n + rest.filter((k) => groupOf(k) === g).length, 0);
+  return [...rest.slice(0, at), key, ...rest.slice(at)];
+}
+
+/** ↕️ 항목의 묶음 바꾸기: 기본 항목은 overrides.group (원래 묶음이면 지워요), 직접 추가한 항목은 custom[].group */
+export function withCategoryGroup(cfg: { custom: NonNullable<CategoryConfig["custom"]>; overrides: Record<string, CategoryOverride> }, key: string, group: GroupKey) {
+  const orig = BUILTIN_MAP[key];
+  if (!orig) return { overrides: cfg.overrides, custom: cfg.custom.map((c) => (c.key === key ? { ...c, group } : c)) };
+  const { group: _old, ...rest } = cfg.overrides[key] || {};
+  const o: CategoryOverride = group === orig.group ? rest : { ...rest, group };
+  const overrides = { ...cfg.overrides };
+  if (Object.keys(o).length) overrides[key] = o; else delete overrides[key];
+  return { overrides, custom: cfg.custom };
 }
 
 /**

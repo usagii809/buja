@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
-import { useDragSort } from "../../ui/dragSort";
-import { categoryInUse, moveRecurringToCategory, removeCategory, saveCategoryConfig, saveCategoryOrder } from "../../data/db";
+import { useCrossDragSort, useDragSort, type CrossDrop } from "../../ui/dragSort";
+import { categoryInUse, moveRecurringToCategory, removeCategory, saveCategoryConfig, saveCategoryOrder, saveGroupOrder } from "../../data/db";
 import {
-  moveInOrder, DEFAULT_NO_BUDGET, isNoBudget, canBeNoBudget,
+  moveInOrder, groupedOrder, moveAcrossGroups, sortGroups, withCategoryGroup, DEFAULT_NO_BUDGET, isNoBudget, canBeNoBudget,
   builtinGroup, builtinOriginal, canUseReserve, CATEGORY_PALETTE, categoryColor, defaultCategoryColor, isReserveMember, CATEGORIES, CATEGORY_MAP, FALLBACK_CATEGORY, foodGroupLabel, GROUP_NAME_MAX, GROUPS, isBuiltinKey, isHiddenCategory,
   MAX_GROUPS, newCategoryKey, normalizeCategory, type Category, type CategoryConfig, type GroupKey
 } from "../../lib/categories";
 import { formatKRW } from "../../lib/format";
+import { josa } from "../../lib/josa";
 import { ColorPicker } from "../../ui/ColorPicker";
 import type { RecurringRule } from "../../lib/types";
 import { inputClass, primaryButton } from "../../ui/controls";
@@ -32,6 +33,8 @@ type Draft = {
 const EMPTY: Draft = { key: null, label: "", emoji: "", group: "LIVING", paced: true, pull: [], color: "", reserve: false, noBudget: false };
 /** 목록의 항목 → 고치기 창 */
 const draftOf = (c: Category): Draft => ({ key: c.key, label: c.short, emoji: c.emoji || "", group: c.group, paced: c.paced, pull: [], color: c.color || "", reserve: isReserveMember(c.key), noBudget: isNoBudget(c.key) });
+/** 저장하는 동안 보여줄 순서 · 묶음 (서버 값이 오면 비워요) */
+type Pending = { order: string[]; groupOf?: Record<string, GroupKey>; groupOrder?: GroupKey[] };
 /** 묶음 이름 고치기 · 새 묶음 (key가 null이면 새 묶음) */
 type GroupDraft = { key: GroupKey | null; label: string };
 const EMOJI_IDEAS = ["🐶", "🏥", "💊", "🎁", "✈️", "📚", "🎮", "💇", "🚗", "👶", "🏋️", "🍼"];
@@ -45,7 +48,8 @@ function current(config: unknown): Required<CategoryConfig> {
     groups: Array.isArray(c.groups) ? c.groups : [],
     reserveFrom: Array.isArray(c.reserveFrom) ? c.reserveFrom : [],
     order: Array.isArray(c.order) ? c.order : [],
-    noBudget: Array.isArray(c.noBudget) ? c.noBudget : [...DEFAULT_NO_BUDGET]
+    noBudget: Array.isArray(c.noBudget) ? c.noBudget : [...DEFAULT_NO_BUDGET],
+    groupOrder: Array.isArray(c.groupOrder) ? c.groupOrder : []
   };
 }
 
@@ -59,16 +63,41 @@ export function CategorySheet({ config, rules = [], onClose }: Props) {
   const [moveTo, setMoveTo] = useState(FALLBACK_CATEGORY);
   const [busy, setBusy] = useState(false);
   const cfg = current(config);
-  // ↕️ 끌어서 순서 바꾸기: 손을 떼면 바로 저장 (다른 설정처럼) · 서버 값이 오기 전까지는 바꾼 순서로 보여줘요
-  const [pendingOrder, setPendingOrder] = useState<string[] | null>(null);
-  useEffect(() => setPendingOrder(null), [config]);
-  const order = pendingOrder ?? CATEGORIES.map((c) => c.key);
-  const drag = useDragSort(async (shown, from, to) => {
+  // ↕️ 끌어서 순서 바꾸기: 손을 떼면 바로 저장 (다른 설정처럼) · 서버 값이 오기 전까지는 바꾼 순서 · 묶음으로 보여줘요
+  const [pending, setPending] = useState<Pending | null>(null);
+  useEffect(() => setPending(null), [config]);
+  const order = pending?.order ?? CATEGORIES.map((c) => c.key);
+  const groupOfKey = (k: string) => pending?.groupOf?.[k] ?? CATEGORY_MAP[k]?.group;
+  const groups = pending?.groupOrder ? sortGroups(GROUPS, pending.groupOrder) : GROUPS;
+  const groupKeys = groups.map((g) => g.key);
+  const itemsOf = (g: GroupKey) => CATEGORIES.filter((c) => groupOfKey(c.key) === g).sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key));
+  const failed = (err: unknown) => { console.error("순서 저장 오류:", err); setPending(null); toast("저장하지 못했어요. 다시 시도해 주세요"); };
+  // 항목 ⠿: 같은 묶음 안에서도, 다른 묶음 머리 아래로도 (v3.1.107)
+  const drag = useCrossDragSort(async ({ key, group, index, fromGroup, fromIndex }: CrossDrop) => {
     if (offlineBlocked()) return;
-    const next = moveInOrder(order, shown, from, to);
-    setPendingOrder(next);
-    try { await saveCategoryOrder(next); toast("순서를 바꿨어요 · 예산 설정 · 기록 창도 이 순서예요"); }
-    catch (err) { console.error("순서 저장 오류:", err); setPendingOrder(null); toast("저장하지 못했어요. 다시 시도해 주세요"); }
+    const to = group as GroupKey;
+    if (to === fromGroup) {
+      const next = moveInOrder(order, itemsOf(to).map((c) => c.key), fromIndex, index);
+      setPending({ ...pending, order: next });
+      try { await saveCategoryOrder(next); toast("순서를 바꿨어요 · 예산 설정 · 기록 창도 이 순서예요"); } catch (err) { failed(err); }
+      return;
+    }
+    const next = moveAcrossGroups(order, groupOfKey, groupKeys, key, to, index);
+    setPending({ ...pending, order: next, groupOf: { ...pending?.groupOf, [key]: to } });
+    const name = CATEGORY_MAP[key]?.short || "항목";
+    const gName = GROUPS.find((g) => g.key === to)?.label || "";
+    try { await saveCategoryConfig({ ...cfg, ...withCategoryGroup(cfg, key, to), order: next }); toast(`${josa(name, "을", "를")} ${gName} 묶음으로 옮겼어요`); }
+    catch (err) { failed(err); }
+  });
+  // 묶음 ⠿: 묶음째 위아래로 (항목 순서도 묶음 순서대로 다시 줄 세워요 · 다른 화면도 이 순서)
+  const groupDrag = useDragSort(async (shown, from, to) => {
+    if (offlineBlocked()) return;
+    const next = [...shown] as GroupKey[];
+    const [k] = next.splice(from, 1);
+    next.splice(to, 0, k);
+    const nextOrder = groupedOrder(order, groupOfKey, next);
+    setPending({ ...pending, order: nextOrder, groupOrder: next });
+    try { await saveGroupOrder(next, nextOrder); toast("묶음 순서를 바꿨어요 · 예산 설정 · 기록 창도 이 순서예요"); } catch (err) { failed(err); }
   });
 
   const save = async (next: Required<CategoryConfig>, msg: string) => {
@@ -387,25 +416,35 @@ export function CategorySheet({ config, rules = [], onClose }: Props) {
     <Sheet title="카테고리 관리" subtitle="항목을 추가하거나, 안 쓰는 항목을 숨겨요" onClose={onClose}
       footer={<button type="button" id="addCategoryBtn" onClick={() => setDraft({ ...EMPTY })} className={primaryButton}>+ 새 항목 만들기</button>}>
       <div className="space-y-5">
-        {GROUPS.map((g) => (
-          <div key={g.key}>
-            <div className="flex items-center gap-1.5">
-              <span className={`px-2 py-0.5 rounded-md text-xs font-bold ${g.badge}`}>{g.label}</span>
+        {/* ↕️ 묶음 머리의 ⠿ = 묶음째 위아래로 · 항목의 ⠿ = 같은 묶음 안에서도, 다른 묶음으로도 */}
+        <div data-sort-group="__groups" data-cross-root className="space-y-5">
+        {groups.map((g, gi) => {
+          const items = itemsOf(g.key);
+          // 끄는 항목이 다른 묶음으로 들어가려 하면 그 묶음 이름을 짚어줘요
+          const target = drag.overGroup === g.key && drag.fromGroup !== g.key;
+          return (
+          <div key={g.key} data-sort-row={g.key} style={groupDrag.styleOf("__groups", gi)} className="category-group">
+            <div data-cross={`head:${g.key}`} style={drag.styleOf(`head:${g.key}`)} className="group-head flex items-center gap-1.5">
+              {groups.length > 1 && (
+                <button type="button" aria-label={`${g.label} 묶음 순서 바꾸기`} disabled={busy} onPointerDown={(e) => groupDrag.start(e, "__groups", gi, groupKeys)} style={{ touchAction: "none" }}
+                  className="group-handle -ml-1 w-6 h-6 shrink-0 flex items-center justify-center text-toss-muted text-base cursor-grab active:cursor-grabbing select-none">⠿</button>
+              )}
+              <span className={`px-2 py-0.5 rounded-md text-xs font-bold transition ${g.badge} ${target ? "ring-2 ring-toss-blue" : ""}`}>{g.label}</span>
               {g.renamed && <span className="text-[11px] text-toss-sub">원래: {builtinGroup(g.key)?.label}</span>}
               <button type="button" disabled={busy} onClick={() => setGroupDraft({ key: g.key, label: g.label })}
                 className="group-rename ml-auto px-2 py-1 rounded-lg text-[11px] font-bold text-toss-sub bg-toss-bg">이름 바꾸기</button>
             </div>
-            {!CATEGORIES.some((c) => c.group === g.key) && <p className="mt-2 text-xs text-toss-sub">아직 항목이 없어요 · 항목을 만들거나 고칠 때 이 묶음을 골라요</p>}
-            <div data-sort-group={g.key} className="mt-2 divide-y divide-toss-border/70">
-              {(() => {
-                const items = CATEGORIES.filter((c) => c.group === g.key).sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key));
-                const shown = items.map((c) => c.key);
-                return items.map((c, i) => {
+            <div className="mt-2 divide-y divide-toss-border/70">
+              {!items.length && (
+                <p data-cross={`fixed:${g.key}`} style={drag.styleOf(`fixed:${g.key}`)}
+                  className="group-empty py-2.5 text-xs text-toss-sub">아직 항목이 없어요 · 항목의 ⠿를 끌어 넣어요</p>
+              )}
+              {items.map((c) => {
                 const hidden = isHiddenCategory(c.key);
                 return (
-                  <div key={c.key} data-sort-row={c.key} style={drag.styleOf(g.key, i)} className={`category-row flex items-center justify-between gap-2 py-2.5 ${hidden ? "opacity-50" : ""}`}>
-                    {items.length > 1 && (
-                      <button type="button" aria-label={`${c.short} 순서 바꾸기`} disabled={busy} onPointerDown={(e) => drag.start(e, g.key, i, shown)} style={{ touchAction: "none" }}
+                  <div key={c.key} data-cross={`row:${c.key}`} style={drag.styleOf(`row:${c.key}`)} className={`category-row flex items-center justify-between gap-2 py-2.5 ${hidden ? "opacity-50" : ""}`}>
+                    {CATEGORIES.length > 1 && (
+                      <button type="button" aria-label={`${c.short} 순서 바꾸기`} disabled={busy} onPointerDown={(e) => drag.start(e, c.key)} style={{ touchAction: "none" }}
                         className="sort-handle -ml-1 w-6 self-stretch shrink-0 flex items-center justify-center text-toss-muted text-base cursor-grab active:cursor-grabbing select-none">⠿</button>
                     )}
                     <div className="min-w-0 flex-1">
@@ -429,11 +468,12 @@ export function CategorySheet({ config, rules = [], onClose }: Props) {
                     </div>
                   </div>
                 );
-                });
-              })()}
+              })}
             </div>
           </div>
-        ))}
+          );
+        })}
+        </div>
         {GROUPS.length < MAX_GROUPS ? (
           <button type="button" id="addGroupBtn" disabled={busy} onClick={() => setGroupDraft({ key: null, label: "" })}
             className="w-full py-2.5 rounded-xl border border-dashed border-toss-border text-sm font-bold text-toss-sub active:opacity-70">+ 새 묶음 ({GROUPS.length}/{MAX_GROUPS})</button>

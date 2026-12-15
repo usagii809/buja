@@ -362,10 +362,11 @@ async def main(width=390):
 
         # ↕️ v3.0.102 카테고리 관리에서도 ⠿로 순서 바꾸기 (손을 떼면 바로 저장)
         await tab("me"); await pg.locator("#openCategoriesBtn").click(); await pg.wait_for_timeout(500)
-        rows = lambda: pg.evaluate("()=>[...document.querySelectorAll('[role=dialog] [data-sort-group=FOOD] > [data-sort-row]')].map(r=>r.dataset.sortRow)")
+        # (v3.1.107부터 항목 줄은 data-cross="row:키" · 묶음 칸은 data-sort-row=묶음)
+        rows = lambda: pg.evaluate("()=>[...document.querySelectorAll('[role=dialog] [data-sort-row=FOOD] [data-cross^=\"row:\"]')].map(r=>r.dataset.cross.slice(4))")
         before = await rows()
-        h = pg.locator(f"[role=dialog] [data-sort-row={before[2]}] .sort-handle"); await h.scroll_into_view_if_needed()
-        hb = await h.bounding_box(); tb = await pg.locator(f"[role=dialog] [data-sort-row={before[0]}]").bounding_box()
+        h = pg.locator(f"[role=dialog] [data-cross='row:{before[2]}'] .sort-handle"); await h.scroll_into_view_if_needed()
+        hb = await h.bounding_box(); tb = await pg.locator(f"[role=dialog] [data-cross='row:{before[0]}']").bounding_box()
         await pg.mouse.move(hb["x"]+hb["width"]/2, hb["y"]+hb["height"]/2); await pg.mouse.down()
         for k in range(1, 9): await pg.mouse.move(hb["x"]+hb["width"]/2, hb["y"]+hb["height"]/2 - (hb["y"]-tb["y"]+10)*k/8); await pg.wait_for_timeout(30)
         await pg.mouse.up(); await pg.wait_for_timeout(600)
@@ -562,6 +563,58 @@ async def main(width=390):
             if await pg.locator("[role=dialog]").count()==0: break
             await pg.keyboard.press("Escape"); await pg.wait_for_timeout(350)
         await pg.evaluate("window.scrollTo(0,0)")
+
+        # ↕️ v3.1.107 카테고리 관리: 예비비를 다른 묶음('예비비') 아래로 끌어 옮기기 · 묶음째 위아래로 (창 끝에서 저절로 스크롤)
+        await tab("me"); await pg.locator("#openCategoriesBtn").click(); await pg.wait_for_timeout(500)
+        if await pg.locator("#addGroupBtn").count():
+            await pg.locator("#addGroupBtn").click(); await pg.wait_for_timeout(300)
+            await pg.fill("#groupLabel", "예비비"); await pg.locator("[role=dialog] button[type=submit]").last.click(); await pg.wait_for_timeout(800)
+        cfgq = "()=>window.__store.get('ledgers/shared_household/config/categories')||{}"
+        scroller = pg.locator("[role=dialog] .overflow-y-auto")
+        # 비켜준 만큼(transform)을 빼고 원래 자리 가운데 · 위
+        home_y = lambda sel, part: pg.evaluate("([s,p])=>{const e=document.querySelector(s),r=e.getBoundingClientRect(),t=new DOMMatrix(getComputedStyle(e).transform).m42;return r.top-t+(p==='mid'?r.height/2:0)}", [sel, part])
+        async def hold_drag(handle, edge, target_sel, part, dy):
+            await scroller.evaluate("e=>e.scrollTop = 0") if edge=="bottom" else await scroller.evaluate("e=>e.scrollTop = e.scrollHeight")
+            await pg.wait_for_timeout(200)
+            await handle.scroll_into_view_if_needed(); hb = await handle.bounding_box(); sc = await scroller.bounding_box()
+            x, y = hb["x"]+hb["width"]/2, hb["y"]+hb["height"]/2
+            ey = sc["y"]+sc["height"]-6 if edge=="bottom" else sc["y"]+6
+            await pg.mouse.move(x, y); await pg.mouse.down()
+            for k in range(1, 11): await pg.mouse.move(x, y+(ey-y)*k/10); await pg.wait_for_timeout(30)
+            await pg.wait_for_timeout(1500)  # 창 끝에서 기다리면 저절로 스크롤
+            ty = await home_y(target_sel, part) + dy
+            await pg.mouse.move(x, ty, steps=8); await pg.wait_for_timeout(300)
+            return x
+        st0 = await scroller.evaluate("e=>e.scrollTop")
+        await hold_drag(pg.locator("[role=dialog] [data-cross='row:livingReserve'] .sort-handle"), "bottom", "[role=dialog] [data-cross='fixed:EXTRA']", "mid", 2)
+        scrolled = await scroller.evaluate("e=>e.scrollTop")
+        lit = await pg.locator("[role=dialog] [data-cross='head:EXTRA'] .ring-2").count()
+        await pg.locator("[role=dialog]").screenshot(path=f"{OUT}/{tag}_cat_cross_drag.png")
+        await pg.mouse.up(); await pg.wait_for_timeout(800)
+        c = await pg.evaluate(cfgq)
+        extra = await pg.evaluate("()=>[...document.querySelectorAll('[role=dialog] [data-sort-row=EXTRA] [data-cross^=\"row:\"]')].map(r=>r.dataset.cross.slice(4))")
+        log("카테고리 관리: 예비비 → '예비비' 묶음 아래로 끌기 (끄는 동안 묶음 이름 표시)", extra==["livingReserve"] and (c.get("overrides",{}).get("livingReserve",{}).get("group")=="EXTRA") and lit==1, f"{extra} {c.get('overrides')} lit={lit}")
+        log("끌다가 창 아래 끝에서 저절로 스크롤", scrolled > 0 or await scroller.evaluate("e=>e.scrollHeight<=e.clientHeight"), f"{st0}→{scrolled}")
+        log("묶음을 옮기면 항목 순서도 묶음대로", c.get("order",[])[-1]=="livingReserve", str(c.get("order")))
+        await hold_drag(pg.locator("[role=dialog] [data-sort-row=EXTRA] .group-handle"), "top", "[role=dialog] [data-sort-row=FOOD]", "top", -6)
+        await pg.mouse.up(); await pg.wait_for_timeout(800)
+        c = await pg.evaluate(cfgq)
+        heads = await pg.evaluate("()=>[...document.querySelectorAll('[role=dialog] [data-cross^=\"head:\"]')].map(r=>r.dataset.cross.slice(5))")
+        log("카테고리 관리: 묶음째 맨 위로 · 바로 저장", heads[0]=="EXTRA" and (c.get("groupOrder") or [None])[0]=="EXTRA" and c.get("order",[])[0]=="livingReserve", f"{heads} {c.get('groupOrder')}")
+        await scroller.evaluate("e=>e.scrollTop=0"); await pg.wait_for_timeout(200)
+        await pg.locator("[role=dialog]").screenshot(path=f"{OUT}/{tag}_cat_group_moved.png")
+        await closeall(); await tab("home"); await pg.locator(".budget-default").click(); await pg.wait_for_timeout(500)
+        bg = await pg.evaluate("()=>[...document.querySelectorAll('[role=dialog] [data-sort-group]')].map(r=>r.dataset.sortGroup)")
+        log("예산 설정도 같은 묶음 순서", bg[:1]==["EXTRA"], str(bg))
+        await closeall()
+        # 고치기 창의 '어느 묶음'에서 원래 묶음으로 돌려놓으면 overrides에서 빠져요
+        await tab("me"); await pg.locator("#openCategoriesBtn").click(); await pg.wait_for_timeout(500)
+        await pg.locator("[role=dialog] [data-cross='row:livingReserve'] .cat-edit").click(); await pg.wait_for_timeout(300)
+        await pg.locator("[role=dialog] form button", has_text="생활").first.click(); await pg.locator("[role=dialog] button[type=submit]").last.click(); await pg.wait_for_timeout(800)
+        c = await pg.evaluate(cfgq)
+        log("고치기로 생활 묶음에 돌려놓기 (묶음 순서는 그대로)", "livingReserve" not in c.get("overrides",{}) and (c.get("groupOrder") or [None])[0]=="EXTRA", f"{c.get('overrides')} {c.get('groupOrder')}")
+        await closeall()
+        await tab("home")
 
         # 6. 지난 달: 비트코인은 이번 달부터
         await pg.get_by_role("button", name="이전 달").first.click(); await pg.wait_for_timeout(1200)

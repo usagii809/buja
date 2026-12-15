@@ -326,10 +326,12 @@ export function budgetPatchV29(d: DocumentData, recurringByCat: Record<string, n
 }
 
 // ── 카테고리 직접 추가 · 숨기기 ──
-const configDoc = (cfg: CategoryConfig) => ({ custom: cfg.custom || [], hidden: cfg.hidden || [], overrides: cfg.overrides || {}, groups: cfg.groups || [], reserveFrom: cfg.reserveFrom || [], order: cfg.order || [], noBudget: cfg.noBudget ?? [...DEFAULT_NO_BUDGET], updatedAt: Date.now() });
+const configDoc = (cfg: CategoryConfig) => ({ custom: cfg.custom || [], hidden: cfg.hidden || [], overrides: cfg.overrides || {}, groups: cfg.groups || [], reserveFrom: cfg.reserveFrom || [], order: cfg.order || [], noBudget: cfg.noBudget ?? [...DEFAULT_NO_BUDGET], groupOrder: cfg.groupOrder || [], updatedAt: Date.now() });
 export const saveCategoryConfig = (cfg: CategoryConfig) => setDoc(refs.categories(), configDoc(cfg));
 /** ↕️ 항목 순서만 저장 (다른 설정은 그대로 · 합치기 쓰기라 읽을 필요 없어요) */
 export const saveCategoryOrder = (order: string[]) => setDoc(refs.categories(), { order, updatedAt: Date.now() }, { merge: true });
+/** ↕️ 묶음 순서 + 그 순서로 다시 줄 세운 항목 순서 (합치기 쓰기) */
+export const saveGroupOrder = (groupOrder: string[], order: string[]) => setDoc(refs.categories(), { groupOrder, order, updatedAt: Date.now() }, { merge: true });
 
 /** 이 카테고리를 쓰는 기록 · 자동 기록 규칙이 있는지 */
 export async function categoryInUse(key: string): Promise<{ txs: number; rules: number }> {
