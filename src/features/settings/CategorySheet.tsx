@@ -3,7 +3,7 @@ import { useDragSort } from "../../ui/dragSort";
 import { categoryInUse, moveRecurringToCategory, removeCategory, saveCategoryConfig, saveCategoryOrder } from "../../data/db";
 import {
   moveInOrder, DEFAULT_NO_BUDGET, isNoBudget, canBeNoBudget,
-  builtinGroup, builtinOriginal, canUseReserve, CATEGORY_PALETTE, categoryColor, defaultCategoryColor, isReserveMember, RESERVE_KEY, CATEGORIES, CATEGORY_MAP, FALLBACK_CATEGORY, foodGroupLabel, GROUP_NAME_MAX, GROUPS, isBuiltinKey, isHiddenCategory,
+  builtinGroup, builtinOriginal, canUseReserve, CATEGORY_PALETTE, categoryColor, defaultCategoryColor, isReserveMember, CATEGORIES, CATEGORY_MAP, FALLBACK_CATEGORY, foodGroupLabel, GROUP_NAME_MAX, GROUPS, isBuiltinKey, isHiddenCategory,
   MAX_GROUPS, newCategoryKey, normalizeCategory, type Category, type CategoryConfig, type GroupKey
 } from "../../lib/categories";
 import { formatKRW } from "../../lib/format";
@@ -52,6 +52,8 @@ function current(config: unknown): Required<CategoryConfig> {
 export function CategorySheet({ config, rules = [], onClose }: Props) {
   const { toast, confirm } = useFeedback();
   const [draft, setDraft] = useState<Draft | null>(null);
+  const [colorOpen, setColorOpen] = useState(false);
+  useEffect(() => setColorOpen(false), [draft?.key, !!draft]);
   const [groupDraft, setGroupDraft] = useState<GroupDraft | null>(null);
   const [removing, setRemoving] = useState<{ cat: Category; txs: number; rules: number } | null>(null);
   const [moveTo, setMoveTo] = useState(FALLBACK_CATEGORY);
@@ -307,7 +309,7 @@ export function CategorySheet({ config, rules = [], onClose }: Props) {
                   className={`py-2.5 rounded-xl text-sm font-bold transition ${draft.group === g.key ? "bg-toss-blue text-white" : "bg-toss-bg text-toss-sub"}`}>{g.shortLabel}</button>
               ))}
             </div>
-            <p className="text-xs text-toss-sub mt-1.5">{GROUPS.find((g) => g.key === "FOOD")?.shortLabel}에 넣으면 홈의 '{foodGroupLabel()}' 가용 예산에도 같이 잡혀요</p>
+            {draft.group === "FOOD" && <p className="text-xs text-toss-sub mt-1.5">홈의 '{foodGroupLabel()}' 칸에도 같이 잡혀요</p>}
           </div>
           <div>
             <span className="block text-sm font-medium text-toss-sub mb-1.5">어떻게 쓰는 돈인가요?</span>
@@ -320,9 +322,14 @@ export function CategorySheet({ config, rules = [], onClose }: Props) {
               </button>
             </div>
           </div>
+          {/* 🎨 색은 접어두고 '바꾸기'를 눌렀을 때만 (색 고르기가 창의 절반이라 · v3.1.106) */}
           <div>
-            <span className="block text-sm font-medium text-toss-sub mb-1.5">🎨 색 <span className="font-normal">(분석 › 도넛)</span></span>
-            <ColorPicker value={draft.color || baseColor} isDefault={!draft.color} onChange={(c) => set("color", c)} onReset={() => set("color", "")} />
+            <button type="button" onClick={() => setColorOpen((v) => !v)} aria-expanded={colorOpen}
+              className="color-toggle w-full flex items-center justify-between px-1 py-1 text-sm font-medium text-toss-sub">
+              <span className="flex items-center gap-2">🎨 색 <span className="inline-block w-5 h-5 rounded-full border border-black/10" style={{ background: draft.color || baseColor }} /></span>
+              <span className="text-xs font-bold text-toss-blue">{colorOpen ? "접기" : "바꾸기 ›"}</span>
+            </button>
+            {colorOpen && <div className="mt-2"><ColorPicker value={draft.color || baseColor} isDefault={!draft.color} onChange={(c) => set("color", c)} onReset={() => set("color", "")} /></div>}
           </div>
           {/* 🔁 예산 없이 정기 결제만: 통신비 · 구독료처럼 매달 그냥 나가는 돈 (예산 설정에서 칸이 잠겨요) */}
           {(!draft.key || canBeNoBudget(draft.key)) && (
@@ -332,7 +339,7 @@ export function CategorySheet({ config, rules = [], onClose }: Props) {
                 className="w-4 h-4 mt-0.5 rounded text-toss-blue focus:ring-toss-blue shrink-0" />
               <span className="min-w-0">
                 <span className="block text-sm font-semibold text-toss-text">🔁 예산 없이 정기 결제만</span>
-                <span className="block text-xs text-toss-sub mt-0.5">통신비 · 구독료처럼 매달 그냥 나가는 돈 · 예산 설정에서 칸이 잠겨요. 기록은 내역에서 그대로 봐요</span>
+                <span className="block text-xs text-toss-sub mt-0.5">통신비 · 구독료처럼 · 예산 칸이 잠겨요</span>
               </span>
             </label>
           )}
@@ -343,12 +350,9 @@ export function CategorySheet({ config, rules = [], onClose }: Props) {
                 className="w-4 h-4 mt-0.5 rounded text-toss-blue focus:ring-toss-blue shrink-0" />
               <span className="min-w-0">
                 <span className="block text-sm font-semibold text-toss-text">💰 예비비에서 쓰기</span>
-                <span className="block text-xs text-toss-sub mt-0.5">병원비 · 도서처럼 예산 없이 가끔 나가는 돈은 매달 조금씩 잡아둔 예비비 예산에서 빠져요</span>
+                <span className="block text-xs text-toss-sub mt-0.5">병원비 · 도서처럼 · 예비비 예산에서 같이 써요</span>
               </span>
             </label>
-          )}
-          {draft.key === RESERVE_KEY && (
-            <p className="text-xs text-toss-sub leading-relaxed px-1">💰 예비비는 예산 설정에서 매달 조금씩 잡아두고, '예비비에서 쓰기'를 켠 항목의 지출이 여기서 빠져요.</p>
           )}
           {/* 🔗 정기 결제 연결: 항목과 정기 결제가 어긋나지 않게 여기서 바로 가져와요 */}
           {rules.length > 0 && (
@@ -371,7 +375,6 @@ export function CategorySheet({ config, rules = [], onClose }: Props) {
                   );
                 })}
               </div>
-              <p className="text-xs text-toss-sub mt-1.5">고르면 이번 달에 이미 나간 기록도 같이 옮겨져요 · 지난 달 기록은 그대로예요</p>
             </div>
           )}
         </form>
@@ -409,11 +412,9 @@ export function CategorySheet({ config, rules = [], onClose }: Props) {
                       <span className="inline-block w-2.5 h-2.5 rounded-full mr-1.5 align-middle" style={{ background: categoryColor(c.key) }} />
                       <span className="text-sm font-semibold text-toss-text">{c.label}</span>
                       {isReserveMember(c.key) && <span className="ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-bold bg-sky-50 text-sky-600 align-middle whitespace-nowrap">💰 예비비</span>}
-                      {isNoBudget(c.key) && <span className="ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-bold bg-gray-100 text-toss-sub align-middle whitespace-nowrap">🔁 정기 결제만</span>}
-                      {c.custom && <span className="ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-bold bg-toss-blueLight text-toss-blue align-middle whitespace-nowrap">직접 추가</span>}
+                      {isNoBudget(c.key) && <span className="ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-bold bg-gray-100 text-toss-sub align-middle whitespace-nowrap">🔁 정기 결제</span>}
                       {/* 원래 이름은 이름이 바뀌었을 때만 (묶음만 옮기면 "원래: 예비비"처럼 같은 이름이 나와서) */}
                       {!c.custom && cfg.overrides[c.key] && builtinOriginal(c.key) && c.label !== builtinOriginal(c.key)!.label && <span className="block text-[11px] text-toss-sub">원래: {builtinOriginal(c.key)?.label}</span>}
-                      {hidden && <span className="ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-bold bg-gray-100 text-toss-sub align-middle whitespace-nowrap">숨김</span>}
                     </div>
                     <div className="flex items-center gap-1 shrink-0">
                       <button type="button" disabled={busy} onClick={() => setDraft(draftOf(c))}
@@ -440,8 +441,7 @@ export function CategorySheet({ config, rules = [], onClose }: Props) {
           <p className="text-xs text-toss-sub text-center">묶음은 {MAX_GROUPS}개까지예요</p>
         )}
         <p className="text-xs text-toss-sub leading-relaxed">
-          숨긴 항목은 지출 기록 화면에서만 빠지고, 지난 기록과 예산 계산에는 그대로 남아요.
-          기본 항목도 이름 · 묶음은 고칠 수 있지만, 지우지는 못하고 숨기기만 돼요.
+          기본 항목은 지울 수 없고 숨기기만 돼요 · 숨겨도 지난 기록은 그대로예요
         </p>
       </div>
     </Sheet>

@@ -5,10 +5,10 @@ import { CATEGORIES, CATEGORY_MAP, RESERVE_KEY, isReserveMember, reserveMemberKe
 import type { PeriodInfo } from "../../lib/dates";
 import { recurringIsFixed } from "../../lib/types";
 import { formatKRW } from "../../lib/format";
-import { josa } from "../../lib/josa";
 import { MoneyInput, primaryButton } from "../../ui/controls";
 import { useFeedback } from "../../ui/feedback";
 import { Sheet, useSubmitOnce } from "../../ui/Sheet";
+import { HelpButton, HelpNote, useHelp } from "../../ui/Help";
 import { offlineBlocked } from "../../lib/online";
 import type { RecurringMonth } from "../recurring/calc";
 import { dayLabel } from "../recurring/RecurringSheet";
@@ -73,22 +73,19 @@ export function BudgetSheet({ period, budget, defaultBudget, recurring, onOpenRe
   const rec = recurring?.total || 0;
   const fixedAll = fixedTotalOf(draft) + rec;
   const planned = plannedSavingsOf(draft) - rec;
-  // 🔁 정기 결제가 있는 항목: 고정지출로 따로 잡히니까, 예산엔 정기 결제 말고 더 쓰는 돈만 (통신비는 비워둬요)
-  const recurringHint = (key: string) => {
-    const mine = (recurring?.items || []).filter((i) => i.category === key);
-    // 🔁 정기 결제만 항목: 예산 칸이 잠겨 있어요
-    if (locked(key)) return mine.length ? `🔁 ${mine.map((i) => i.label).join(" · ")} ${formatKRW(mine.reduce((t, i) => t + i.amount, 0))} · 고정지출로 따로 나가요` : "🔁 예산 없이 정기 결제만 · 카테고리 관리에서 바꿔요";
-    if (!mine.length) return undefined;
-    return `🔁 ${mine.map((i) => i.label).join(" · ")} ${formatKRW(mine.reduce((t, i) => t + i.amount, 0))}은 고정지출로 따로 · ${budgetOf(draft, key) ? "정기 결제 말고 더 쓰는 돈만" : "예산은 비워둬요"}`;
+  // ✂️ v3.1.106 설명 줄이기: 줄마다 붙던 회색 설명은 빼고, 값 · 상태만 (설명은 지출 예산 옆 ? 에)
+  // 🔁 정기 결제만 항목: 잠긴 칸에 그 항목 정기 결제 합계
+  const lockedText = (key: string) => {
+    const amt = (recurring?.items || []).filter((i) => i.category === key).reduce((t, i) => t + i.amount, 0);
+    return amt ? `🔁 ${formatKRW(amt)}` : "🔁 정기 결제";
   };
-  // 💰 예비비: 어디서 쓴 돈이 빠지는지 · 예비비에서 쓰는 항목은 비워둬도 돼요
+  // 💰 예비비 줄: 어디서 쓴 돈이 들어오는지 이름만 한 줄
   const reserveHint = (key: string) => {
-    if (key === RESERVE_KEY) {
-      const names = reserveMemberKeys().map((k) => CATEGORY_MAP[k]?.short).filter(Boolean);
-      return names.length ? `💰 ${names.join(" · ")}에 쓴 돈이 여기서 빠져요 · 매달 조금씩` : "💰 예상 못 한 돈용 · 카테고리 관리에서 '예비비에서 쓰기'를 켠 항목이 여기서 빠져요";
-    }
-    return isReserveMember(key) && !budgetOf(draft, key) ? "💰 예비비에서 써요 · 비워둬도 돼요" : undefined;
+    if (key !== RESERVE_KEY) return undefined;
+    const names = reserveMemberKeys().map((k) => CATEGORY_MAP[k]?.short).filter(Boolean);
+    return names.length ? `💰 ${names.join(" · ")}` : undefined;
   };
+  const [help, toggleHelp] = useHelp();
   // 예전 고정지출 경조사비는 값이 남아 있는 달(11월까지)에만 보여요
   const legacy = LEGACY_FIXED_FIELDS.filter(([k]) => (Number(draft[k]) || 0) > 0);
   const rate = draft.income > 0 ? ` (${((planned / draft.income) * 100).toFixed(1)}%)` : "";
@@ -120,7 +117,7 @@ export function BudgetSheet({ period, budget, defaultBudget, recurring, onOpenRe
 
   return (
     <Sheet title={isDefault ? "기본 예산 설정" : `${period.m}월 예산 설정`}
-      subtitle={isDefault ? "예산을 따로 정하지 않은 달에 써요 · 새 달이 시작되면 이 예산으로" : `${period.y}년 ${period.m}월에만 적용돼요`} onClose={onClose}
+      subtitle={isDefault ? "새 달이 시작되면 이 예산으로" : `${period.y}년 ${period.m}월 예산`} onClose={onClose}
       footer={<>
         <button type="button" onClick={() => { setDraft(ZERO_BUDGET); toast("모두 비웠어요. 저장해야 반영돼요"); }}
           className="px-4 py-3 rounded-xl bg-toss-bg text-sm font-bold text-toss-sub hover:bg-gray-200 transition">비우기</button>
@@ -140,7 +137,6 @@ export function BudgetSheet({ period, budget, defaultBudget, recurring, onOpenRe
           <div className="flex items-end justify-between">
             <div>
               <p className="text-base font-bold text-toss-text">📌 고정지출</p>
-              <p className="text-xs text-toss-sub">매달 꼭 나가는 돈 · 가용 예산에서 빠져요</p>
             </div>
             <span className="text-base font-bold num text-toss-text">{formatKRW(fixedAll)}</span>
           </div>
@@ -170,13 +166,22 @@ export function BudgetSheet({ period, budget, defaultBudget, recurring, onOpenRe
         </section>
 
         <section className="rounded-2xl bg-toss-blueLight/60 border border-blue-100 p-3.5 space-y-4">
-          <div className="flex items-end justify-between">
-            <div>
+          <div className="flex items-center justify-between">
+            <span className="flex items-center gap-1.5">
               <p className="text-base font-bold text-toss-blue">🛒 지출 예산</p>
-              <p className="text-xs text-toss-sub">이번 달에 나눠 쓸 돈 · 기록하면 여기서 빠져요</p>
-            </div>
+              <HelpButton open={help} onClick={toggleHelp} label="지출 예산 설명" />
+            </span>
             <span id="variableTotal" className="text-lg font-bold num text-toss-blue">{formatKRW(variableBudgetOf(draft))}</span>
           </div>
+          {help && (
+            <HelpNote onClose={toggleHelp}>
+              <p>매달 나눠 쓸 돈이에요. 기록하면 여기서 빠지고, 빈 칸은 예산 없이 기록만 해요.</p>
+              <p>📦 <b>묶음 예산</b>을 적으면 세부 예산이 없는 항목이 <b>나머지</b>를 같이 써요. 한 항목이 넘쳐도 묶음 안에서 메워져요.</p>
+              <p>💰 <b>예비비</b>는 '예비비에서 쓰기'를 켠 항목(병원비 등)의 지출도 받아줘요.</p>
+              <p>🔁 <b>정기 결제</b>는 고정지출로 따로 계산해요. '예산 없이 정기 결제만' 항목은 칸이 잠겨요.</p>
+              <p>✉️ <b>경조사비</b>는 경조사가 있는 달에만 그 달 예산(분석 › 예산 › 예산 설정)에 적어요.</p>
+            </HelpNote>
+          )}
           {GROUPS.map((g) => {
             // 숨긴 항목은 예산이 남아 있을 때만 보여요
             // 기본 예산엔 ✉️ 경조사비처럼 그 달에만 잡는 항목은 칸 없이 안내만
@@ -206,17 +211,13 @@ export function BudgetSheet({ period, budget, defaultBudget, recurring, onOpenRe
                 {cats.map((c, i) => (
                   <div key={c.key} data-sort-row={c.key} style={drag.styleOf(g.key, i)}>
                   <Field id={`edit_${c.key}`} label={c.label} value={budgetOf(draft, c.key)} onChange={setCat(c.key)}
-                    empty={usesRemainder(c.key) && !budgetOf(draft, c.key) ? "나머지에서" : "기록만"}
-                    locked={locked(c.key) ? "🔒 정기 결제만" : undefined}
+                    empty={usesRemainder(c.key) && !budgetOf(draft, c.key) ? "나머지에서" : isReserveMember(c.key) ? "예비비에서" : "기록만"}
+                    locked={locked(c.key) ? lockedText(c.key) : undefined}
                     handle={cats.length > 1 ? (
                       <button type="button" aria-label={`${c.short} 순서 바꾸기`} className="sort-handle -ml-1.5 w-6 self-stretch shrink-0 flex items-center justify-center text-toss-muted text-base cursor-grab active:cursor-grabbing select-none"
                         style={{ touchAction: "none" }} onPointerDown={(e) => drag.start(e, g.key, i, shown)}>⠿</button>
                     ) : undefined}
-                    hint={recurringHint(c.key)
-                      ?? reserveHint(c.key)
-                      ?? (MONTH_ONLY.includes(c.key) ? `✉️ 경조사가 있는 달만 적어요 · ${period.m}월에만 쓰고 다음 달로 안 넘어가요` : undefined)
-                      ?? (plan && plan.remainderKeys.includes(c.key) ? `📦 비워두면 ${g.label} 나머지에서 같이 써요` : undefined)
-                      ?? (NO_LIMIT_OK.includes(c.key) && !budgetOf(draft, c.key) ? "비워두면 예산 없이 기록만 해요" : undefined)} />
+                    hint={reserveHint(c.key)} />
                   </div>
                 ))}
                 </div>
@@ -226,20 +227,12 @@ export function BudgetSheet({ period, budget, defaultBudget, recurring, onOpenRe
                       <span className="font-bold text-toss-text">📦 나머지</span>
                       <span className="font-bold num text-toss-blue">{formatKRW(plan.remainder)}</span>
                     </div>
-                    <p className="text-toss-sub">
-                      {remainderNames.length ? `${josa(remainderNames.join(" · "), "이", "가")} 같이 써요` : "세부 예산이 없는 항목이 같이 써요"}
-                      {" · "}한 항목이 넘쳐도 {g.label} 안에서 메워져요
-                    </p>
+                    {remainderNames.length > 0 && <p className="text-toss-sub truncate">{remainderNames.join(" · ")}</p>}
                     {plan.overSet > 0 && (
                       <p className="group-over text-toss-red font-semibold mt-0.5">세부 예산 합계가 묶음 예산보다 {formatKRW(plan.overSet)} 많아요 · {formatKRW(plan.budget)}으로 계산해요</p>
                     )}
                   </div>
                 )}
-                {monthOnly.map((c) => (
-                  <p key={c.key} className="month-only-hint px-3 py-2.5 rounded-xl bg-white/70 text-xs text-toss-sub leading-relaxed">
-                    ✉️ <b className="text-toss-text">{c.label}</b>는 기본 예산엔 없어요. 경조사가 있는 달에 <b>분석 › 예산 › 예산 설정</b>에서 그 달에만 적어요
-                  </p>
-                ))}
               </div>
             );
           })}
@@ -261,12 +254,9 @@ export function BudgetSheet({ period, budget, defaultBudget, recurring, onOpenRe
           <input type="checkbox" checked={alsoDefault} onChange={(e) => setAlsoDefault(e.target.checked)} className="w-4 h-4 mt-0.5 rounded text-toss-blue focus:ring-toss-blue" />
           <span className="text-sm font-medium text-toss-sub leading-snug">
             다음 달에도 이 예산 쓰기
-            <span className="block text-xs font-normal">
-              {alsoDefault ? "기본 예산도 이걸로 바뀌어서, 예산을 따로 정하지 않은 달에 자동으로 적용돼요" : `${period.m}월에만 저장돼요 · 기본 예산(다음 달)은 그대로예요`}
+            <span className={`block text-xs font-normal ${!alsoDefault && !sameAsDefault && period.state !== "past" ? "month-only-note text-toss-blue" : ""}`}>
+              {alsoDefault ? "기본 예산도 이걸로 바뀌어요" : !sameAsDefault && period.state !== "past" ? `${period.m}월만 따로 정해둔 예산이에요` : `${period.m}월에만 저장돼요`}
             </span>
-            {!sameAsDefault && period.state !== "past" && (
-              <span className="month-only-note block text-xs font-normal text-toss-blue mt-0.5">지금 {period.m}월은 기본 예산과 다르게 따로 정해둔 예산이에요</span>
-            )}
           </span>
         </label>
         )}
@@ -275,8 +265,6 @@ export function BudgetSheet({ period, budget, defaultBudget, recurring, onOpenRe
   );
 }
 
-/** 통신비·교통비처럼 정해두기 어려운 항목은 0으로 둬도 돼요 (경조사비는 그 달에만: MONTH_ONLY) */
-const NO_LIMIT_OK: string[] = ["livingTelecom", "livingTransport"];
 
 /** 수입이 어디로 가는지 막대 하나로 */
 function BudgetFlow({ income, fixed, variable, planned, rate }: { income: number; fixed: number; variable: number; planned: number; rate: string }) {

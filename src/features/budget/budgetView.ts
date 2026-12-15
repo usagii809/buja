@@ -49,7 +49,7 @@ export function budgetView({ budget, s, period, txs, prevTxs, recurring, scope }
   const mom = scoped ? null : compareWithPrev(s.usage, prevTxs, period);
   const prevDim = new Date(period.y, period.m - 1, 0).getDate();
   const prevWhen = period.state === "current" && period.day < prevDim ? (period.day === 1 ? "지난달 1일" : `지난달 1~${period.day}일`) : "지난달";
-  /** "지난달 1~15일보다 196% 더 썼어요" · "… 35% 덜 썼어요" · "지난달 1~15일엔 기록이 없어요" */
+  /** "지난달 1~15일보다 196% 더 썼어요" · "… 35% 덜 썼어요" (지난달 그 기간에 기록이 없으면 아무것도 안 보여요 · v3.1.106) */
   const momText = (key: string, spent: number): { text: string; tone: string } | null => {
     if (!mom) return null;
     const prev = mom.prev[key] ?? 0;
@@ -58,7 +58,7 @@ export function budgetView({ budget, s, period, txs, prevTxs, recurring, scope }
       if (ch === 0) return { text: `${prevWhen}과 똑같이 썼어요`, tone: "text-toss-sub" };
       return { text: `${prevWhen}보다 ${Math.abs(ch)}% ${ch > 0 ? "더" : "덜"} 썼어요`, tone: ch > 0 ? "text-toss-red" : "text-toss-green" };
     }
-    return spent > 0 ? { text: `${prevWhen}엔 기록이 없어요`, tone: "text-toss-sub" } : null;
+    return null;
   };
 
   // 🔁 정기 결제 (고정지출이라 계산엔 안 들어가요 · 이번 주 보기에선 빼요)

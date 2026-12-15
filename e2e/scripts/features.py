@@ -149,8 +149,9 @@ async def main(width=390):
         else:
             print("  (금지 띠 없음 · 건너뜀)")
         # 3. 문구
-        basis = await pg.evaluate("()=>[...document.querySelectorAll('.allowance-diff > span:first-child')].map(e=>e.textContent)")
-        log("예산보다 문구", any(" 지출 예산보다" in b for b in basis) and any("식비 예산보다" in b for b in basis), str(basis))
+        # ✂️ v3.1.106 설명 줄이기: '이번 달 지출 예산보다' 줄 없이 '○원 덜/더 썼어요' 한 줄
+        diffs = await pg.evaluate("()=>[...document.querySelectorAll('.allowance-diff')].map(e=>e.textContent)")
+        log("가용 예산 칸: 한 줄 (예산보다 줄 없음)", len(diffs) == 2 and all("썼어요" in d or "맞게" in d for d in diffs) and not any("예산보다" in d for d in diffs), str(diffs))
         # 🏠 변동지출 · 식비 칸을 누르면 그 기간에 쓴 내역 (회사 돈은 빼고) · ? 는 계산 방법 그대로
         await pg.get_by_role("button", name="식비 쓴 내역 보기").click(); await pg.wait_for_timeout(500)
         t = await pg.locator("[role=dialog]").inner_text()
@@ -285,7 +286,13 @@ async def main(width=390):
         log("경조사비: 예산 · 지출 없는 달엔 항목별 예산 · 도넛에 없음", await pg.locator(".budget-row", has_text="경조사비").count()==0 and await pg.locator(".donut-chip", has_text="경조사비").count()==0)
         await pg.get_by_role("button", name="예산 설정").first.click(); await pg.wait_for_timeout(500)
         hint = await pg.locator("[role=dialog]").inner_text()
-        log("예산 설정: 경조사비 칸 + '다음 달로 안 넘어가요'", await pg.locator("#edit_livingEvents").count()==1 and "다음 달로 안 넘어가요" in hint)
+        # ✂️ v3.1.106: 줄마다 설명 대신 지출 예산 옆 ? 에 모아요
+        helps0 = await pg.locator("[role=dialog] .help-note").count()
+        await pg.locator("[role=dialog] [aria-label='지출 예산 설명']").click(); await pg.wait_for_timeout(250)
+        helptxt = await pg.locator("[role=dialog] .help-note").inner_text()
+        log("예산 설정: 경조사비 칸 · 설명은 ? 안에 (경조사비 · 묶음 · 예비비 · 정기 결제)", await pg.locator("#edit_livingEvents").count()==1 and "다음 달로 안 넘어가요" not in hint and helps0 == 0
+            and all(w in helptxt for w in ["경조사비", "묶음 예산", "예비비", "정기 결제"]))
+        await pg.locator("[role=dialog] [aria-label='지출 예산 설명']").click(); await pg.wait_for_timeout(200)
         # 경조사비 60만 + '다음 달에도' 켠 채 저장 → 이 달엔 60만, 기본 예산엔 0
         await pg.fill("#edit_livingEvents", "600000"); await pg.locator("[role=dialog] button[type=submit]").last.click(); await pg.wait_for_timeout(800)
         v = await pg.evaluate("()=>{const S=window.__store,B='ledgers/shared_household/',n=new Date(),ym=n.getFullYear()+'-'+String(n.getMonth()+1).padStart(2,'0');return [S.get(B+'months/'+ym)?.livingEvents, S.get(B+'config/defaultBudget')?.livingEvents]}")
@@ -312,7 +319,7 @@ async def main(width=390):
         await tab("home")
         await pg.locator(".budget-default").click(); await pg.wait_for_timeout(500)
         title = await pg.locator("[role=dialog] h3").first.inner_text()
-        log("홈 예산 설정 → 기본 예산 설정 (경조사비 칸 대신 안내)", "기본 예산" in title and await pg.locator("#edit_livingEvents").count()==0 and await pg.locator(".month-only-hint").count()==1, title)
+        log("홈 예산 설정 → 기본 예산 설정 (경조사비 칸 대신 안내)", "기본 예산" in title and await pg.locator("#edit_livingEvents").count()==0 and await pg.locator(".month-only-hint").count()==0, title)
         await pg.fill("#edit_foodCafe", "111000")
         cb = pg.locator("[role=dialog] input[type=checkbox]")
         if await cb.is_checked(): await cb.uncheck()
@@ -336,7 +343,7 @@ async def main(width=390):
         ph = await pg.locator("#edit_livingReserve").get_attribute("placeholder")
         # 🔁 v3.1.104 통신비는 정기 결제만: 입력 칸 대신 잠금 · 섹션 이름은 '지출 예산'
         tel = pg.locator("#edit_livingTelecom")
-        log("통신비 칸 잠김 (정기 결제만) · '지출 예산'", await tel.evaluate("e=>e.tagName") == "SPAN" and "정기 결제만" in await tel.inner_text()
+        log("통신비 칸 잠김 (🔁 정기 결제) · '지출 예산'", await tel.evaluate("e=>e.tagName") == "SPAN" and "🔁" in await tel.inner_text()
             and await pg.locator("[role=dialog]", has_text="🛒 지출 예산").count() >= 1 and await pg.locator("[role=dialog]", has_text="변동지출 예산").count() == 0)
         log("묶음 예산: 나머지 = 묶음 예산 − 세부 예산 · 빈 칸은 '나머지에서'", "120,000원" in rem and ph == "나머지에서", rem.replace(chr(10)," | ")[:80] + f" / {ph}")
         await pg.locator("[role=dialog] button[type=submit]").last.click(); await pg.wait_for_timeout(800)
@@ -385,6 +392,23 @@ async def main(width=390):
         await pg.locator("#catNoBudget").uncheck(); await pg.locator("[role=dialog] button[type=submit]").last.click(); await pg.wait_for_timeout(700)
         await closeall(); await tab("home"); await pg.locator(".budget-default").click(); await pg.wait_for_timeout(500)
         log("정기 결제만 끄면 다시 입력 칸", await pg.locator(f"#edit_{subk}").evaluate("e=>e.tagName") == "INPUT")
+        await closeall()
+
+        # ✂️ v3.1.106 설명 줄이기: 항목별 예산 '기록만' 꼬리표 없음 · ? 설명 · 무지출 ? · 카테고리 고치기 색은 접혀 있음
+        await tab("analysis", "budget")
+        tags = await pg.evaluate("()=>[...document.querySelectorAll('.budget-row span.rounded')].map(e=>e.textContent)")
+        await pg.locator("[aria-label='항목별 예산 설명']").click(); await pg.wait_for_timeout(250)
+        log("항목별 예산: '기록만' 꼬리표 없음 · ? 누르면 설명", "기록만" not in tags and await pg.locator(".help-note").count() == 1, str(tags))
+        await pg.locator("[aria-label='항목별 예산 설명']").click(); await pg.wait_for_timeout(200)
+        await tab("home")
+        log("무지출: 설명은 처음엔 숨김", await pg.get_by_text("기록이 없는 날은 무지출로 쳐요").count() == 0)
+        await pg.locator("[aria-label='무지출 세는 방법']").click(); await pg.wait_for_timeout(250)
+        log("무지출: ? 누르면 세는 방법", await pg.get_by_text("기록이 없는 날은 무지출로 쳐요").count() == 1)
+        await tab("me"); await pg.locator("#openCategoriesBtn").click(); await pg.wait_for_timeout(500)
+        await pg.locator("#addCategoryBtn").click(); await pg.wait_for_timeout(300)
+        closed = await pg.locator("#colorHex").count()
+        await pg.locator(".color-toggle").click(); await pg.wait_for_timeout(200)
+        log("카테고리 고치기: 색은 접혀 있다가 '바꾸기'로 펼침", closed == 0 and await pg.locator("#colorHex").count() == 1)
         await closeall()
 
         # 🔗 v3.0.101 방금 만든 항목(목록에 아직 없는 키)으로 정기 결제를 가져와도 이번 달 기록이 같이 옮겨져요

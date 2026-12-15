@@ -1,5 +1,5 @@
 // 📊 분석 › 예산: 항목별 예산 (도넛 · 묶음 · 항목 줄 · 나머지 · 정기 결제) (BudgetCard part="categories"에서 나눔 · v3.1.105)
-import { CATEGORIES, CATEGORY_MAP, GROUPS, RESERVE_KEY, budgetOf, categoryColor, groupPlanOf, isReserveMember, remainderPlanFor, reserveUnit, tieReserve, type Budget, type Category, type GroupInfo, type GroupPlan } from "../../lib/categories";
+import { CATEGORIES, CATEGORY_MAP, GROUPS, RESERVE_KEY, budgetOf, categoryColor, groupPlanOf, isNoBudget, isReserveMember, remainderPlanFor, reserveUnit, tieReserve, type Budget, type Category, type GroupInfo, type GroupPlan } from "../../lib/categories";
 import type { PeriodInfo } from "../../lib/dates";
 import { formatKRW } from "../../lib/format";
 import { setPref, usePref } from "../../lib/prefs";
@@ -9,6 +9,7 @@ import type { RecurringMonth } from "../recurring/calc";
 import { budgetView, type BudgetView, type Scoped } from "./budgetView";
 import { getStatus, STATUS, type Summary } from "./calc";
 import { CategoryDonut } from "./CategoryDonut";
+import { HelpButton, HelpNote, useHelp } from "../../ui/Help";
 
 export interface CategoryBudgetProps {
   budget: Budget; s: Summary; period: PeriodInfo; txs: Transaction[]; prevTxs: Transaction[];
@@ -26,6 +27,7 @@ export function CategoryBudgetCard(props: CategoryBudgetProps) {
   // 이번 주 / 이번 달 (처음엔 이번 달 · 계정에 저장)
   const catScope = usePref("catScope") || "month";
   const v = budgetView({ ...props, scope: catScope });
+  const [help, toggleHelp] = useHelp();
   return (
     <Card>
       <div className="flex items-center justify-between mb-2">
@@ -36,6 +38,7 @@ export function CategoryBudgetCard(props: CategoryBudgetProps) {
         <span className="flex items-center gap-2 min-w-0">
           <span className="budget-scope text-sm font-semibold text-toss-sub whitespace-nowrap">{v.scopeLabel}</span>
           {v.rowMarker !== null && <TodayMark />}
+          <HelpButton open={help} onClick={toggleHelp} label="항목별 예산 설명" />
         </span>
         {onEditBudget && (
           <button type="button" onClick={onEditBudget}
@@ -44,6 +47,15 @@ export function CategoryBudgetCard(props: CategoryBudgetProps) {
           </button>
         )}
       </div>
+
+      {help && (
+        <HelpNote onClose={toggleHelp} className="mb-3">
+          <p>막대의 세로선은 오늘 위치예요. 조금씩 자주 쓰는 항목이 오늘 위치보다 10% 넘게 앞서면 '빨라요'.</p>
+          <p>📦 <b>묶음 예산</b>이 있으면 묶음 막대가 위에, 세부 예산이 없는 항목은 <b>나머지</b>를 같이 써요.</p>
+          <p>💰 <b>예비비</b> 줄엔 '예비비에서 쓰기' 항목(병원비 등)의 지출도 들어가요.</p>
+          <p>🔁 <b>정기 결제</b>는 고정지출이라 여기 계산엔 안 들어가요.</p>
+        </HelpNote>
+      )}
 
       <DonutBlock budget={budget} v={v} onOpenCategory={props.onOpenCategory} />
 
@@ -57,9 +69,7 @@ export function CategoryBudgetCard(props: CategoryBudgetProps) {
           className="recurring-note mt-5 w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-toss-bg text-left active:opacity-70">
           <span className="min-w-0">
             <span className="block text-sm font-semibold text-toss-text">🔁 정기 결제 {formatKRW(recurring.total)}</span>
-            <span className="block text-xs text-toss-sub truncate">
-              {recurring.items.map((i) => i.label).join(" · ")} · 고정지출로 따로 계산해요
-            </span>
+            <span className="block text-xs text-toss-sub truncate">{recurring.items.map((i) => i.label).join(" · ")}</span>
           </span>
           {onOpenRecurring && <span className="text-sm font-bold text-toss-blue shrink-0">›</span>}
         </button>
@@ -178,7 +188,7 @@ function CategoryBarRow({ cat, sc, v, reserveNames, onOpen }: { cat: Category; s
       statusOf={(sp, b) => getStatus(sp, b, v.statusPeriod, cat.paced)}
       title={<span className="font-semibold text-toss-text truncate min-w-0">{cat.label}</span>}>
       {/* 💰 예비비: 어디서 쓴 돈이 들어오는지 */}
-      {reserveNames && <p className="budget-reserve text-xs text-toss-sub mt-0.5">{reserveNames.length ? `${reserveNames.join(" · ")}에 쓴 돈도 여기서 빠져요` : "카테고리 관리에서 '예비비에서 쓰기'를 켠 항목이 여기서 빠져요"}</p>}
+      {reserveNames && reserveNames.length > 0 && <p className="budget-reserve text-xs text-toss-sub mt-0.5 truncate">💰 {reserveNames.join(" · ")} 포함</p>}
       {/* 지난달 같은 기간과 비교: 잘리지 않게 한 줄 따로 */}
       {mt && !reserveNames && <p className={`budget-mom text-xs num mt-0.5 ${mt.tone}`}>{mt.text}</p>}
     </BarRow>
@@ -198,21 +208,20 @@ function NoBudgetRow({ cat, sc, v, onRemainder, onOpenCategory, onOpenRecurring 
   const recOnly = !!rec && sc.spent === 0;
   const mt = v.momText(cat.key, sc.spent);
   // 날짜는 정기 결제 창에 있으니 여기선 빼요 (여러 개면 정신없어서 · 12/15 태형)
-  const recText = rec && `${rec.count > 1 ? `${rec.count}건 · ` : ""}${rec.posted ? "" : "아직 안 나간 것 있어요 · "}고정지출로 따로 계산해요`;
+  // 경고만 글로: 아직 안 나간 정기 결제가 있을 때 (v3.1.106 설명 줄이기)
+  const recText = rec && !rec.posted ? "아직 안 나간 것 있어요" : null;
   // 아직 안 나간 정기 결제뿐이면 기록이 없으니 정기 결제 창을 열어요
   const open = recOnly && !rec.posted && onOpenRecurring ? onOpenRecurring : () => onOpenCategory?.([cat.key], cat.label);
-  const tag = recOnly ? "🔁 정기 결제" : isReserveMember(cat.key) ? "💰 예비비에서" : onRemainder ? "📦 나머지에서" : "기록만";
+  // 꼬리표는 셋만: 🔁 정기 결제 · 💰 예비비 · 📦 나머지 ('기록만'은 빼요)
+  const tag = recOnly || isNoBudget(cat.key) ? "🔁 정기 결제" : isReserveMember(cat.key) ? "💰 예비비" : onRemainder ? "📦 나머지" : null;
   return (
     <button type="button" onClick={open}
       className="budget-row w-full text-left flex items-center justify-between gap-2 py-1 px-3 -mx-1 rounded-xl bg-toss-bg/70 active:opacity-70">
       <div className="min-w-0">
         <span className="text-sm font-semibold text-toss-text">{cat.label}</span>
-        <span className="ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-bold bg-white text-toss-sub align-middle">{tag}</span>
-        {recOnly ? <span className="budget-rec block text-xs text-toss-sub num">{recText}</span>
-          : <>
-            {mt && <span className={`budget-mom block text-xs num ${mt.tone}`}>{mt.text}</span>}
-            {rec && <span className="budget-rec block text-xs text-toss-sub num">🔁 정기 결제 {formatKRW(rec.amount)}은 고정지출로 따로</span>}
-          </>}
+        {tag && <span className="ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-bold bg-white text-toss-sub align-middle">{tag}</span>}
+        {recOnly ? recText && <span className="budget-rec block text-xs text-toss-amber num">{recText}</span>
+          : mt && <span className={`budget-mom block text-xs num ${mt.tone}`}>{mt.text}</span>}
       </div>
       <span className="text-sm font-bold num shrink-0 text-toss-text">{recOnly ? formatKRW(rec.amount) : spent > 0 ? `${formatKRW(spent)} 썼어요` : "아직 없어요"}</span>
     </button>
@@ -228,7 +237,7 @@ function RemainderRow({ plan, g, v, onOpenCategory }: { plan: GroupPlan; g: Grou
     <BarRow className="budget-remainder" sc={sc} marker={null} onOpen={() => onOpenCategory?.(v.expand(plan.remainderKeys), `${g.label} 나머지`)}
       statusOf={(sp, b) => getStatus(sp, b, v.statusPeriod, false)}
       title={<span className="font-semibold text-toss-text truncate min-w-0">📦 나머지</span>}>
-      {names.length > 0 && <p className="text-xs text-toss-sub mt-0.5 truncate">{names.join(" · ")}에 쓴 돈</p>}
+      {names.length > 0 && <p className="text-xs text-toss-sub mt-0.5 truncate">{names.join(" · ")}</p>}
     </BarRow>
   );
 }

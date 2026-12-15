@@ -81,7 +81,7 @@ export function SettlePanel({ ym, options, settlement, goals, myName, standalone
       </p>
 
       <div className="flex gap-2 mt-3">
-        {chip("leftover", "아낀 돈 (남은 변동 예산)")}
+        {chip("leftover", "아낀 돈")}
         {chip("actual", "이 달에 남은 돈 전부")}
       </div>
 

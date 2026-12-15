@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { todayStr, type PeriodInfo } from "../../lib/dates";
 import { compactKRW } from "../../lib/format";
 import type { Transaction } from "../../lib/types";
+import { HelpButton, HelpNote, useHelp } from "../../ui/Help";
 import { Card } from "../../ui/controls";
 import { STAGES, sproutEmoji, stageOf } from "../fun/eggs";
 import { countNoSpendDays, noSpendStreak, spentByDate, sproutRuns, type StreakRecord } from "./calc";
@@ -28,6 +29,7 @@ const md = (d: string) => `${Number(d.slice(5, 7))}월 ${Number(d.slice(8))}일`
  * 연속 무지출 하루마다 한 단계씩 자라서 8일째에 한강뷰 🌉
  */
 export function NoSpendCard({ period, txs, prevTxs, now, start, best, onOpenDay, tabs }: Props) {
+  const [help, toggleHelp] = useHelp();
   if (period.state === "future") return null;
   const monthEnd = `${period.key}-${String(period.dim).padStart(2, "0")}`;
   if (period.state === "past" && (!start || start > monthEnd)) return null; // 가계부를 쓰기 전의 달
@@ -58,7 +60,10 @@ export function NoSpendCard({ period, txs, prevTxs, now, start, best, onOpenDay,
     <Card>
       <div className="flex items-center justify-between">
         {tabs ?? <h2 className="text-base font-bold text-toss-text">무지출 챌린지 🌱</h2>}
-        {start && <span className="text-sm font-bold text-toss-green num">{period.m}월 무지출 {count}일</span>}
+        <span className="flex items-center gap-1.5">
+          {start && <span className="text-sm font-bold text-toss-green num">{period.m}월 무지출 {count}일</span>}
+          <HelpButton open={help} onClick={toggleHelp} label="무지출 세는 방법" />
+        </span>
       </div>
       <p className="text-sm font-semibold text-toss-text mt-0.5">{msg}</p>
 
@@ -111,10 +116,12 @@ export function NoSpendCard({ period, txs, prevTxs, now, start, best, onOpenDay,
         })}
       </div>
 
-      <p className="text-xs text-toss-sub mt-3 leading-relaxed">
-        기록이 없는 날은 무지출로 쳐요{start ? ` · ${md(start)}부터 세는 중` : ""}
-        <br />정기 결제·회사 돈·상품권은 무지출 계산에서 빼요
-      </p>
+      {help && (
+        <HelpNote onClose={toggleHelp} className="mt-3">
+          <p>기록이 없는 날은 무지출로 쳐요{start ? ` · ${md(start)}부터 세는 중` : ""}</p>
+          <p>정기 결제 · 회사 돈 · 상품권은 무지출 계산에서 빼요</p>
+        </HelpNote>
+      )}
     </Card>
   );
 }
