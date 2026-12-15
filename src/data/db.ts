@@ -4,7 +4,7 @@ import {
   orderBy, query, runTransaction, setDoc, updateDoc, where, writeBatch, type DocumentData, type WriteBatch
 } from "firebase/firestore";
 import { auth, db } from "../lib/firebase";
-import { asDefaultBudget, MONTH_ONLY, applyCategoryConfig, CATEGORY_MAP, isCustomKey, BUDGET_KEYS, normalizeBudget, normalizeCategory, normalizeSpender, type Budget, type CategoryConfig } from "../lib/categories";
+import { asDefaultBudget, MONTH_ONLY, applyCategoryConfig, CATEGORY_MAP, DEFAULT_NO_BUDGET, isCustomKey, BUDGET_KEYS, normalizeBudget, normalizeCategory, normalizeSpender, type Budget, type CategoryConfig } from "../lib/categories";
 import { dueDateInMonth, todayStr, todayYm } from "../lib/dates";
 import type { Goal, LotteryTicket, Profile, RecurringRule, Settlement, Transaction } from "../lib/types";
 
@@ -326,7 +326,7 @@ export function budgetPatchV29(d: DocumentData, recurringByCat: Record<string, n
 }
 
 // ── 카테고리 직접 추가 · 숨기기 ──
-const configDoc = (cfg: CategoryConfig) => ({ custom: cfg.custom || [], hidden: cfg.hidden || [], overrides: cfg.overrides || {}, groups: cfg.groups || [], reserveFrom: cfg.reserveFrom || [], order: cfg.order || [], updatedAt: Date.now() });
+const configDoc = (cfg: CategoryConfig) => ({ custom: cfg.custom || [], hidden: cfg.hidden || [], overrides: cfg.overrides || {}, groups: cfg.groups || [], reserveFrom: cfg.reserveFrom || [], order: cfg.order || [], noBudget: cfg.noBudget ?? [...DEFAULT_NO_BUDGET], updatedAt: Date.now() });
 export const saveCategoryConfig = (cfg: CategoryConfig) => setDoc(refs.categories(), configDoc(cfg));
 /** ↕️ 항목 순서만 저장 (다른 설정은 그대로 · 합치기 쓰기라 읽을 필요 없어요) */
 export const saveCategoryOrder = (order: string[]) => setDoc(refs.categories(), { order, updatedAt: Date.now() }, { merge: true });

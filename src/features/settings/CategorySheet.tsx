@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useDragSort } from "../../ui/dragSort";
 import { categoryInUse, moveRecurringToCategory, removeCategory, saveCategoryConfig, saveCategoryOrder } from "../../data/db";
 import {
-  moveInOrder,
+  moveInOrder, DEFAULT_NO_BUDGET, isNoBudget, canBeNoBudget,
   builtinGroup, builtinOriginal, canUseReserve, CATEGORY_PALETTE, categoryColor, defaultCategoryColor, isReserveMember, RESERVE_KEY, CATEGORIES, CATEGORY_MAP, FALLBACK_CATEGORY, foodGroupLabel, GROUP_NAME_MAX, GROUPS, isBuiltinKey, isHiddenCategory,
   MAX_GROUPS, newCategoryKey, normalizeCategory, type Category, type CategoryConfig, type GroupKey
 } from "../../lib/categories";
@@ -27,10 +27,11 @@ type Draft = {
   /** 이 항목으로 가져올 정기 결제 id */ pull: string[];
   /** 🎨 직접 고른 색 ("" = 기본 색) */ color: string;
   /** 💰 예비비에서 쓰기 */ reserve: boolean;
+  /** 🔁 예산 없이 정기 결제만 */ noBudget: boolean;
 };
-const EMPTY: Draft = { key: null, label: "", emoji: "", group: "LIVING", paced: true, pull: [], color: "", reserve: false };
+const EMPTY: Draft = { key: null, label: "", emoji: "", group: "LIVING", paced: true, pull: [], color: "", reserve: false, noBudget: false };
 /** 목록의 항목 → 고치기 창 */
-const draftOf = (c: Category): Draft => ({ key: c.key, label: c.short, emoji: c.emoji || "", group: c.group, paced: c.paced, pull: [], color: c.color || "", reserve: isReserveMember(c.key) });
+const draftOf = (c: Category): Draft => ({ key: c.key, label: c.short, emoji: c.emoji || "", group: c.group, paced: c.paced, pull: [], color: c.color || "", reserve: isReserveMember(c.key), noBudget: isNoBudget(c.key) });
 /** 묶음 이름 고치기 · 새 묶음 (key가 null이면 새 묶음) */
 type GroupDraft = { key: GroupKey | null; label: string };
 const EMOJI_IDEAS = ["🐶", "🏥", "💊", "🎁", "✈️", "📚", "🎮", "💇", "🚗", "👶", "🏋️", "🍼"];
@@ -43,7 +44,8 @@ function current(config: unknown): Required<CategoryConfig> {
     overrides: c.overrides && typeof c.overrides === "object" ? c.overrides : {},
     groups: Array.isArray(c.groups) ? c.groups : [],
     reserveFrom: Array.isArray(c.reserveFrom) ? c.reserveFrom : [],
-    order: Array.isArray(c.order) ? c.order : []
+    order: Array.isArray(c.order) ? c.order : [],
+    noBudget: Array.isArray(c.noBudget) ? c.noBudget : [...DEFAULT_NO_BUDGET]
   };
 }
 
@@ -99,13 +101,14 @@ export function CategorySheet({ config, rules = [], onClose }: Props) {
         color: draft.color || undefined
       });
       const reserveFrom = reserveListWith(draft.key, draft.reserve);
-      const reserveChanged = reserveFrom.length !== cfg.reserveFrom.length;
+      const noBudget = noBudgetListWith(draft.key, draft.noBudget);
+      const reserveChanged = reserveFrom.length !== cfg.reserveFrom.length || noBudget.length !== cfg.noBudget.length;
       // 정기 결제만 가져오고 이름 · 묶음 · 색 · 예비비는 그대로면 설정은 안 건드려요
       if (!Object.keys(o).length && !cfg.overrides[draft.key] && !reserveChanged && draft.pull.length) { await pullRules(draft.key, draft.pull); setDraft(null); return; }
       const overrides = { ...cfg.overrides };
       if (Object.keys(o).length) overrides[draft.key] = o;
       else delete overrides[draft.key];
-      if (await save({ ...cfg, overrides, reserveFrom }, Object.keys(o).length || reserveChanged ? "바꿨어요. 지난 기록에도 그대로 보여요" : "원래대로 돌렸어요")) { await pullRules(draft.key, draft.pull); setDraft(null); }
+      if (await save({ ...cfg, overrides, reserveFrom, noBudget }, Object.keys(o).length || reserveChanged ? "바꿨어요. 지난 기록에도 그대로 보여요" : "원래대로 돌렸어요")) { await pullRules(draft.key, draft.pull); setDraft(null); }
       return;
     }
     const item = { key: draft.key || newCategoryKey(), label, group: draft.group, paced: draft.paced, ...(draft.emoji.trim() ? { emoji: draft.emoji.trim() } : {}), ...(draft.color ? { color: draft.color } : {}) };
@@ -113,10 +116,14 @@ export function CategorySheet({ config, rules = [], onClose }: Props) {
     const custom = exists
       ? cfg.custom.map((c) => (c.key === item.key ? { ...c, ...item, ...(draft.emoji.trim() ? {} : { emoji: undefined }), ...(draft.color ? {} : { color: undefined }) } : c)).map(stripUndefined)
       : [...cfg.custom, { ...item, createdAt: Date.now() }];
-    if (await save({ ...cfg, custom, reserveFrom: reserveListWith(item.key, draft.reserve) }, exists ? "바꿨어요" : `'${label}' 항목을 만들었어요 🎉 예산 설정에서 예산도 정할 수 있어요`)) { await pullRules(item.key, draft.pull); setDraft(null); }
+    if (await save({ ...cfg, custom, reserveFrom: reserveListWith(item.key, draft.reserve), noBudget: noBudgetListWith(item.key, draft.noBudget) }, exists ? "바꿨어요" : `'${label}' 항목을 만들었어요 🎉 예산 설정에서 예산도 정할 수 있어요`)) { await pullRules(item.key, draft.pull); setDraft(null); }
   });
 
   /** 💰 예비비에서 쓰는 항목 목록에 넣고 빼기 */
+  const noBudgetListWith = (key: string, on: boolean) => {
+    const rest = cfg.noBudget.filter((k) => k !== key);
+    return on && canBeNoBudget(key) ? [...rest, key] : rest;
+  };
   const reserveListWith = (key: string, on: boolean) => {
     const rest = cfg.reserveFrom.filter((k) => k !== key);
     return on && canUseReserve(key) ? [...rest, key] : rest;
@@ -164,7 +171,7 @@ export function CategorySheet({ config, rules = [], onClose }: Props) {
       if (!use.txs && !use.rules) {
         setBusy(false);
         if (!(await confirm({ title: `'${c.short}' 항목을 지울까요?`, message: "아직 이 항목으로 남긴 기록이 없어요.", okText: "지우기" }))) return;
-        await removeCategory(c.key, FALLBACK_CATEGORY, { ...cfg, custom: cfg.custom.filter((x) => x.key !== c.key), hidden: cfg.hidden.filter((k) => k !== c.key), reserveFrom: cfg.reserveFrom.filter((k) => k !== c.key) });
+        await removeCategory(c.key, FALLBACK_CATEGORY, { ...cfg, custom: cfg.custom.filter((x) => x.key !== c.key), hidden: cfg.hidden.filter((k) => k !== c.key), reserveFrom: cfg.reserveFrom.filter((k) => k !== c.key), noBudget: cfg.noBudget.filter((k) => k !== c.key) });
         toast("지웠어요");
         return;
       }
@@ -183,7 +190,7 @@ export function CategorySheet({ config, rules = [], onClose }: Props) {
     setBusy(true);
     try {
       const key = removing.cat.key;
-      const r = await removeCategory(key, moveTo, { ...cfg, custom: cfg.custom.filter((x) => x.key !== key), hidden: cfg.hidden.filter((k) => k !== key), reserveFrom: cfg.reserveFrom.filter((k) => k !== key) });
+      const r = await removeCategory(key, moveTo, { ...cfg, custom: cfg.custom.filter((x) => x.key !== key), hidden: cfg.hidden.filter((k) => k !== key), reserveFrom: cfg.reserveFrom.filter((k) => k !== key), noBudget: cfg.noBudget.filter((k) => k !== key) });
       toast(`기록 ${r.txs}건을 ${CATEGORY_MAP[moveTo]?.short || "다른 항목"}(으)로 옮기고 지웠어요`);
       setRemoving(null);
     } catch (err) {
@@ -317,10 +324,22 @@ export function CategorySheet({ config, rules = [], onClose }: Props) {
             <span className="block text-sm font-medium text-toss-sub mb-1.5">🎨 색 <span className="font-normal">(분석 › 도넛)</span></span>
             <ColorPicker value={draft.color || baseColor} isDefault={!draft.color} onChange={(c) => set("color", c)} onReset={() => set("color", "")} />
           </div>
+          {/* 🔁 예산 없이 정기 결제만: 통신비 · 구독료처럼 매달 그냥 나가는 돈 (예산 설정에서 칸이 잠겨요) */}
+          {(!draft.key || canBeNoBudget(draft.key)) && (
+            <label className="flex items-start gap-2.5 cursor-pointer px-1">
+              <input type="checkbox" id="catNoBudget" checked={draft.noBudget}
+                onChange={(e) => setDraft((d) => (d ? { ...d, noBudget: e.target.checked, ...(e.target.checked ? { reserve: false } : {}) } : d))}
+                className="w-4 h-4 mt-0.5 rounded text-toss-blue focus:ring-toss-blue shrink-0" />
+              <span className="min-w-0">
+                <span className="block text-sm font-semibold text-toss-text">🔁 예산 없이 정기 결제만</span>
+                <span className="block text-xs text-toss-sub mt-0.5">통신비 · 구독료처럼 매달 그냥 나가는 돈 · 예산 설정에서 칸이 잠겨요. 기록은 내역에서 그대로 봐요</span>
+              </span>
+            </label>
+          )}
           {/* 💰 예비비에서 쓰기: 예산 없이 가끔 큰돈이 나가는 항목 */}
           {(!draft.key || canUseReserve(draft.key)) && (
             <label className="flex items-start gap-2.5 cursor-pointer px-1">
-              <input type="checkbox" id="catReserve" checked={draft.reserve} onChange={(e) => set("reserve", e.target.checked)}
+              <input type="checkbox" id="catReserve" checked={draft.reserve} onChange={(e) => setDraft((d) => (d ? { ...d, reserve: e.target.checked, ...(e.target.checked ? { noBudget: false } : {}) } : d))}
                 className="w-4 h-4 mt-0.5 rounded text-toss-blue focus:ring-toss-blue shrink-0" />
               <span className="min-w-0">
                 <span className="block text-sm font-semibold text-toss-text">💰 예비비에서 쓰기</span>
@@ -390,6 +409,7 @@ export function CategorySheet({ config, rules = [], onClose }: Props) {
                       <span className="inline-block w-2.5 h-2.5 rounded-full mr-1.5 align-middle" style={{ background: categoryColor(c.key) }} />
                       <span className="text-sm font-semibold text-toss-text">{c.label}</span>
                       {isReserveMember(c.key) && <span className="ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-bold bg-sky-50 text-sky-600 align-middle whitespace-nowrap">💰 예비비</span>}
+                      {isNoBudget(c.key) && <span className="ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-bold bg-gray-100 text-toss-sub align-middle whitespace-nowrap">🔁 정기 결제만</span>}
                       {c.custom && <span className="ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-bold bg-toss-blueLight text-toss-blue align-middle whitespace-nowrap">직접 추가</span>}
                       {/* 원래 이름은 이름이 바뀌었을 때만 (묶음만 옮기면 "원래: 예비비"처럼 같은 이름이 나와서) */}
                       {!c.custom && cfg.overrides[c.key] && builtinOriginal(c.key) && c.label !== builtinOriginal(c.key)!.label && <span className="block text-[11px] text-toss-sub">원래: {builtinOriginal(c.key)?.label}</span>}

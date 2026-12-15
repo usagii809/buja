@@ -77,7 +77,7 @@ export function SettlePanel({ ym, options, settlement, goals, myName, standalone
     <div className={`settle ${wrap}`}>
       <p className="text-base font-bold text-toss-text">💰 {m}월 정산</p>
       <p className="text-sm text-toss-sub mt-0.5">
-        {options.leftover > 0 ? <>변동지출 예산에서 <b className="text-toss-green num">{formatShort(options.leftover)}</b> 아꼈어요. 저축 목표로 옮겨볼까요?</> : "남은 돈을 저축 목표로 옮겨볼까요?"}
+        {options.leftover > 0 ? <>지출 예산에서 <b className="text-toss-green num">{formatShort(options.leftover)}</b> 아꼈어요. 저축 목표로 옮겨볼까요?</> : "남은 돈을 저축 목표로 옮겨볼까요?"}
       </p>
 
       <div className="flex gap-2 mt-3">

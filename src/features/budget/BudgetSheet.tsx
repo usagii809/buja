@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { useDragSort } from "../../ui/dragSort";
 import { saveBudget, saveCategoryOrder, saveDefaultBudget } from "../../data/db";
-import { CATEGORIES, CATEGORY_MAP, RESERVE_KEY, isReserveMember, reserveMemberKeys, FIXED_FIELDS, LEGACY_FIXED_FIELDS, MONTH_ONLY, BUDGET_KEYS, budgetOf, isHiddenCategory, GROUPS, moveInOrder, groupBudgetKey, groupBudgetOf, groupPlanOf, ZERO_BUDGET, fixedTotalOf, plannedSavingsOf, variableBudgetOf, type Budget, type BudgetKey } from "../../lib/categories";
+import { CATEGORIES, CATEGORY_MAP, RESERVE_KEY, isReserveMember, reserveMemberKeys, FIXED_FIELDS, LEGACY_FIXED_FIELDS, MONTH_ONLY, BUDGET_KEYS, budgetOf, isHiddenCategory, isNoBudget, GROUPS, moveInOrder, groupBudgetKey, groupBudgetOf, groupPlanOf, ZERO_BUDGET, fixedTotalOf, plannedSavingsOf, variableBudgetOf, type Budget, type BudgetKey } from "../../lib/categories";
 import type { PeriodInfo } from "../../lib/dates";
+import { recurringIsFixed } from "../../lib/types";
 import { formatKRW } from "../../lib/format";
 import { josa } from "../../lib/josa";
 import { MoneyInput, primaryButton } from "../../ui/controls";
@@ -14,7 +15,8 @@ import { dayLabel } from "../recurring/RecurringSheet";
 
 const inputCls = "w-36 shrink-0 bg-white text-right text-base font-bold num rounded-xl px-3 py-2 outline-none focus:ring-2 focus:ring-toss-blue placeholder:text-toss-muted placeholder:font-medium";
 
-function Field({ id, label, value, onChange, hint, empty = "0", handle }: { id: string; label: string; value: number; onChange: (v: number) => void; hint?: string; empty?: string; handle?: React.ReactNode }) {
+function Field({ id, label, value, onChange, hint, empty = "0", handle, locked }: { id: string; label: string; value: number; onChange: (v: number) => void; hint?: string; empty?: string; handle?: React.ReactNode;
+  /** 🔁 정기 결제만 항목: 입력 칸 대신 이 글자 (예산을 못 적어요) */ locked?: string }) {
   return (
     <div className="flex items-center justify-between gap-2">
       {handle}
@@ -22,7 +24,9 @@ function Field({ id, label, value, onChange, hint, empty = "0", handle }: { id: 
         {label}
         {hint && <span className="block text-[11px] font-normal text-toss-sub">{hint}</span>}
       </label>
-      <MoneyInput id={id} value={value} onChange={onChange} placeholder={empty} className={inputCls} />
+      {locked
+        ? <span id={id} className="locked-budget w-36 shrink-0 text-right text-sm font-bold text-toss-sub px-3 py-2">{locked}</span>
+        : <MoneyInput id={id} value={value} onChange={onChange} placeholder={empty} className={inputCls} />}
     </div>
   );
 }
@@ -42,7 +46,12 @@ export function BudgetSheet({ period, budget, defaultBudget, recurring, onOpenRe
 }) {
   const { toast } = useFeedback();
   const isDefault = mode === "default";
-  const [draft, setDraft] = useState<Budget>(isDefault && defaultBudget ? defaultBudget : budget);
+  // 🔁 정기 결제만 항목은 처음부터 0으로 (합계 · 나머지에 예전 값이 안 섞이게 · 저장할 때도 0)
+  const [draft, setDraft] = useState<Budget>(() => {
+    const b = { ...(isDefault && defaultBudget ? defaultBudget : budget) };
+    if (isDefault || recurringIsFixed(period.key)) CATEGORIES.forEach((c) => { if (isNoBudget(c.key)) b[c.key] = 0; });
+    return b;
+  });
   // 이 달 예산이 기본 예산과 같은지 (✉️ 경조사비처럼 그 달에만 잡는 건 빼고 비교)
   const keys = [...new Set([...BUDGET_KEYS, ...CATEGORIES.map((c) => c.key)])].filter((k) => !MONTH_ONLY.includes(k));
   const sameAsDefault = !defaultBudget || keys.every((k) => budgetOf(budget, k) === budgetOf(defaultBudget, k));
@@ -55,6 +64,9 @@ export function BudgetSheet({ period, budget, defaultBudget, recurring, onOpenRe
   const [order, setOrder] = useState<string[]>(() => CATEGORIES.map((c) => c.key));
   const orderChanged = order.some((k, i) => k !== CATEGORIES[i]?.key);
   const drag = useDragSort((shown, from, to) => setOrder((o) => moveInOrder(o, shown, from, to)));
+  // 🔁 정기 결제만 항목은 칸을 잠가요 (정기 결제가 고정지출인 달부터 · 기본 예산은 늘)
+  const lockNoBudget = isDefault || recurringIsFixed(period.key);
+  const locked = (k: string) => lockNoBudget && isNoBudget(k);
   const set = (k: BudgetKey) => (v: number) => setDraft((d) => ({ ...d, [k]: v }));
   const setCat = (k: string) => (v: number) => setDraft((d) => ({ ...d, [k]: v }));
 
@@ -64,6 +76,8 @@ export function BudgetSheet({ period, budget, defaultBudget, recurring, onOpenRe
   // 🔁 정기 결제가 있는 항목: 고정지출로 따로 잡히니까, 예산엔 정기 결제 말고 더 쓰는 돈만 (통신비는 비워둬요)
   const recurringHint = (key: string) => {
     const mine = (recurring?.items || []).filter((i) => i.category === key);
+    // 🔁 정기 결제만 항목: 예산 칸이 잠겨 있어요
+    if (locked(key)) return mine.length ? `🔁 ${mine.map((i) => i.label).join(" · ")} ${formatKRW(mine.reduce((t, i) => t + i.amount, 0))} · 고정지출로 따로 나가요` : "🔁 예산 없이 정기 결제만 · 카테고리 관리에서 바꿔요";
     if (!mine.length) return undefined;
     return `🔁 ${mine.map((i) => i.label).join(" · ")} ${formatKRW(mine.reduce((t, i) => t + i.amount, 0))}은 고정지출로 따로 · ${budgetOf(draft, key) ? "정기 결제 말고 더 쓰는 돈만" : "예산은 비워둬요"}`;
   };
@@ -83,13 +97,16 @@ export function BudgetSheet({ period, budget, defaultBudget, recurring, onOpenRe
     e.preventDefault();
     if (offlineBlocked()) return;
     setBusy(true);
+    // 잠긴 항목은 0으로 저장 (예전에 적어둔 값이 남지 않게)
+    const toSave: Budget = { ...draft };
+    CATEGORIES.forEach((c) => { if (locked(c.key)) toSave[c.key] = 0; });
     try {
       if (orderChanged) await saveCategoryOrder(order);
       if (isDefault) {
-        await saveDefaultBudget(draft, canApplyMonth && alsoDefault ? period.key : null);
+        await saveDefaultBudget(toSave, canApplyMonth && alsoDefault ? period.key : null);
         toast(canApplyMonth && alsoDefault ? `기본 예산을 저장하고 ${period.m}월에도 적용했어요 👍` : "기본 예산을 저장했어요 👍");
       } else {
-        await saveBudget(period.key, draft, alsoDefault);
+        await saveBudget(period.key, toSave, alsoDefault);
         toast("예산을 저장했어요 👍");
       }
       onClose();
@@ -155,7 +172,7 @@ export function BudgetSheet({ period, budget, defaultBudget, recurring, onOpenRe
         <section className="rounded-2xl bg-toss-blueLight/60 border border-blue-100 p-3.5 space-y-4">
           <div className="flex items-end justify-between">
             <div>
-              <p className="text-base font-bold text-toss-blue">🛒 변동지출 예산</p>
+              <p className="text-base font-bold text-toss-blue">🛒 지출 예산</p>
               <p className="text-xs text-toss-sub">이번 달에 나눠 쓸 돈 · 기록하면 여기서 빠져요</p>
             </div>
             <span id="variableTotal" className="text-lg font-bold num text-toss-blue">{formatKRW(variableBudgetOf(draft))}</span>
@@ -190,6 +207,7 @@ export function BudgetSheet({ period, budget, defaultBudget, recurring, onOpenRe
                   <div key={c.key} data-sort-row={c.key} style={drag.styleOf(g.key, i)}>
                   <Field id={`edit_${c.key}`} label={c.label} value={budgetOf(draft, c.key)} onChange={setCat(c.key)}
                     empty={usesRemainder(c.key) && !budgetOf(draft, c.key) ? "나머지에서" : "기록만"}
+                    locked={locked(c.key) ? "🔒 정기 결제만" : undefined}
                     handle={cats.length > 1 ? (
                       <button type="button" aria-label={`${c.short} 순서 바꾸기`} className="sort-handle -ml-1.5 w-6 self-stretch shrink-0 flex items-center justify-center text-toss-muted text-base cursor-grab active:cursor-grabbing select-none"
                         style={{ touchAction: "none" }} onPointerDown={(e) => drag.start(e, g.key, i, shown)}>⠿</button>
@@ -278,7 +296,7 @@ function BudgetFlow({ income, fixed, variable, planned, rate }: { income: number
         {planned > 0 && <div className="bg-toss-green" style={{ width: w(planned) }} />}
       </div>
       {row("bg-gray-400", "📌 고정지출", fixed)}
-      {row("bg-toss-blue", "🛒 변동지출 예산", variable, "text-toss-blue")}
+      {row("bg-toss-blue", "🛒 지출 예산", variable, "text-toss-blue")}
       <div className="pt-1.5 border-t border-toss-border">
         {row(planned < 0 ? "bg-toss-red" : "bg-toss-green", planned < 0 ? "💸 수입보다 많이 잡았어요" : "💰 매달 모이는 돈", planned, planned < 0 ? "text-toss-red" : "text-toss-green")}
         {rate && planned >= 0 && <p className="text-right text-xs text-toss-sub num">수입의{rate.replace(/[()]/g, "")}</p>}

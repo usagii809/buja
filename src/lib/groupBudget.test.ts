@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { applyCategoryConfig, groupPlanOf, normalizeBudget, remainderPlanFor, variableBudgetOf, groupBudgetTotal } from "./categories";
+import { applyCategoryConfig, budgetOf, groupPlanOf, isNoBudget, normalizeBudget, remainderPlanFor, variableBudgetOf, groupBudgetTotal } from "./categories";
 import { computeSummary, groupSpentOf, remainderSpentOf } from "../features/budget/calc";
 import { getPeriodInfo } from "./dates";
 import type { Transaction } from "./types";
@@ -26,12 +26,12 @@ describe("📦 묶음 예산", () => {
     const b = normalizeBudget({ ...base, grp_LIVING: 500000, livingTransport: 150000, livingOther: 200000 });
     const p = groupPlanOf(b, "LIVING")!;
     expect(p.remainder).toBe(150000);
-    expect(p.remainderKeys).toContain("livingTelecom");
+    expect(p.remainderKeys).not.toContain("livingTelecom"); // 🔁 통신비는 정기 결제만 (v3.1.104)
     expect(p.remainderKeys).toContain("livingReserve");
     expect(p.remainderKeys).not.toContain("livingEvents"); // ✉️ 경조사비는 묶음 밖
     expect(variableBudgetOf(b)).toBe(800000 + 500000);
     expect(groupBudgetTotal(b, "LIVING")).toBe(500000);
-    expect(remainderPlanFor(b, "livingTelecom")?.group).toBe("LIVING");
+    expect(remainderPlanFor(b, "livingReserve")?.group).toBe("LIVING");
     expect(remainderPlanFor(b, "livingTransport")).toBeNull();
     const s = computeSummary(b, [], period);
     expect(s.plannedSavings).toBe(4000000 - 700000 - 1300000);
@@ -39,7 +39,7 @@ describe("📦 묶음 예산", () => {
 
   it("한 항목이 넘쳐도 묶음 안이면 예상 저축액 그대로 · 묶음을 넘으면 넘은 만큼", () => {
     const b = normalizeBudget({ ...base, grp_LIVING: 500000, livingTransport: 150000, livingOther: 200000 });
-    const ok = computeSummary(b, [T("livingTransport", 180000), T("livingOther", 100000), T("livingTelecom", 50000, 6)], period);
+    const ok = computeSummary(b, [T("livingTransport", 180000), T("livingOther", 100000), T("livingReserve", 50000, 6)], period);
     expect(ok.projectedSavings).toBe(ok.plannedSavings);
     const p = groupPlanOf(b, "LIVING")!;
     expect(groupSpentOf(ok.usage, p)).toBe(330000);
@@ -92,5 +92,19 @@ describe("📦 묶음 예산", () => {
     const b = normalizeBudget({ ...base, grp_LIVING: 500000 });
     const s = computeSummary(b, [{ ...T("livingOther", 100000), date: "2026-11-05", yearMonth: "2026-11" }], past);
     expect(s.projectedVariable).toBe(100000);
+  });
+
+  it("🔁 정기 결제만 항목: 묶음 나머지를 안 써요 · 계산은 저장된 값 그대로 (처음엔 통신비만)", () => {
+    expect(isNoBudget("livingTelecom")).toBe(true);
+    applyCategoryConfig({ custom: [{ key: "c_sub01", label: "구독료", group: "LIVING" }], noBudget: ["livingTelecom", "c_sub01"] });
+    const b = normalizeBudget({ ...base, grp_LIVING: 400000, livingOther: 200000, livingTelecom: 30000 });
+    const p = groupPlanOf(b, "LIVING")!;
+    expect(p.units).not.toContain("c_sub01");
+    expect(p.units).not.toContain("livingTelecom");
+    expect(budgetOf(b, "livingTelecom")).toBe(30000); // 지난 달(11월까지) 통신비 예산이 안 바뀌게
+    applyCategoryConfig({ noBudget: [] });
+    expect(isNoBudget("livingTelecom")).toBe(false);
+    applyCategoryConfig({ noBudget: ["livingReserve", "livingEvents"] }); // 예비비 · 경조사비는 안 돼요
+    expect(isNoBudget("livingReserve") || isNoBudget("livingEvents")).toBe(false);
   });
 });

@@ -138,7 +138,7 @@ export function BudgetCard({ budget, s, period, txs, prevTxs, onOpenCategory, on
 
       <div className={`grid grid-cols-2 gap-3 items-stretch ${showCategories ? "mb-5" : ""}`}>
         {/* 홈은 그냥 '지출' (정기 결제 · 경조사비를 뺀 매일 쓰는 돈 · 12/15 태형). 예상 저축액 · 예산 설정은 고정지출과 나란히라 '변동지출' 그대로 */}
-        <AllowanceBox title="지출" a={all} mode={effective} period={period} help={help === "variable"} onHelp={() => toggleHelp("variable")}
+        <AllowanceBox title="💸 지출" a={all} mode={effective} period={period} help={help === "variable"} onHelp={() => toggleHelp("variable")}
           onOpen={onOpenAllowance && (() => onOpenAllowance("variable", { from: all.from, to: all.to }, `${scopeWord(effective, period)} 지출`, rangeLabel(all, period)))} />
         <AllowanceBox title={foodGroupLabel()} a={food} mode={effective} period={period} help={help === "food"} onHelp={() => toggleHelp("food")} blue
           onOpen={onOpenAllowance && (() => onOpenAllowance("food", { from: food.from, to: food.to }, `${scopeWord(effective, period)} ${plainName(foodGroupLabel())}`, rangeLabel(food, period)))} />

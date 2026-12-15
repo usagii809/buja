@@ -254,6 +254,8 @@ function summarize({ defaultBudget, monthBudget, catConfig, txs, prevTxs = [], f
   const recurringPending = ym >= RECURRING_FIXED_FROM
     ? (rules || []).filter((r) => !(r.postedMonths || []).includes(ym)).reduce((s, r) => s + num(r.amount), 0) : 0;
   const usage = Object.fromEntries(cats.map((c) => [c.key, 0]));
+  // 🔁 예산 없이 정기 결제만 항목 (앱의 config/categories.noBudget · 없으면 통신비만): 묶음 나머지를 안 써요
+  const noBudget = new Set((catConfig && Array.isArray(catConfig.noBudget)) ? catConfig.noBudget : ["livingTelecom"]);
   const bud = (k) => num(budget[k]);
   const by = { 태형: 0, 경은: 0, 공동: 0 };
   let spent = 0, todaySpent = 0, myToday = 0, myMonth = 0;
@@ -293,7 +295,7 @@ function summarize({ defaultBudget, monthBudget, catConfig, txs, prevTxs = [], f
     if (set <= 0) return null;
     const members = cats.filter((c) => c.group === g && !OUTSIDE_ALLOWANCE.includes(c.key));
     const subTotal = members.reduce((s, c) => s + bud(c.key), 0);
-    const units = members.filter((c) => !reserveFrom.has(c.key)).map((c) => c.key);
+    const units = members.filter((c) => !reserveFrom.has(c.key) && !noBudget.has(c.key)).map((c) => c.key);
     return { group: g, name: groupNames[g] || GROUP_NAMES[g] || g, budget: Math.max(set, subTotal), remainder: Math.max(0, set - subTotal), units, remainderKeys: units.filter((k) => bud(k) <= 0) };
   }).filter(Boolean);
   const onRemainder = new Set(plans.flatMap((p) => p.remainderKeys));

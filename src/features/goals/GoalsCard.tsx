@@ -99,8 +99,8 @@ function PlanBox({ plan }: { plan: MonthlyPlan }) {
       </p>
       <p className={`text-xs mt-2 pt-2 border-t border-green-100 leading-relaxed ${plan.vsBudget < 0 ? "text-toss-red font-semibold" : "text-toss-sub"}`}>
         {plan.vsBudget >= 0
-          ? `변동지출 예산 안에서만 쓰면 목표를 지킬 수 있어요 👍 (${formatShort(plan.vsBudget)} 여유)`
-          : `변동지출 예산이 이보다 ${formatShort(-plan.vsBudget)} 많아요. 예산을 다 쓰면 매달 모을 돈이 모자라요`}
+          ? `지출 예산 안에서만 쓰면 목표를 지킬 수 있어요 👍 (${formatShort(plan.vsBudget)} 여유)`
+          : `지출 예산이 이보다 ${formatShort(-plan.vsBudget)} 많아요. 예산을 다 쓰면 매달 모을 돈이 모자라요`}
       </p>
     </div>
   );

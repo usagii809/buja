@@ -92,6 +92,16 @@ const reserveMembers = new Set<string>();
 export const isReserveMember = (key: string) => reserveMembers.has(key);
 export const reserveMemberKeys = () => [...reserveMembers];
 /**
+ * 🔁 예산 없이 정기 결제만 나가는 항목 (통신비 · 구독료처럼 매달 그냥 나가는 돈 · 12/15 태형).
+ * 예산 설정에서 칸이 잠기고 0으로 저장돼요 (정기 결제가 고정지출인 2026년 12월부터 · 그 전 달은 예전처럼 칸이 있어요).
+ * 계산은 저장된 값 그대로라 지난 달 결과가 안 바뀌어요. 묶음 나머지는 안 써요. 기록은 내역에서 그대로 봐요.
+ */
+export const DEFAULT_NO_BUDGET: readonly string[] = ["livingTelecom"];
+const noBudgetKeys = new Set<string>(DEFAULT_NO_BUDGET);
+export const isNoBudget = (key: string) => noBudgetKeys.has(key);
+/** 정기 결제만으로 둘 수 있는 항목 (예비비 · 경조사비는 안 돼요) */
+export const canBeNoBudget = (key: string) => key !== RESERVE_KEY && !MONTH_ONLY.includes(key);
+/**
  * 🍩 도넛에서 예비비와 '예비비에서 쓰기' 항목은 한 묶음으로 넣고 빼요.
  * 예비비 예산이 그 항목들 지출을 받아주니까, 하나만 들어가면 남은 예산이 틀려 보여요 (v3.0.101)
  */
@@ -178,6 +188,8 @@ export interface CategoryConfig {
   reserveFrom?: string[];
   /** ↕️ 항목 순서 (예산 설정에서 끌어서 바꿔요 · 없는 항목은 원래 자리 뒤로) */
   order?: string[];
+  /** 🔁 예산 없이 정기 결제만 나가는 항목 (예산 칸이 잠겨요 · 값이 없으면 통신비만) */
+  noBudget?: string[];
 }
 
 export interface CategoryOverride {
@@ -260,6 +272,8 @@ export function applyCategoryConfig(raw: unknown) {
   CATEGORIES.forEach((c) => { CATEGORY_MAP[c.key] = c; });
   reserveMembers.clear();
   (Array.isArray(cfg.reserveFrom) ? cfg.reserveFrom : []).forEach((k) => { if (typeof k === "string" && k in CATEGORY_MAP && canUseReserve(k)) reserveMembers.add(k); });
+  noBudgetKeys.clear();
+  (Array.isArray(cfg.noBudget) ? cfg.noBudget : DEFAULT_NO_BUDGET).forEach((k) => { if (typeof k === "string" && k in CATEGORY_MAP && canBeNoBudget(k)) noBudgetKeys.add(k); });
   hiddenKeys.clear();
   (Array.isArray(cfg.hidden) ? cfg.hidden : []).forEach((k) => { if (k in CATEGORY_MAP && k !== FALLBACK_CATEGORY) hiddenKeys.add(k); });
   categoryVersion++;
@@ -383,7 +397,8 @@ export function groupPlanOf(b: Budget, g: string): GroupPlan | null {
   if (set <= 0) return null;
   const members = groupMembers(g);
   const subTotal = members.reduce((t, c) => t + budgetOf(b, c.key), 0);
-  const units = members.filter((c) => !reserveMembers.has(c.key)).map((c) => c.key);
+  // 🔁 정기 결제만 항목은 나머지를 안 써요 (예산과 상관없이 매달 나가는 돈)
+  const units = members.filter((c) => !reserveMembers.has(c.key) && !noBudgetKeys.has(c.key)).map((c) => c.key);
   return {
     group: g as GroupKey, set, subTotal,
     budget: Math.max(set, subTotal),
