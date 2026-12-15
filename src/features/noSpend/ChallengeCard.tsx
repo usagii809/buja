@@ -53,11 +53,25 @@ function HabitCard({ kind, period, now, uid, profiles, tabs }: {
   };
   const tap = async (ds: string) => {
     if (offlineBlocked()) return;
-    if (kind === "exercise") return save({ ...mine, exercise: toggleDate(mine.exercise, ds) });
+    const title = `${md(ds)} (${"일월화수목금토"[new Date(`${ds}T00:00:00`).getDay()]})`;
+    if (kind === "exercise") {
+      // 💪 운동도 골라서: 잘못 눌러도 바로 바뀌지 않게 (12/15 태형)
+      const did = mine.exercise.includes(ds);
+      const pick = await choose({
+        title,
+        message: did ? "지금: 💪 운동한 날" : "아직 기록이 없어요",
+        choices: [
+          { key: "did", label: `💪 운동했어요${did ? " ✓" : ""}`, ...(did ? { tone: "primary" as const } : {}) },
+          ...(did ? [{ key: "clear", label: "기록 지우기" }] : [])
+        ]
+      });
+      if (!pick || (pick === "did") === did) return;
+      return save({ ...mineRef.current, exercise: toggleDate(mineRef.current.exercise, ds) });
+    }
     // 🍺 술은 골라서: 잘못 눌러도 바로 바뀌지 않게 (12/15 태형)
     const cur = drinkMarkOf(mine, ds);
     const pick = await choose({
-      title: `${md(ds)} (${"일월화수목금토"[new Date(`${ds}T00:00:00`).getDay()]})`,
+      title,
       message: cur === "sober" ? "지금: 🍵 안 마신 날" : cur === "drink" ? "지금: 🍺 마신 날" : "아직 기록이 없어요",
       choices: [
         { key: "sober", label: `🍵 안 마셨어요${cur === "sober" ? " ✓" : ""}`, ...(cur === "sober" ? { tone: "primary" as const } : {}) },
@@ -123,7 +137,7 @@ function HabitCard({ kind, period, now, uid, profiles, tabs }: {
 
       <p className="text-xs text-toss-sub mt-3 leading-relaxed">
         {kind === "exercise"
-          ? "운동한 날을 누르면 💪, 다시 누르면 지워요 · 각자 따로 기록돼요"
+          ? "날짜를 눌러서 💪 운동한 날을 기록하거나 지워요 · 각자 따로 기록돼요"
           : "날짜를 눌러서 🍵 안 마신 날 · 🍺 마신 날을 골라요 · 각자 따로 기록돼요"}
       </p>
     </Card>
