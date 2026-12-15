@@ -240,7 +240,7 @@ src/
 CLAUDE.md            이어서 작업할 때 먼저 읽는 인수인계 (같이 일하는 방식 · 정해둔 규칙 · 남은 일)
 e2e/                 가짜 DB로 화면을 띄워보는 테스트용 설정
 e2e/scripts/         가짜 DB 화면 점검 스크립트 (스모크 · 기능 · 읽기 양 · 오프라인 · 로딩 · 동시에 누르기) · GitHub Actions '화면 점검'에서도 돌아요
-.github/             배포(deploy.yml: 파일 위치 확인 → 테스트 → 빌드 → 배포) · 화면 점검(check.yml)
+.github/             파일 위치 확인(check-layout.mjs) · 배포(workflows/deploy.yml: 파일 위치 확인 → 테스트 → 빌드 → 배포) · 화면 점검(workflows/screen-check.yml)
 worker/              🔔 알림 서버 (Cloudflare Workers에 붙여넣는 파일 하나)
 public/push-sw.js    🔔 알림 받기 · 누르면 같이 보기 열기 (서비스 워커)
 ```
