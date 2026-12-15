@@ -1,4 +1,4 @@
-import { CATEGORIES, OUTSIDE_ALLOWANCE, budgetOf, type Budget, type CategoryKey, fixedTotalOf, normalizeCategory, variableBudgetOf } from "../../lib/categories";
+import { CATEGORIES, OUTSIDE_ALLOWANCE, RESERVE_KEY, budgetOf, isReserveMember, reserveMemberKeys, type Budget, type CategoryKey, fixedTotalOf, normalizeCategory, variableBudgetOf } from "../../lib/categories";
 import type { PeriodInfo } from "../../lib/dates";
 import { isFixedRecurring, isVariable, recurringIsFixed, type Transaction } from "../../lib/types";
 
@@ -16,6 +16,11 @@ export function sumByCategory(txs: Transaction[], cutoffDay: number | null = nul
 }
 
 export const sumUsage = (u: Usage) => Object.values(u).reduce((s, v) => s + v, 0);
+
+/** 💰 예비비에서 쓴 돈 = 예비비 항목에 직접 쓴 돈 + 예비비에서 쓰는 항목(병원비 · 도서 …)에 쓴 돈 */
+export const reserveSpentOf = (u: Usage) => (u[RESERVE_KEY] || 0) + reserveMemberKeys().reduce((s, k) => s + (u[k] || 0), 0);
+/** 예산과 비교할 쓴 돈: 예비비는 받아주는 항목까지 합쳐서 */
+export const pooledSpent = (u: Usage, key: string) => (key === RESERVE_KEY ? reserveSpentOf(u) : u[key] || 0);
 
 // 상태 색: 초과 = 빨강, 오늘 위치보다 10%p 이상 빠르게 씀 = 주황, 그 외 정상
 export const STATUS = {
@@ -77,9 +82,11 @@ export function computeSummary(budget: Budget, txs: Transaction[], period: Perio
   const outsideBudget = OUTSIDE_ALLOWANCE.reduce((t, k) => t + budgetOf(budget, k), 0);
   const outsideSpent = OUTSIDE_ALLOWANCE.reduce((t, k) => t + (usage[k as keyof Usage] || 0), 0);
 
+  // 💰 예비비에서 쓰는 항목은 따로 세지 않고 예비비 하나로 (예비비 예산 안이면 저축이 그대로예요)
   const projectedVariable = CATEGORIES.reduce((s, c) => {
-    const spent = usage[c.key];
-    return s + (period.state === "past" ? spent : Math.max(budgetOf(budget, c.key), spent));
+    if (period.state === "past") return s + usage[c.key];
+    if (isReserveMember(c.key)) return s;
+    return s + Math.max(budgetOf(budget, c.key), pooledSpent(usage, c.key));
   }, 0);
   const plannedSavings = income - fixedTotal - totalVariableBudget;
   const projectedSavings = income - fixedTotal - projectedVariable;

@@ -32,8 +32,11 @@ const BUILTIN = [
   { key: "livingOther", short: "기타 생활", paced: true },
   { key: "essentialConsumables", short: "정기 소모품", paced: false },
   { key: "essentialClothing", short: "의류", paced: false },
-  { key: "livingEvents", short: "경조사비", paced: false }
+  { key: "livingEvents", short: "경조사비", paced: false },
+  { key: "livingReserve", short: "예비비", paced: false }
 ];
+// 💰 앱의 RESERVE_KEY: 예비비에서 쓰는 항목(config/categories.reserveFrom)의 지출은 예비비 예산과 비교해요
+const RESERVE_KEY = "livingReserve";
 const STAGES = [["🌱", "새싹"], ["🌿", "풀잎"], ["🌷", "꽃"], ["🌳", "나무"], ["🍎", "열매"], ["🏠", "내 집"], ["🏢", "빌딩"], ["🌉", "한강뷰"]];
 const LEGACY = { miscLiving: "livingOther", misc_living: "livingOther", essentialReserve: "essentialClothing" };
 
@@ -233,6 +236,8 @@ function summarize({ defaultBudget, monthBudget, catConfig, txs, prevTxs = [], f
   MONTH_ONLY.forEach((k) => { base[k] = 0; });
   const budget = { ...base, ...(monthBudget || {}) };
   const cats = buildCategories(catConfig);
+  const reserveFrom = new Set(((catConfig && Array.isArray(catConfig.reserveFrom) && catConfig.reserveFrom) || [])
+    .filter((k) => k !== RESERVE_KEY && !OUTSIDE_ALLOWANCE.includes(k) && cats.some((c) => c.key === k)));
   const catKeys = new Set(cats.map((c) => c.key));
   const norm = (k) => { const x = LEGACY[k] || k || ""; return catKeys.has(x) ? x : "livingOther"; };
 
@@ -270,8 +275,12 @@ function summarize({ defaultBudget, monthBudget, catConfig, txs, prevTxs = [], f
     if (paced && p > elapsedPct + 10) return "fast";
     return "ok";
   };
+  // 💰 예비비 줄은 예비비에서 쓰는 항목까지 합쳐서, 그 항목들은 따로 줄을 안 만들어요
+  const reserveSpent = usage[RESERVE_KEY] + [...reserveFrom].reduce((s, k) => s + usage[k], 0);
+  const pooled = (k) => (k === RESERVE_KEY ? reserveSpent : usage[k]);
   const catRows = cats
-    .map((c) => ({ ...c, spent: usage[c.key], budget: bud(c.key) }))
+    .filter((c) => !reserveFrom.has(c.key))
+    .map((c) => ({ ...c, spent: pooled(c.key), budget: bud(c.key) }))
     .filter((c) => c.spent !== 0 || c.budget > 0)
     .map((c) => ({ ...c, pct: c.budget > 0 ? (c.spent / c.budget) * 100 : c.spent > 0 ? 100 : 0, status: statusOf(c.spent, c.budget, c.paced) }))
     // 초과 → 빠름 → 사용률 높은 순
@@ -282,7 +291,7 @@ function summarize({ defaultBudget, monthBudget, catConfig, txs, prevTxs = [], f
   const varBudget = cats.filter((c) => !OUTSIDE_ALLOWANCE.includes(c.key)).reduce((s, c) => s + bud(c.key), 0);
   const fixed = FIXED_KEYS.reduce((s, k) => s + num(budget[k]), 0) + recurringPosted + recurringPending;
   const income = num(budget.income);
-  const projectedVariable = cats.reduce((s, c) => s + Math.max(bud(c.key), usage[c.key]), 0);
+  const projectedVariable = cats.reduce((s, c) => (reserveFrom.has(c.key) ? s : s + Math.max(bud(c.key), pooled(c.key))), 0);
   const plannedSavings = income - fixed - varBudgetAll;
   const projectedSavings = income - fixed - projectedVariable;
 

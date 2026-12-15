@@ -97,6 +97,8 @@ export interface Profile {
   feedSeenAt?: number;
   /** 내 설정 (화면 모드 · 탭 선택 · 알림 종류 등) → 어느 기기에서 열어도 똑같이 */
   prefs?: import("./prefs").Prefs;
+  /** 💪 운동 · 🍺 금주 챌린지 기록 (각자 따로) */
+  habits?: import("../features/noSpend/habits").Habits;
 }
 
 export type LotteryTier = "jackpot" | "prize" | "love" | "bomb" | "almost" | "lose";

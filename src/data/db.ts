@@ -326,7 +326,10 @@ export function budgetPatchV29(d: DocumentData, recurringByCat: Record<string, n
 }
 
 // ── 카테고리 직접 추가 · 숨기기 ──
-export const saveCategoryConfig = (cfg: CategoryConfig) => setDoc(refs.categories(), { custom: cfg.custom || [], hidden: cfg.hidden || [], overrides: cfg.overrides || {}, updatedAt: Date.now() });
+const configDoc = (cfg: CategoryConfig) => ({ custom: cfg.custom || [], hidden: cfg.hidden || [], overrides: cfg.overrides || {}, groups: cfg.groups || [], reserveFrom: cfg.reserveFrom || [], order: cfg.order || [], updatedAt: Date.now() });
+export const saveCategoryConfig = (cfg: CategoryConfig) => setDoc(refs.categories(), configDoc(cfg));
+/** ↕️ 항목 순서만 저장 (다른 설정은 그대로 · 합치기 쓰기라 읽을 필요 없어요) */
+export const saveCategoryOrder = (order: string[]) => setDoc(refs.categories(), { order, updatedAt: Date.now() }, { merge: true });
 
 /** 이 카테고리를 쓰는 기록 · 자동 기록 규칙이 있는지 */
 export async function categoryInUse(key: string): Promise<{ txs: number; rules: number }> {
@@ -356,7 +359,7 @@ export async function removeCategory(key: string, to: string, next: CategoryConf
   };
   m.docs.forEach((x) => moveBudget(x.ref, x.data()));
   if (d.exists()) moveBudget(refs.defaultBudget(), d.data());
-  ops.push((b) => b.set(refs.categories(), { custom: next.custom || [], hidden: next.hidden || [], overrides: next.overrides || {}, updatedAt: Date.now() }));
+  ops.push((b) => b.set(refs.categories(), configDoc(next)));
   for (let i = 0; i < ops.length; i += 400) {
     const batch = writeBatch(db);
     ops.slice(i, i + 400).forEach((fn) => fn(batch));
@@ -381,7 +384,43 @@ export async function addRecurring(input: RecurringInput, postNow = false) {
 }
 /** 이번 달을 건너뛴 정기 결제를 지금 기록: '이번 달 남김' 표시를 지우면 자동 기록이 곧바로 남겨요 */
 export const catchUpRecurring = (id: string) => updateDoc(refs.recurringRule(id), { postedMonths: arrayRemove(todayYm()) });
-export const updateRecurring = (id: string, input: RecurringInput) => updateDoc(refs.recurringRule(id), { ...input });
+/**
+ * 🔁 정기 결제 고치기: 이번 달에 이미 남긴 기록도 항목 · 이름 · 누가를 같이 맞춰요
+ * (규칙만 바꾸면 이번 달 기록은 예전 항목에 남아서, 분석 › 항목별 예산과 정기 결제가 어긋나 보였어요 · 12/15 태형)
+ * 금액은 이미 나간 돈이라 그대로 두고 다음 달부터 바뀌어요. 지난 달 기록도 그대로예요
+ */
+export async function updateRecurring(id: string, input: RecurringInput) {
+  const batch = writeBatch(db);
+  batch.update(refs.recurringRule(id), { ...input });
+  await syncPostedThisMonth(batch, [id], { category: input.category, memo: input.memo, spender: input.spender });
+  await batch.commit();
+}
+/** 🔗 카테고리 관리에서 정기 결제를 이 항목으로 가져오기 (이번 달 기록도 같이) */
+export async function moveRecurringToCategory(ids: string[], category: string) {
+  if (!ids.length) return;
+  const batch = writeBatch(db);
+  ids.forEach((id) => batch.update(refs.recurringRule(id), { category }));
+  await syncPostedThisMonth(batch, ids, { category });
+  await batch.commit();
+}
+async function syncPostedThisMonth(batch: WriteBatch, ids: string[], patch: Partial<Pick<RecurringInput, "category" | "memo" | "spender">>) {
+  const ym = todayYm();
+  const txRefs = ids.map((id) => refs.transaction(`rec_${id}_${ym}`));
+  const snaps = await Promise.all(txRefs.map((r) => getDoc(r)));
+  const dates: string[] = [];
+  snaps.forEach((snap, i) => {
+    if (!snap.exists() || !snap.data().auto) return;
+    const d = snap.data();
+    const next: Record<string, unknown> = {};
+    if (patch.category !== undefined && normalizeCategory(patch.category) !== d.category) next.category = normalizeCategory(patch.category);
+    if (patch.memo !== undefined && patch.memo !== (d.memo || "")) next.memo = patch.memo;
+    if (patch.spender !== undefined && normalizeSpender(patch.spender) !== d.spender) next.spender = normalizeSpender(patch.spender);
+    if (!Object.keys(next).length) return;
+    batch.update(txRefs[i], { ...next, updatedAt: Date.now() });
+    dates.push(String(d.date || ""));
+  });
+  if (dates.length) staleInBatch(batch, dates);
+}
 export const deleteRecurring = (id: string) => deleteDoc(refs.recurringRule(id));
 
 let autoPosting = false;
@@ -469,6 +508,9 @@ export const saveNoSpendBest = (best: { days: number; from: string; to: string }
 // ── 프로필 ──
 export const saveProfile = (uid: string, data: Partial<Omit<Profile, "uid">>) =>
   setDoc(refs.profile(uid), { ...data, updatedAt: Date.now() }, { merge: true });
+/** 💪 운동 · 🍺 금주 챌린지: 바뀐 칸만 (내 프로필 habits 안에 합쳐서 저장) */
+export const saveHabits = (uid: string, patch: Partial<NonNullable<Profile["habits"]>>) =>
+  setDoc(refs.profile(uid), { habits: patch, updatedAt: Date.now() }, { merge: true });
 export const removeProfilePhoto = (uid: string) => setDoc(refs.profile(uid), { photo: deleteField() }, { merge: true });
 
 // ── 오늘의 복권 ──

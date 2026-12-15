@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { todayStr, type PeriodInfo } from "../../lib/dates";
 import { compactKRW } from "../../lib/format";
 import type { Transaction } from "../../lib/types";
@@ -16,6 +17,8 @@ interface Props {
   best: StreakRecord | null;
   /** 날짜를 누르면 그날 기록 보기 */
   onOpenDay?: (date: string) => void;
+  /** 💪 운동 · 🍺 금주 챌린지로 바꾸는 탭 (있으면 제목 자리에) */
+  tabs?: ReactNode;
 }
 
 const md = (d: string) => `${Number(d.slice(5, 7))}월 ${Number(d.slice(8))}일`;
@@ -24,7 +27,7 @@ const md = (d: string) => `${Number(d.slice(5, 7))}월 ${Number(d.slice(8))}일`
  * 무지출 챌린지: 기록이 없는 날 = 무지출, 쓴 날 = 금액.
  * 연속 무지출 하루마다 한 단계씩 자라서 8일째에 한강뷰 🌉
  */
-export function NoSpendCard({ period, txs, prevTxs, now, start, best, onOpenDay }: Props) {
+export function NoSpendCard({ period, txs, prevTxs, now, start, best, onOpenDay, tabs }: Props) {
   if (period.state === "future") return null;
   const monthEnd = `${period.key}-${String(period.dim).padStart(2, "0")}`;
   if (period.state === "past" && (!start || start > monthEnd)) return null; // 가계부를 쓰기 전의 달
@@ -54,7 +57,7 @@ export function NoSpendCard({ period, txs, prevTxs, now, start, best, onOpenDay 
   return (
     <Card>
       <div className="flex items-center justify-between">
-        <h2 className="text-base font-bold text-toss-text">무지출 챌린지 🌱</h2>
+        {tabs ?? <h2 className="text-base font-bold text-toss-text">무지출 챌린지 🌱</h2>}
         {start && <span className="text-sm font-bold text-toss-green num">{period.m}월 무지출 {count}일</span>}
       </div>
       <p className="text-sm font-semibold text-toss-text mt-0.5">{msg}</p>

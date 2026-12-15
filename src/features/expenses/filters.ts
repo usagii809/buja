@@ -1,18 +1,17 @@
-import { CATEGORY_MAP, normalizeCategory, normalizeSpender, type GroupKey } from "../../lib/categories";
+import { CATEGORY_MAP, GROUPS, normalizeCategory, normalizeSpender, type GroupKey } from "../../lib/categories";
 import { isGift, isHousehold, type Transaction } from "../../lib/types";
 
 export type FilterKey = "ALL" | "태형" | "경은" | "공동" | "COMPANY" | "GIFT" | GroupKey | "AUTO";
 
-export const FILTERS: [FilterKey, string][] = [
+/** 내역 필터 (묶음 이름을 바꾸거나 묶음을 추가하면 따라가요) */
+export const filterOptions = (): [FilterKey, string][] => [
   ["ALL", "전체"],
   ["태형", "태형"],
   ["경은", "경은"],
   ["공동", "공동"],
   ["COMPANY", "🏢 회사 돈"],
   ["GIFT", "🎁 상품권"],
-  ["FOOD", "🍽️ 식비"],
-  ["LIVING", "🚌 생활"],
-  ["ESSENTIALS", "🧻 생필품·의류"],
+  ...GROUPS.map((g): [FilterKey, string] => [g.key, g.filterLabel]),
   ["AUTO", "🔁 정기 결제"]
 ];
 

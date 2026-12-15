@@ -12,6 +12,7 @@ export const ZERO_BUDGET = {
   livingTransport: 0,
   livingOther: 0,
   livingEvents: 0,
+  livingReserve: 0,
   essentialConsumables: 0,
   essentialClothing: 0
 };
@@ -20,7 +21,8 @@ export type Budget = typeof ZERO_BUDGET & { [key: string]: number };
 export type BudgetKey = keyof typeof ZERO_BUDGET;
 export const BUDGET_KEYS = Object.keys(ZERO_BUDGET) as BudgetKey[];
 
-export type GroupKey = "FOOD" | "LIVING" | "ESSENTIALS";
+/** 묶음: 기본 3개 + 직접 추가하는 1개(EXTRA) · 합쳐서 4개까지 */
+export type GroupKey = "FOOD" | "LIVING" | "ESSENTIALS" | "EXTRA";
 /**
  * ✉️ 가용 예산(하루 · 이번 주 · 이번 달 페이스 · 오늘의 한마디)과 따로 보는 항목.
  * 경조사비는 한 번에 큰돈이 나가서 매일 쓰는 돈의 페이스를 흐려요. 예상 저축액 · 항목별 예산 · 성적표엔 그대로 들어가요 (12/14 태형)
@@ -43,7 +45,7 @@ export const asDefaultBudget = (b: Budget): Budget => {
 export type BuiltinCategoryKey =
   | "foodIngredients" | "foodDining" | "foodCafe"
   | "livingTelecom" | "livingTransport" | "livingOther"
-  | "essentialConsumables" | "essentialClothing" | "livingEvents";
+  | "essentialConsumables" | "essentialClothing" | "livingEvents" | "livingReserve";
 /** 기본 항목 키 또는 직접 추가한 항목 키 (c_xxxx) */
 export type CategoryKey = string;
 
@@ -57,6 +59,8 @@ export interface Category {
   /** 직접 추가한 항목 */
   custom?: boolean;
   emoji?: string;
+  /** 직접 고른 색 (#RRGGBB · 없으면 기본 색) */
+  color?: string;
 }
 
 export const BUILTIN_CATEGORIES: readonly Category[] = [
@@ -66,11 +70,38 @@ export const BUILTIN_CATEGORIES: readonly Category[] = [
   { key: "livingTelecom", label: "통신비", short: "통신비", group: "LIVING", paced: false },
   { key: "livingTransport", label: "교통비", short: "교통비", group: "LIVING", paced: true },
   { key: "livingOther", label: "기타 생활비", short: "기타 생활", group: "LIVING", paced: true },
-  { key: "essentialConsumables", label: "정기 소모품 (세제·휴지·물 등)", short: "정기 소모품", group: "ESSENTIALS", paced: false },
+  { key: "essentialConsumables", label: "정기 소모품", short: "정기 소모품", group: "ESSENTIALS", paced: false },
   { key: "essentialClothing", label: "의류비", short: "의류", group: "ESSENTIALS", paced: false },
   // 💐 v2.9: 고정지출이던 경조사비를 그때그때 기록하는 항목으로 (색이 안 바뀌게 맨 뒤에 붙여요 · 화면에선 생활 묶음 맨 아래)
-  { key: "livingEvents", label: "경조사비", short: "경조사비", group: "LIVING", paced: false }
+  { key: "livingEvents", label: "경조사비", short: "경조사비", group: "LIVING", paced: false },
+  // 💰 v3.0.96: 예상 못 한 돈(병원비 · 도서처럼 예산 없이 기록만 하던 항목)을 받아주는 예산 (맨 뒤에 붙여요 · 12/15 태형)
+  { key: "livingReserve", label: "예비비", short: "예비비", group: "LIVING", paced: false }
 ];
+
+/** 💰 예비비 항목 키 */
+export const RESERVE_KEY = "livingReserve";
+/** 예비비에서 쓰는 항목이 될 수 없는 것: 예비비 자신 · 가용 예산과 따로 보는 경조사비 */
+export const canUseReserve = (key: string) => key !== RESERVE_KEY && !OUTSIDE_ALLOWANCE.includes(key);
+const reserveMembers = new Set<string>();
+/** 💰 이 항목 지출을 예비비 예산에서 쓰는지 (카테고리 관리에서 켜요) */
+export const isReserveMember = (key: string) => reserveMembers.has(key);
+export const reserveMemberKeys = () => [...reserveMembers];
+
+// 🎨 항목 색: 직접 고른 색이 없으면 아래 순서대로 (항목을 넣고 빼도 색이 안 바뀌게 자리를 고정)
+export const CATEGORY_PALETTE = ["#3182F6", "#F04452", "#FFB331", "#00B386", "#8B5CF6", "#EC4899", "#14B8A6", "#F97316", "#64748B", "#A3E635"];
+const RESERVE_COLOR = "#0EA5E9";
+export const isHexColor = (v: unknown): v is string => typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v);
+/** 이 항목의 기본 색 (직접 고른 색 무시) */
+export function defaultCategoryColor(key: string): string {
+  if (key === RESERVE_KEY) return RESERVE_COLOR;
+  const b = BUILTIN_CATEGORIES.findIndex((c) => c.key === key);
+  // 기본 항목 9개는 원래 자리, 직접 추가한 항목은 그 뒤로 이어서 (예비비가 생기기 전과 같은 색)
+  // (순서를 바꿔도 색이 안 바뀌게 화면 순서가 아니라 만든 순서로 세요)
+  const i = b >= 0 ? b : 9 + Math.max(0, customKeys.indexOf(key));
+  return CATEGORY_PALETTE[i % CATEGORY_PALETTE.length];
+}
+/** 화면에 쓰는 항목 색 */
+export const categoryColor = (key: string) => CATEGORY_MAP[key]?.color || defaultCategoryColor(key);
 
 /**
  * 지금 쓰는 전체 항목 (기본 + 직접 추가, 숨긴 항목 포함).
@@ -78,23 +109,58 @@ export const BUILTIN_CATEGORIES: readonly Category[] = [
  * 계산은 숨긴 항목도 포함해서 해요 (예전 기록이 사라지지 않게).
  */
 export const CATEGORIES: Category[] = [...BUILTIN_CATEGORIES];
+/** 직접 추가한 항목 키 (만든 순서 · 기본 색 자리용) */
+const customKeys: string[] = [];
 
-export const GROUPS: { key: GroupKey; label: string; shortLabel: string; badge: string; text: string }[] = [
-  { key: "FOOD", label: "식비", shortLabel: "식비", badge: "bg-blue-50 text-toss-blue", text: "text-toss-blue" },
-  { key: "LIVING", label: "생활", shortLabel: "생활", badge: "bg-gray-100 text-toss-sub", text: "text-toss-sub" },
-  { key: "ESSENTIALS", label: "생필품 · 의류", shortLabel: "생필품", badge: "bg-amber-50 text-amber-700", text: "text-amber-700" }
+export interface GroupInfo {
+  key: GroupKey;
+  label: string;
+  shortLabel: string;
+  badge: string;
+  text: string;
+  /** 내역 탭 필터 이름 */
+  filterLabel: string;
+  /** 이름을 바꾼 기본 묶음 */
+  renamed?: boolean;
+  /** 직접 추가한 묶음 */
+  custom?: boolean;
+}
+
+/** 묶음은 합쳐서 4개까지 (12/15 태형) */
+export const MAX_GROUPS = 4;
+export const GROUP_NAME_MAX = 8;
+
+const BUILTIN_GROUPS: readonly GroupInfo[] = [
+  { key: "FOOD", label: "식비", shortLabel: "식비", badge: "bg-blue-50 text-toss-blue", text: "text-toss-blue", filterLabel: "🍽️ 식비" },
+  { key: "LIVING", label: "생활", shortLabel: "생활", badge: "bg-gray-100 text-toss-sub", text: "text-toss-sub", filterLabel: "🚌 생활" },
+  { key: "ESSENTIALS", label: "생필품 · 의류", shortLabel: "생필품", badge: "bg-amber-50 text-amber-700", text: "text-amber-700", filterLabel: "🧻 생필품·의류" }
 ];
+/** 직접 추가한 4번째 묶음의 색 */
+const EXTRA_STYLE = { badge: "bg-violet-50 text-violet-600", text: "text-violet-600" };
+export const builtinGroup = (key: string) => BUILTIN_GROUPS.find((g) => g.key === key);
+
+/** 지금 쓰는 묶음 (이름을 바꾸거나 4번째를 추가하면 applyCategoryConfig가 그 자리에서 바꿔요) */
+export const GROUPS: GroupInfo[] = [...BUILTIN_GROUPS];
+const hasGroup = (k: unknown): k is GroupKey => GROUPS.some((g) => g.key === k);
+/** 🍽️ 식비 묶음 이름 (가용 예산 칸 제목에 써요) */
+export const foodGroupLabel = () => { const g = GROUPS.find((x) => x.key === "FOOD")!; return g.renamed ? g.label : "🍽️ 식비"; };
 
 export const CATEGORY_MAP: Record<CategoryKey, Category> = Object.fromEntries(CATEGORIES.map((c) => [c.key, c]));
 
 // ── 직접 추가한 항목 ──
 /** 서버 config/categories 문서 모양 */
 export interface CategoryConfig {
-  custom?: { key: string; label: string; group: GroupKey; paced?: boolean; emoji?: string; createdAt?: number }[];
+  custom?: { key: string; label: string; group: GroupKey; paced?: boolean; emoji?: string; color?: string; createdAt?: number }[];
   /** 입력 화면에서 숨긴 항목 키 (기본 항목도 숨길 수 있어요) */
   hidden?: string[];
   /** 기본 항목을 고친 내용 (이름 · 이모지 · 묶음 · 쓰는 방식). 기록은 키로 이어져서 그대로예요 */
   overrides?: Record<string, CategoryOverride>;
+  /** 묶음 이름 바꾸기 (기본 3개) + 직접 추가한 묶음(EXTRA). 묶음은 합쳐서 4개까지 */
+  groups?: { key: GroupKey; label: string }[];
+  /** 💰 예비비 예산에서 쓰는 항목 키 (병원비 · 도서처럼 예산 없이 가끔 나가는 돈) */
+  reserveFrom?: string[];
+  /** ↕️ 항목 순서 (예산 설정에서 끌어서 바꿔요 · 없는 항목은 원래 자리 뒤로) */
+  order?: string[];
 }
 
 export interface CategoryOverride {
@@ -102,6 +168,8 @@ export interface CategoryOverride {
   emoji?: string;
   group?: GroupKey;
   paced?: boolean;
+  /** 🎨 직접 고른 색 (#RRGGBB) */
+  color?: string;
 }
 
 const BUILTIN_MAP: Record<string, Category> = Object.fromEntries(BUILTIN_CATEGORIES.map((c) => [c.key, c]));
@@ -120,9 +188,10 @@ function withOverride(c: Category, o: CategoryOverride | undefined): Category {
     // 이름만 바꾸면 이름 그대로, 이름을 안 바꾸고 이모지만 붙이면 원래 긴 이름 앞에
     label: emoji ? `${emoji} ${label || c.label}` : label || c.label,
     short,
-    group: GROUP_KEYS.includes(o.group as GroupKey) ? (o.group as GroupKey) : c.group,
+    group: hasGroup(o.group) ? o.group : c.group,
     paced: typeof o.paced === "boolean" ? o.paced : c.paced,
-    ...(emoji ? { emoji } : {})
+    ...(emoji ? { emoji } : {}),
+    ...(isHexColor(o.color) ? { color: o.color.toUpperCase() } : {})
   };
 }
 
@@ -131,12 +200,23 @@ let categoryVersion = 0;
 /** 항목 구성이 바뀔 때마다 1씩 올라가요 (화면 계산을 다시 하는 신호) */
 export const getCategoryVersion = () => categoryVersion;
 
-const GROUP_KEYS: GroupKey[] = ["FOOD", "LIVING", "ESSENTIALS"];
 export const isCustomKey = (k: string) => /^c_[a-z0-9]{3,20}$/.test(k);
 
 /** 서버에서 받은 항목 구성을 적용해요. 잘못된 값은 조용히 건너뛰어요 */
 export function applyCategoryConfig(raw: unknown) {
   const cfg = (raw && typeof raw === "object" ? raw : {}) as CategoryConfig;
+  // 묶음 먼저 (항목이 어느 묶음에 들어갈지 확인하려고)
+  const names = new Map<GroupKey, string>();
+  (Array.isArray(cfg.groups) ? cfg.groups : []).forEach((g) => {
+    const label = String(g?.label || "").trim().slice(0, GROUP_NAME_MAX);
+    if (label && (g.key === "EXTRA" || builtinGroup(g.key))) names.set(g.key, label);
+  });
+  GROUPS.splice(0, GROUPS.length,
+    ...BUILTIN_GROUPS.map((g) => {
+      const label = names.get(g.key);
+      return label && label !== g.label ? { ...g, label, shortLabel: label, filterLabel: label, renamed: true } : g;
+    }),
+    ...(names.has("EXTRA") ? [{ key: "EXTRA" as const, label: names.get("EXTRA")!, shortLabel: names.get("EXTRA")!, filterLabel: names.get("EXTRA")!, custom: true, ...EXTRA_STYLE }] : []));
   const customs: Category[] = [];
   const seen = new Set<string>();
   (Array.isArray(cfg.custom) ? cfg.custom : []).forEach((c) => {
@@ -149,19 +229,48 @@ export function applyCategoryConfig(raw: unknown) {
       key: c.key,
       label: emoji ? `${emoji} ${label}` : label,
       short: label,
-      group: GROUP_KEYS.includes(c.group) ? c.group : "LIVING",
+      group: hasGroup(c.group) ? c.group : "LIVING",
       paced: c.paced !== false,
       custom: true,
-      ...(emoji ? { emoji } : {})
+      ...(emoji ? { emoji } : {}),
+      ...(isHexColor(c.color) ? { color: c.color.toUpperCase() } : {})
     });
   });
   const overrides = cfg.overrides && typeof cfg.overrides === "object" ? cfg.overrides : {};
-  CATEGORIES.splice(0, CATEGORIES.length, ...BUILTIN_CATEGORIES.map((c) => withOverride(c, overrides[c.key])), ...customs);
+  customKeys.splice(0, customKeys.length, ...customs.map((c) => c.key));
+  CATEGORIES.splice(0, CATEGORIES.length, ...sortByOrder([...BUILTIN_CATEGORIES.map((c) => withOverride(c, overrides[c.key])), ...customs], cfg.order));
   Object.keys(CATEGORY_MAP).forEach((k) => delete CATEGORY_MAP[k]);
   CATEGORIES.forEach((c) => { CATEGORY_MAP[c.key] = c; });
+  reserveMembers.clear();
+  (Array.isArray(cfg.reserveFrom) ? cfg.reserveFrom : []).forEach((k) => { if (typeof k === "string" && k in CATEGORY_MAP && canUseReserve(k)) reserveMembers.add(k); });
   hiddenKeys.clear();
   (Array.isArray(cfg.hidden) ? cfg.hidden : []).forEach((k) => { if (k in CATEGORY_MAP && k !== FALLBACK_CATEGORY) hiddenKeys.add(k); });
   categoryVersion++;
+}
+
+/** ↕️ 정해둔 순서대로 (순서에 없는 항목 · 새로 만든 항목은 원래 자리대로 뒤에) */
+function sortByOrder(list: Category[], order: unknown): Category[] {
+  const keys = Array.isArray(order) ? order.filter((k): k is string => typeof k === "string") : [];
+  if (!keys.length) return list;
+  const rank = new Map(keys.map((k, i) => [k, i]));
+  return list.map((c, i) => ({ c, i, r: rank.get(c.key) ?? Infinity }))
+    .sort((a, b) => (a.r - b.r) || (a.i - b.i)).map((x) => x.c);
+}
+
+/**
+ * ↕️ 한 묶음 안에서 순서 바꾸기: 화면에 보이는 항목(shown)의 from번째를 to번째로.
+ * 숨긴 항목 · 칸이 없는 항목(기본 예산의 경조사비)은 제자리에 두고, 보이는 항목끼리만 자리를 바꿔요
+ */
+export function moveInOrder(order: string[], shown: string[], from: number, to: number): string[] {
+  if (from === to || from < 0 || to < 0 || from >= shown.length || to >= shown.length) return order;
+  const next = [...shown];
+  const [k] = next.splice(from, 1);
+  next.splice(to, 0, k);
+  const slots = shown.map((key) => order.indexOf(key)).filter((i) => i >= 0).sort((a, b) => a - b);
+  if (slots.length !== shown.length) return order;
+  const out = [...order];
+  slots.forEach((slot, i) => { out[slot] = next[i]; });
+  return out;
 }
 
 /** 모르는 항목은 여기로 모여요 (숨길 수 없어요) */

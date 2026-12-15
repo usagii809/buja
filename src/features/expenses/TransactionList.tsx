@@ -5,7 +5,7 @@ import { formatKRW, formatShort } from "../../lib/format";
 import { isGift, isHousehold, type Transaction } from "../../lib/types";
 import { Card } from "../../ui/controls";
 import { useFeedback } from "../../ui/feedback";
-import { FILTERS, matchTx, type FilterKey } from "./filters";
+import { filterOptions, matchTx, type FilterKey } from "./filters";
 import type { RefundIndex } from "./refunds";
 import { SkeletonRows } from "../../ui/Loading";
 import { TxDayGroups } from "./TxRows";
@@ -99,7 +99,7 @@ export function TransactionList({ txs, ym, now, refundIndex, onEdit, onSearchAll
       )}
 
       <div className="flex gap-1.5 overflow-x-auto pb-2 -mx-1 px-1 mb-1">
-        {FILTERS.map(([key, label]) => (
+        {filterOptions().map(([key, label]) => (
           <button key={key} type="button" onClick={() => setFilter(key)}
             className={`filter-chip shrink-0 px-3 py-1.5 rounded-full text-sm font-semibold whitespace-nowrap transition ${filter === key ? (key === "COMPANY" ? "bg-indigo-500 text-white" : key === "GIFT" ? "bg-pink-500 text-white" : "bg-toss-blue text-white") : "bg-toss-bg text-toss-sub"}`}>
             {label}

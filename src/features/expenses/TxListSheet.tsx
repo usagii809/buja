@@ -19,15 +19,19 @@ export function TxListSheet({ title, subtitle, txs, now, refundIndex, onEdit, on
   const giftTotal = sorted.filter(isGift).reduce((s, t) => s + (Number(t.amount) || 0), 0);
   const total = household.reduce((s, t) => s + (Number(t.amount) || 0), 0);
   const companyTotal = company.reduce((s, t) => s + (Number(t.amount) || 0), 0);
+  const onlyRecurring = recurringTotal > 0 && household.length === 0;
   return (
     <Sheet title={title} subtitle={subtitle} onClose={onClose}>
       <div className="tx-list-summary flex items-baseline justify-between mb-3 px-1">
         <span className="text-sm text-toss-sub">{sorted.length}건</span>
         <span className="text-lg font-bold num text-toss-text">
-          <span className={moneyTone(total)}>{formatKRW(total)}</span>
+          {/* 🔁 정기 결제만 있는 목록(통신비 · 구독료)은 0원 대신 정기 결제 합계를 크게 (12/15 태형: "0원이 무슨 뜻이지?") */}
+          {onlyRecurring
+            ? <><span className={moneyTone(recurringTotal)}>{formatKRW(recurringTotal)}</span><span className="ml-1.5 text-xs font-semibold text-toss-green">🔁 정기 결제 · 고정지출</span></>
+            : <span className={moneyTone(total)}>{formatKRW(total)}</span>}
           {companyTotal > 0 && <span className="ml-1.5 text-xs font-semibold text-indigo-500">· 🏢 회사 돈 {formatKRW(companyTotal)} 별도</span>}
           {giftTotal > 0 && <span className="ml-1.5 text-xs font-semibold text-pink-500">· 🎁 상품권 {formatKRW(giftTotal)} 별도</span>}
-          {recurringTotal > 0 && <span className="ml-1.5 text-xs font-semibold text-toss-green">· 🔁 정기 결제 {formatKRW(recurringTotal)} 별도</span>}
+          {recurringTotal > 0 && !onlyRecurring && <span className="ml-1.5 text-xs font-semibold text-toss-green">· 🔁 정기 결제 {formatKRW(recurringTotal)} 별도</span>}
         </span>
       </div>
       {sorted.length === 0

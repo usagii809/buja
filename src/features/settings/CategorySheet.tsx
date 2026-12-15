@@ -1,9 +1,12 @@
 import { useState } from "react";
-import { categoryInUse, removeCategory, saveCategoryConfig } from "../../data/db";
+import { categoryInUse, moveRecurringToCategory, removeCategory, saveCategoryConfig } from "../../data/db";
 import {
-  builtinOriginal, CATEGORIES, CATEGORY_MAP, FALLBACK_CATEGORY, GROUPS, isBuiltinKey, isHiddenCategory, newCategoryKey,
-  type Category, type CategoryConfig, type GroupKey
+  builtinGroup, builtinOriginal, canUseReserve, CATEGORY_PALETTE, categoryColor, defaultCategoryColor, isReserveMember, RESERVE_KEY, CATEGORIES, CATEGORY_MAP, FALLBACK_CATEGORY, foodGroupLabel, GROUP_NAME_MAX, GROUPS, isBuiltinKey, isHiddenCategory,
+  MAX_GROUPS, newCategoryKey, normalizeCategory, type Category, type CategoryConfig, type GroupKey
 } from "../../lib/categories";
+import { formatKRW } from "../../lib/format";
+import { ColorPicker } from "../../ui/ColorPicker";
+import type { RecurringRule } from "../../lib/types";
 import { inputClass, primaryButton } from "../../ui/controls";
 import { useFeedback } from "../../ui/feedback";
 import { Sheet, useSubmitOnce } from "../../ui/Sheet";
@@ -12,11 +15,22 @@ import { offlineBlocked } from "../../lib/online";
 interface Props {
   /** 서버에 저장된 그대로의 설정 (없으면 null) */
   config: unknown;
+  /** 🔁 정기 결제 규칙 (항목을 만들거나 고칠 때 이 항목으로 가져올 수 있어요) */
+  rules?: RecurringRule[];
   onClose: () => void;
 }
 
-type Draft = { key: string | null; label: string; emoji: string; group: GroupKey; paced: boolean };
-const EMPTY: Draft = { key: null, label: "", emoji: "", group: "LIVING", paced: true };
+type Draft = {
+  key: string | null; label: string; emoji: string; group: GroupKey; paced: boolean;
+  /** 이 항목으로 가져올 정기 결제 id */ pull: string[];
+  /** 🎨 직접 고른 색 ("" = 기본 색) */ color: string;
+  /** 💰 예비비에서 쓰기 */ reserve: boolean;
+};
+const EMPTY: Draft = { key: null, label: "", emoji: "", group: "LIVING", paced: true, pull: [], color: "", reserve: false };
+/** 목록의 항목 → 고치기 창 */
+const draftOf = (c: Category): Draft => ({ key: c.key, label: c.short, emoji: c.emoji || "", group: c.group, paced: c.paced, pull: [], color: c.color || "", reserve: isReserveMember(c.key) });
+/** 묶음 이름 고치기 · 새 묶음 (key가 null이면 새 묶음) */
+type GroupDraft = { key: GroupKey | null; label: string };
 const EMOJI_IDEAS = ["🐶", "🏥", "💊", "🎁", "✈️", "📚", "🎮", "💇", "🚗", "👶", "🏋️", "🍼"];
 
 function current(config: unknown): Required<CategoryConfig> {
@@ -24,13 +38,17 @@ function current(config: unknown): Required<CategoryConfig> {
   return {
     custom: Array.isArray(c.custom) ? c.custom : [],
     hidden: Array.isArray(c.hidden) ? c.hidden : [],
-    overrides: c.overrides && typeof c.overrides === "object" ? c.overrides : {}
+    overrides: c.overrides && typeof c.overrides === "object" ? c.overrides : {},
+    groups: Array.isArray(c.groups) ? c.groups : [],
+    reserveFrom: Array.isArray(c.reserveFrom) ? c.reserveFrom : [],
+    order: Array.isArray(c.order) ? c.order : []
   };
 }
 
-export function CategorySheet({ config, onClose }: Props) {
+export function CategorySheet({ config, rules = [], onClose }: Props) {
   const { toast, confirm } = useFeedback();
   const [draft, setDraft] = useState<Draft | null>(null);
+  const [groupDraft, setGroupDraft] = useState<GroupDraft | null>(null);
   const [removing, setRemoving] = useState<{ cat: Category; txs: number; rules: number } | null>(null);
   const [moveTo, setMoveTo] = useState(FALLBACK_CATEGORY);
   const [busy, setBusy] = useState(false);
@@ -64,21 +82,66 @@ export function CategorySheet({ config, onClose }: Props) {
         label: label !== orig.short ? label : undefined,
         emoji: draft.emoji.trim() || undefined,
         group: draft.group !== orig.group ? draft.group : undefined,
-        paced: draft.paced !== orig.paced ? draft.paced : undefined
+        paced: draft.paced !== orig.paced ? draft.paced : undefined,
+        color: draft.color || undefined
       });
+      const reserveFrom = reserveListWith(draft.key, draft.reserve);
+      const reserveChanged = reserveFrom.length !== cfg.reserveFrom.length;
+      // 정기 결제만 가져오고 이름 · 묶음 · 색 · 예비비는 그대로면 설정은 안 건드려요
+      if (!Object.keys(o).length && !cfg.overrides[draft.key] && !reserveChanged && draft.pull.length) { await pullRules(draft.key, draft.pull); setDraft(null); return; }
       const overrides = { ...cfg.overrides };
       if (Object.keys(o).length) overrides[draft.key] = o;
       else delete overrides[draft.key];
-      if (await save({ ...cfg, overrides }, Object.keys(o).length ? "바꿨어요. 지난 기록에도 새 이름으로 보여요" : "원래대로 돌렸어요")) setDraft(null);
+      if (await save({ ...cfg, overrides, reserveFrom }, Object.keys(o).length || reserveChanged ? "바꿨어요. 지난 기록에도 그대로 보여요" : "원래대로 돌렸어요")) { await pullRules(draft.key, draft.pull); setDraft(null); }
       return;
     }
-    const item = { key: draft.key || newCategoryKey(), label, group: draft.group, paced: draft.paced, ...(draft.emoji.trim() ? { emoji: draft.emoji.trim() } : {}) };
+    const item = { key: draft.key || newCategoryKey(), label, group: draft.group, paced: draft.paced, ...(draft.emoji.trim() ? { emoji: draft.emoji.trim() } : {}), ...(draft.color ? { color: draft.color } : {}) };
     const exists = cfg.custom.some((c) => c.key === item.key);
     const custom = exists
-      ? cfg.custom.map((c) => (c.key === item.key ? { ...c, ...item, ...(draft.emoji.trim() ? {} : { emoji: undefined }) } : c)).map(stripUndefined)
+      ? cfg.custom.map((c) => (c.key === item.key ? { ...c, ...item, ...(draft.emoji.trim() ? {} : { emoji: undefined }), ...(draft.color ? {} : { color: undefined }) } : c)).map(stripUndefined)
       : [...cfg.custom, { ...item, createdAt: Date.now() }];
-    if (await save({ ...cfg, custom }, exists ? "바꿨어요" : `'${label}' 항목을 만들었어요 🎉 예산 설정에서 예산도 정할 수 있어요`)) setDraft(null);
+    if (await save({ ...cfg, custom, reserveFrom: reserveListWith(item.key, draft.reserve) }, exists ? "바꿨어요" : `'${label}' 항목을 만들었어요 🎉 예산 설정에서 예산도 정할 수 있어요`)) { await pullRules(item.key, draft.pull); setDraft(null); }
   });
+
+  /** 💰 예비비에서 쓰는 항목 목록에 넣고 빼기 */
+  const reserveListWith = (key: string, on: boolean) => {
+    const rest = cfg.reserveFrom.filter((k) => k !== key);
+    return on && canUseReserve(key) ? [...rest, key] : rest;
+  };
+
+  /** 🔗 고른 정기 결제를 이 항목으로 (이번 달에 이미 남긴 기록도 같이 옮겨요) */
+  const pullRules = async (key: string, ids: string[]) => {
+    if (!ids.length) return;
+    try {
+      await moveRecurringToCategory(ids, key);
+      toast(`정기 결제 ${ids.length}개를 ${CATEGORY_MAP[key]?.short || "이 항목"}(으)로 옮겼어요 🔁`);
+    } catch (err) {
+      console.error("정기 결제 옮기기 오류:", err);
+      toast("정기 결제를 옮기지 못했어요. 정기 결제 창에서 항목을 바꿔주세요");
+    }
+  };
+
+  // ── 묶음 이름 바꾸기 · 추가 · 지우기 ──
+  const submitGroup = useSubmitOnce(async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (offlineBlocked() || !groupDraft) return;
+    const label = groupDraft.label.trim().slice(0, GROUP_NAME_MAX);
+    if (!label) { toast("이름을 적어주세요"); return; }
+    if (GROUPS.some((g) => g.key !== groupDraft.key && g.label.toLowerCase() === label.toLowerCase())) { toast("같은 이름의 묶음이 이미 있어요"); return; }
+    const key: GroupKey = groupDraft.key ?? "EXTRA";
+    if (!groupDraft.key && GROUPS.length >= MAX_GROUPS) { toast(`묶음은 ${MAX_GROUPS}개까지 만들 수 있어요`); return; }
+    const orig = builtinGroup(key);
+    const rest = cfg.groups.filter((g) => g.key !== key);
+    // 기본 묶음을 원래 이름으로 돌리면 기록에서 빼요
+    const groups = orig && orig.label === label ? rest : [...rest, { key, label }];
+    if (await save({ ...cfg, groups }, groupDraft.key ? "묶음 이름을 바꿨어요" : `'${label}' 묶음을 만들었어요 · 항목을 만들거나 고칠 때 고를 수 있어요`)) setGroupDraft(null);
+  });
+  const removeGroup = async () => {
+    if (!groupDraft || groupDraft.key !== "EXTRA") return;
+    if (CATEGORIES.some((c) => c.group === "EXTRA")) { toast("이 묶음에 항목이 있어요. 항목을 다른 묶음으로 옮긴 뒤 지워주세요"); return; }
+    if (!(await confirm({ title: "이 묶음을 지울까요?", message: "들어 있는 항목이 없어요.", okText: "지우기" }))) return;
+    if (await save({ ...cfg, groups: cfg.groups.filter((g) => g.key !== "EXTRA") }, "묶음을 지웠어요")) setGroupDraft(null);
+  };
 
   const startRemove = async (c: Category) => {
     if (offlineBlocked()) return;
@@ -88,7 +151,7 @@ export function CategorySheet({ config, onClose }: Props) {
       if (!use.txs && !use.rules) {
         setBusy(false);
         if (!(await confirm({ title: `'${c.short}' 항목을 지울까요?`, message: "아직 이 항목으로 남긴 기록이 없어요.", okText: "지우기" }))) return;
-        await removeCategory(c.key, FALLBACK_CATEGORY, { ...cfg, custom: cfg.custom.filter((x) => x.key !== c.key), hidden: cfg.hidden.filter((k) => k !== c.key) });
+        await removeCategory(c.key, FALLBACK_CATEGORY, { ...cfg, custom: cfg.custom.filter((x) => x.key !== c.key), hidden: cfg.hidden.filter((k) => k !== c.key), reserveFrom: cfg.reserveFrom.filter((k) => k !== c.key) });
         toast("지웠어요");
         return;
       }
@@ -107,7 +170,7 @@ export function CategorySheet({ config, onClose }: Props) {
     setBusy(true);
     try {
       const key = removing.cat.key;
-      const r = await removeCategory(key, moveTo, { ...cfg, custom: cfg.custom.filter((x) => x.key !== key), hidden: cfg.hidden.filter((k) => k !== key) });
+      const r = await removeCategory(key, moveTo, { ...cfg, custom: cfg.custom.filter((x) => x.key !== key), hidden: cfg.hidden.filter((k) => k !== key), reserveFrom: cfg.reserveFrom.filter((k) => k !== key) });
       toast(`기록 ${r.txs}건을 ${CATEGORY_MAP[moveTo]?.short || "다른 항목"}(으)로 옮기고 지웠어요`);
       setRemoving(null);
     } catch (err) {
@@ -142,17 +205,54 @@ export function CategorySheet({ config, onClose }: Props) {
     );
   }
 
+  // ── 묶음 이름 ──
+  if (groupDraft) {
+    const orig = groupDraft.key ? builtinGroup(groupDraft.key) : undefined;
+    const isExtra = groupDraft.key === "EXTRA";
+    return (
+      <Sheet title={groupDraft.key ? "묶음 이름 바꾸기" : "새 묶음 만들기"} onClose={() => setGroupDraft(null)}
+        footer={<>
+          {isExtra ? (
+            <button type="button" onClick={removeGroup} disabled={busy} className="px-4 py-3 rounded-xl bg-red-50 text-sm font-bold text-toss-red">지우기</button>
+          ) : orig && groupDraft.label.trim() !== orig.label ? (
+            <button type="button" onClick={() => setGroupDraft({ key: orig.key, label: orig.label })} className="px-4 py-3 rounded-xl bg-toss-bg text-sm font-bold text-toss-sub">원래대로</button>
+          ) : (
+            <button type="button" onClick={() => setGroupDraft(null)} className="px-4 py-3 rounded-xl bg-toss-bg text-sm font-bold text-toss-sub">취소</button>
+          )}
+          <button type="submit" form="groupForm" disabled={busy} className={primaryButton}>{busy ? "저장하는 중..." : groupDraft.key ? "저장하기" : "만들기"}</button>
+        </>}>
+        <form id="groupForm" onSubmit={submitGroup} className="space-y-3">
+          <label htmlFor="groupLabel" className="block text-sm font-medium text-toss-sub">묶음 이름</label>
+          <input id="groupLabel" autoFocus maxLength={GROUP_NAME_MAX} value={groupDraft.label} onChange={(e) => setGroupDraft((g) => (g ? { ...g, label: e.target.value } : g))}
+            placeholder="예: 건강, 취미" className={inputClass} />
+          <p className="text-xs text-toss-sub leading-relaxed">
+            {orig ? <>기본 묶음이에요 (원래 이름: <b>{orig.label}</b>). 이름만 바뀌고 들어 있는 항목 · 기록 · 예산은 그대로예요.</>
+              : `묶음은 ${MAX_GROUPS}개까지 만들 수 있어요. 항목을 만들거나 고칠 때 이 묶음을 고르면 들어가요.`}
+            {groupDraft.key === "FOOD" && " 홈의 식비 가용 예산 칸에도 이 이름이 나와요."}
+          </p>
+        </form>
+      </Sheet>
+    );
+  }
+
   // ── 추가 · 고치기 ──
   if (draft) {
     const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setDraft((d) => (d ? { ...d, [k]: v } : d));
     // 기본 항목을 고칠 때: 원래 모습과 다른지
     const orig = draft.key ? builtinOriginal(draft.key) : undefined;
-    const changed = !!orig && (draft.label.trim() !== orig.short || !!draft.emoji.trim() || draft.group !== orig.group || draft.paced !== orig.paced);
+    const changed = !!orig && (draft.label.trim() !== orig.short || !!draft.emoji.trim() || draft.group !== orig.group || draft.paced !== orig.paced || !!draft.color);
+    // 색: 새 항목은 다음 자리 색, 있던 항목은 그 항목 기본 색
+    const baseColor = draft.key ? defaultCategoryColor(draft.key) : CATEGORY_PALETTE[(9 + CATEGORIES.filter((c) => c.custom).length) % CATEGORY_PALETTE.length];
+    const inHere = (r: RecurringRule) => !!draft.key && normalizeCategory(r.category) === draft.key;
+    const togglePull = (r: RecurringRule) => {
+      if (inHere(r)) { toast("이미 이 항목이에요. 다른 항목에서 가져오면 그쪽으로 옮겨져요"); return; }
+      set("pull", draft.pull.includes(r.id) ? draft.pull.filter((x) => x !== r.id) : [...draft.pull, r.id]);
+    };
     return (
       <Sheet title={draft.key ? "항목 고치기" : "새 항목 만들기"} onClose={() => setDraft(null)}
         footer={<>
           {orig && changed ? (
-            <button type="button" onClick={() => setDraft({ key: orig.key, label: orig.short, emoji: "", group: orig.group, paced: orig.paced })}
+            <button type="button" onClick={() => setDraft({ ...draft, key: orig.key, label: orig.short, emoji: "", group: orig.group, paced: orig.paced, color: "" })}
               className="px-4 py-3 rounded-xl bg-toss-bg text-sm font-bold text-toss-sub">원래대로</button>
           ) : (
             <button type="button" onClick={() => setDraft(null)} className="px-4 py-3 rounded-xl bg-toss-bg text-sm font-bold text-toss-sub">취소</button>
@@ -180,13 +280,14 @@ export function CategorySheet({ config, onClose }: Props) {
           </div>
           <div>
             <span className="block text-sm font-medium text-toss-sub mb-1.5">어느 묶음에 넣을까요?</span>
-            <div className="grid grid-cols-3 gap-1.5">
+            {/* 묶음이 4개면 두 줄로 둘씩 (한 줄에 넷이면 이름이 잘려서) */}
+            <div className={`grid gap-1.5 ${GROUPS.length > 3 ? "grid-cols-2" : "grid-cols-3"}`}>
               {GROUPS.map((g) => (
                 <button key={g.key} type="button" onClick={() => set("group", g.key)}
                   className={`py-2.5 rounded-xl text-sm font-bold transition ${draft.group === g.key ? "bg-toss-blue text-white" : "bg-toss-bg text-toss-sub"}`}>{g.shortLabel}</button>
               ))}
             </div>
-            <p className="text-xs text-toss-sub mt-1.5">식비에 넣으면 '🍽️ 식비' 가용 예산에도 같이 잡혀요</p>
+            <p className="text-xs text-toss-sub mt-1.5">{GROUPS.find((g) => g.key === "FOOD")?.shortLabel}에 넣으면 홈의 '{foodGroupLabel()}' 가용 예산에도 같이 잡혀요</p>
           </div>
           <div>
             <span className="block text-sm font-medium text-toss-sub mb-1.5">어떻게 쓰는 돈인가요?</span>
@@ -199,6 +300,48 @@ export function CategorySheet({ config, onClose }: Props) {
               </button>
             </div>
           </div>
+          <div>
+            <span className="block text-sm font-medium text-toss-sub mb-1.5">🎨 색 <span className="font-normal">(분석 › 도넛)</span></span>
+            <ColorPicker value={draft.color || baseColor} isDefault={!draft.color} onChange={(c) => set("color", c)} onReset={() => set("color", "")} />
+          </div>
+          {/* 💰 예비비에서 쓰기: 예산 없이 가끔 큰돈이 나가는 항목 */}
+          {(!draft.key || canUseReserve(draft.key)) && (
+            <label className="flex items-start gap-2.5 cursor-pointer px-1">
+              <input type="checkbox" id="catReserve" checked={draft.reserve} onChange={(e) => set("reserve", e.target.checked)}
+                className="w-4 h-4 mt-0.5 rounded text-toss-blue focus:ring-toss-blue shrink-0" />
+              <span className="min-w-0">
+                <span className="block text-sm font-semibold text-toss-text">💰 예비비에서 쓰기</span>
+                <span className="block text-xs text-toss-sub mt-0.5">병원비 · 도서처럼 예산 없이 가끔 나가는 돈은 매달 조금씩 잡아둔 예비비 예산에서 빠져요</span>
+              </span>
+            </label>
+          )}
+          {draft.key === RESERVE_KEY && (
+            <p className="text-xs text-toss-sub leading-relaxed px-1">💰 예비비는 예산 설정에서 매달 조금씩 잡아두고, '예비비에서 쓰기'를 켠 항목의 지출이 여기서 빠져요.</p>
+          )}
+          {/* 🔗 정기 결제 연결: 항목과 정기 결제가 어긋나지 않게 여기서 바로 가져와요 */}
+          {rules.length > 0 && (
+            <div>
+              <span className="block text-sm font-medium text-toss-sub mb-1.5">🔁 이 항목으로 나가는 정기 결제</span>
+              <div className="space-y-1.5">
+                {rules.map((r) => {
+                  const here = inHere(r);
+                  const on = here || draft.pull.includes(r.id);
+                  const from = CATEGORY_MAP[normalizeCategory(r.category)];
+                  return (
+                    <button key={r.id} type="button" onClick={() => togglePull(r)} aria-pressed={on}
+                      className={`cat-rule w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-left transition ${on ? "bg-toss-blueLight ring-1 ring-toss-blue/40" : "bg-toss-bg"}`}>
+                      <span className="min-w-0">
+                        <span className={`block text-sm font-semibold truncate ${on ? "text-toss-blue" : "text-toss-text"}`}>{on ? "✓ " : ""}{r.memo || from?.short}</span>
+                        <span className="block text-[11px] text-toss-sub">{here ? "이 항목이에요" : on ? `${from?.short} → 여기로 옮겨요` : `지금: ${from?.short}`}</span>
+                      </span>
+                      <span className="text-sm font-bold num text-toss-text shrink-0">{formatKRW(Number(r.amount) || 0)}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-xs text-toss-sub mt-1.5">고르면 이번 달에 이미 나간 기록도 같이 옮겨져요 · 지난 달 기록은 그대로예요</p>
+            </div>
+          )}
         </form>
       </Sheet>
     );
@@ -211,20 +354,28 @@ export function CategorySheet({ config, onClose }: Props) {
       <div className="space-y-5">
         {GROUPS.map((g) => (
           <div key={g.key}>
-            <span className={`px-2 py-0.5 rounded-md text-xs font-bold ${g.badge}`}>{g.label}</span>
+            <div className="flex items-center gap-1.5">
+              <span className={`px-2 py-0.5 rounded-md text-xs font-bold ${g.badge}`}>{g.label}</span>
+              {g.renamed && <span className="text-[11px] text-toss-sub">원래: {builtinGroup(g.key)?.label}</span>}
+              <button type="button" disabled={busy} onClick={() => setGroupDraft({ key: g.key, label: g.label })}
+                className="group-rename ml-auto px-2 py-1 rounded-lg text-[11px] font-bold text-toss-sub bg-toss-bg">이름 바꾸기</button>
+            </div>
+            {!CATEGORIES.some((c) => c.group === g.key) && <p className="mt-2 text-xs text-toss-sub">아직 항목이 없어요 · 항목을 만들거나 고칠 때 이 묶음을 골라요</p>}
             <div className="mt-2 divide-y divide-toss-border/70">
               {CATEGORIES.filter((c) => c.group === g.key).map((c) => {
                 const hidden = isHiddenCategory(c.key);
                 return (
                   <div key={c.key} className={`category-row flex items-center justify-between gap-2 py-2.5 ${hidden ? "opacity-50" : ""}`}>
                     <div className="min-w-0">
+                      <span className="inline-block w-2.5 h-2.5 rounded-full mr-1.5 align-middle" style={{ background: categoryColor(c.key) }} />
                       <span className="text-sm font-semibold text-toss-text">{c.label}</span>
-                      {c.custom && <span className="ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-bold bg-toss-blueLight text-toss-blue align-middle">직접 추가</span>}
+                      {isReserveMember(c.key) && <span className="ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-bold bg-sky-50 text-sky-600 align-middle whitespace-nowrap">💰 예비비</span>}
+                      {c.custom && <span className="ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-bold bg-toss-blueLight text-toss-blue align-middle whitespace-nowrap">직접 추가</span>}
                       {!c.custom && cfg.overrides[c.key] && <span className="block text-[11px] text-toss-sub">원래: {builtinOriginal(c.key)?.label}</span>}
-                      {hidden && <span className="ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-bold bg-gray-100 text-toss-sub align-middle">숨김</span>}
+                      {hidden && <span className="ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-bold bg-gray-100 text-toss-sub align-middle whitespace-nowrap">숨김</span>}
                     </div>
                     <div className="flex items-center gap-1 shrink-0">
-                      <button type="button" disabled={busy} onClick={() => setDraft({ key: c.key, label: c.short, emoji: c.emoji || "", group: c.group, paced: c.paced })}
+                      <button type="button" disabled={busy} onClick={() => setDraft(draftOf(c))}
                         className="cat-edit px-2.5 py-1.5 rounded-lg bg-toss-bg text-xs font-bold text-toss-sub">고치기</button>
                       {c.custom && (
                         <button type="button" disabled={busy} onClick={() => startRemove(c)} className="px-2.5 py-1.5 rounded-lg bg-red-50 text-xs font-bold text-toss-red">지우기</button>
@@ -240,6 +391,12 @@ export function CategorySheet({ config, onClose }: Props) {
             </div>
           </div>
         ))}
+        {GROUPS.length < MAX_GROUPS ? (
+          <button type="button" id="addGroupBtn" disabled={busy} onClick={() => setGroupDraft({ key: null, label: "" })}
+            className="w-full py-2.5 rounded-xl border border-dashed border-toss-border text-sm font-bold text-toss-sub active:opacity-70">+ 새 묶음 ({GROUPS.length}/{MAX_GROUPS})</button>
+        ) : (
+          <p className="text-xs text-toss-sub text-center">묶음은 {MAX_GROUPS}개까지예요</p>
+        )}
         <p className="text-xs text-toss-sub leading-relaxed">
           숨긴 항목은 지출 기록 화면에서만 빠지고, 지난 기록과 예산 계산에는 그대로 남아요.
           기본 항목도 이름 · 묶음은 고칠 수 있지만, 지우지는 못하고 숨기기만 돼요.

@@ -27,6 +27,8 @@ export interface Prefs {
   pushMute?: string[];
   /** 📬 이미 열어본 월말 성적표 (YYYY-MM) */
   reportSeen?: string[];
+  /** 🌱 홈 챌린지 카드: 무지출 · 운동 · 금주 중 마지막으로 본 것 */
+  challengeTab?: "spend" | "exercise" | "drink";
   /** 🤫 기념일 꽃가루를 본 날 (YYYY-MM-DD) */
   ourDaySeen?: string;
 }

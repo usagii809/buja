@@ -307,7 +307,7 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
         <div>
           <span className="block text-sm font-medium text-toss-sub mb-1.5">어떤 지출인가요?</span>
           <div className="space-y-2">
-            {GROUPS.map((g) => (
+            {GROUPS.filter((g) => cats.some((c) => c.group === g.key)).map((g) => (
               <div key={g.key} className="flex items-center gap-2">
                 <span className={`w-12 shrink-0 text-xs font-bold ${g.text}`}>{g.shortLabel}</span>
                 <div className="flex-1 grid grid-cols-3 gap-1.5">

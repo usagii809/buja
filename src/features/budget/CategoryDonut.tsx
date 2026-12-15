@@ -15,8 +15,7 @@ export interface DonutCat {
 }
 export interface DonutGroup { key: string; label: string }
 
-/** 항목 색 (항목 순서대로 고정 · 넣고 빼도 색이 안 바뀌어요) */
-export const DONUT_COLORS = ["#3182F6", "#F04452", "#FFB331", "#00B386", "#8B5CF6", "#EC4899", "#14B8A6", "#F97316", "#64748B", "#A3E635"];
+
 const REST = "rgb(var(--toss-border))";
 
 const won = (n: number) => `${compactKRW(n)}원`;

@@ -19,7 +19,7 @@ import { SettlePanel } from "./features/settle/SettlePanel";
 import { LoginView } from "./features/auth/LoginView";
 import { BudgetCard } from "./features/budget/BudgetCard";
 import { BudgetSheet } from "./features/budget/BudgetSheet";
-import { budgetAlert, computeSummary } from "./features/budget/calc";
+import { budgetAlert, computeSummary, pooledSpent } from "./features/budget/calc";
 import { SavingsCard } from "./features/budget/SavingsCard";
 import { ExpenseSheet } from "./features/expenses/ExpenseSheet";
 import { APP_VERSION, setAppUpdateBadge, takeJustUpdated, useUpdateAvailable } from "./lib/version";
@@ -29,7 +29,7 @@ import { GoalSheet } from "./features/goals/GoalSheet";
 import { GoalsCard } from "./features/goals/GoalsCard";
 import { goalsAsOf, monthlyPlan } from "./features/goals/calc";
 import { longestStreak, pickBest, spentByDate } from "./features/noSpend/calc";
-import { NoSpendCard } from "./features/noSpend/NoSpendCard";
+import { ChallengeCard } from "./features/noSpend/ChallengeCard";
 import { RecurringSheet } from "./features/recurring/RecurringSheet";
 import { recurringForMonth, rulesTotal } from "./features/recurring/calc";
 import { LotteryCard } from "./features/lottery/LotteryCard";
@@ -44,7 +44,7 @@ import { SearchSheet, type SearchState } from "./features/search/SearchSheet";
 import { DEFAULT_SEARCH } from "./features/search/calc";
 import { YearSheet } from "./features/yearly/YearSheet";
 import { TrendCard } from "./features/trend/TrendCard";
-import { budgetOf, CATEGORIES, CATEGORY_MAP, inAllowance, normalizeCategory, normalizeSpender, plannedSavingsOf, type CategoryKey } from "./lib/categories";
+import { budgetOf, CATEGORIES, CATEGORY_MAP, inAllowance, isReserveMember, RESERVE_KEY, normalizeCategory, normalizeSpender, plannedSavingsOf, type CategoryKey } from "./lib/categories";
 import { getPeriodInfo, shiftMonth, toDateStr, todayStr, todayYm } from "./lib/dates";
 import { isHousehold, isVariable, recurringIsFixed, type Goal, type ListTarget, type Transaction } from "./lib/types";
 import { nameForEmail } from "./lib/people";
@@ -385,8 +385,10 @@ function Dashboard({ user }: { user: User }) {
   /** 보고 있는 달에 기록하면: 이 금액으로 항목 예산 80% · 100%를 처음 넘는지 */
   const budgetAlertFor = useCallback((category: CategoryKey, date: string, added: number) => {
     if (date.slice(0, 7) !== ym) return null;
-    const label = CATEGORY_MAP[category]?.label ?? category;
-    return budgetAlert(label, budgetOf(month.budget, category), summary.usage[category] || 0, added);
+    // 💰 예비비에서 쓰는 항목(병원비 등)은 예비비 예산으로 알려요
+    const target = isReserveMember(category) && budgetOf(month.budget, RESERVE_KEY) > 0 ? RESERVE_KEY : category;
+    const label = CATEGORY_MAP[target]?.label ?? target;
+    return budgetAlert(label, budgetOf(month.budget, target), pooledSpent(summary.usage, target), added);
   }, [ym, month.budget, summary]);
   // 저축 목표 예상에 쓰는 '이번 달 계획 저축액'
   const planned = period.state === "current" ? summary.plannedSavings
@@ -534,7 +536,8 @@ function Dashboard({ user }: { user: User }) {
       <span className="text-sm font-bold text-toss-blue">보기 →</span>
     </button>
   );
-  const noSpendEl = <NoSpendCard period={period} txs={txs} prevTxs={prevTxs} now={now} start={noSpendStart} best={best}
+  // 🌱 무지출 · 💪 운동 · 🍺 금주 챌린지 (탭으로)
+  const noSpendEl = <ChallengeCard uid={user.uid} profiles={shared.profiles} period={period} txs={txs} prevTxs={prevTxs} now={now} start={noSpendStart} best={best}
     onOpenDay={(date) => setSheet({ type: "txlist", title: `${Number(date.slice(5, 7))}월 ${Number(date.slice(8))}일`, ym, date })} />;
   return (
     <>
@@ -665,7 +668,7 @@ function Dashboard({ user }: { user: User }) {
       )}
       {view?.type === "budget" && <BudgetSheet key={view.mode ?? "month"} mode={view.mode ?? "month"} period={period} budget={month.budget} defaultBudget={month.defaultBudget} recurring={recMonth}
         onOpenRecurring={() => openOver({ type: "recurring" })} onClose={closeSheet} />}
-      {view?.type === "categories" && <CategorySheet config={shared.categoryConfig} onClose={closeSheet} />}
+      {view?.type === "categories" && <CategorySheet config={shared.categoryConfig} rules={shared.recurring} onClose={closeSheet} />}
       {view?.type === "txlist" && (() => {
         const v = view;
         // 그 달 기록에서 골라요 (보고 있는 달이 바뀌면 닫혀요)
