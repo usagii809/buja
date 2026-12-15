@@ -75,6 +75,8 @@
 | 🧭 v3 화면은 **아래 탭 5칸** (홈 · 내역 · ＋ · 분석 · 나) | `ui/TabBar.tsx`. 탭마다 어떤 카드를 보여줄지는 `App.tsx` 아래쪽 한 곳에서. 분석은 작은 탭 예산 · 비교 · 흐름 · 결산. 설정은 창이 아니라 '나' 탭 화면(`SettingsSheet page`). 고른 탭은 `sessionStorage`(`buja.tab` · `buja.atab`) (12/14 태형: B안) |
 | 가용 예산 카드는 홈(가용 예산 두 칸)과 분석(항목별 예산)으로 나눠 써요 | 홈 `budget/AllowanceCard.tsx` · 분석 `budget/CategoryBudgetCard.tsx` (계산은 `budgetView.ts`) · v3.1.105에 `BudgetCard`에서 나눴어요. 분석의 항목별 예산은 이번 주 / 이번 달을 따로 (`catScope` · 처음엔 이번 달) |
 | '나' 탭 바로 가기 | 창을 여는 것만 4개 (예산 설정 · 쿠폰함 · 연간 결산 · 전체 검색). 예전 카드로 내려가기(`jumpTo`)는 탭이 생겨서 뺐어요 |
+| 📏 화면 맨 아래 여백은 **`App.tsx` 바깥 칸 한 곳에서만** (`5.75rem` + 안전 영역 · v3.1.108) | 예전엔 `index.css`의 body 여백 96px과 겹쳐서 손가락 두 마디만큼 비었어요. body엔 아래 여백을 넣지 않아요 |
+| 🪟 창 열고 닫기는 `app/sheetNav.ts` | 휴대폰 '뒤로'는 방문 기록을 창 깊이에 맞춰서 (`sync` · 되돌리는 중이면 끝난 뒤에). 닫히는 0.22초 동안은 누른 걸 삼켜요 (`Sheet` exiting) · v3.1.108 |
 | 이모지 폭죽은 물리 계산(`burst`)으로 | 너무 멀리 날아가지 않게 조절해둠 (`src/features/fun/confetti.ts`) |
 
 ## 외부 설정 (레포 밖)

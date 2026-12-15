@@ -343,7 +343,8 @@ function Dashboard({ user }: { user: User }) {
     <Splash done={booted} />
     {/* ⏳ 오래된 달로 넘겨서 그 달 기록을 받는 중이면 맨 위에 얇은 막대가 왔다 갔다 */}
     <TopProgress show={booted && !month.txsLoaded} />
-    <div className={`max-w-lg mx-auto px-4 pt-3 ${booted ? "animate-app-in" : "opacity-0"}`} style={{ paddingBottom: "calc(6.5rem + env(safe-area-inset-bottom))" }}>
+    {/* 맨 아래 여백 = 아래 탭(4rem) + ＋ 버튼이 튀어나온 만큼 조금 (예전엔 body 여백 96px이 겹쳐서 손가락 두 마디만큼 비었어요 · v3.1.108) */}
+    <div className={`max-w-lg mx-auto px-4 pt-3 ${booted ? "animate-app-in" : "opacity-0"}`} style={{ paddingBottom: "calc(5.75rem + env(safe-area-inset-bottom))" }}>
       {offline && (
         <div role="status" className="offline-banner sticky top-0 z-40 -mx-4 mb-2 px-4 py-2 bg-gray-900 text-white text-xs font-bold text-center" style={{ paddingTop: "max(0.5rem, env(safe-area-inset-top))" }}>
           📴 오프라인 모드 · 보기만 할 수 있어요

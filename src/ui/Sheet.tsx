@@ -84,11 +84,12 @@ export function Sheet({ title, subtitle, onClose, children, footer }: SheetProps
 
   return (
     <div
-      className={`fixed inset-0 z-50 bg-black/45 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 overscroll-none ${exiting ? "animate-backdrop-out pointer-events-none" : "animate-backdrop-in"}`}
-      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+      className={`fixed inset-0 z-50 bg-black/45 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 overscroll-none ${exiting ? "animate-backdrop-out" : "animate-backdrop-in"}`}
+      // 닫히는 0.22초 동안은 누른 걸 그냥 삼켜요: 두 번 누르면 두 번째가 뒤 화면 카드를 눌러 다른 창이 열렸어요 (v3.1.108)
+      onClick={(e) => { if (!exiting && e.target === e.currentTarget) onClose(); }}
     >
       <div ref={sheetRef} role="dialog" aria-modal="true" aria-hidden={exiting || undefined}
-        className={`sheet ${exiting ? "animate-sheet-down" : "animate-sheet-up"} w-full max-w-md bg-white rounded-t-3xl sm:rounded-3xl max-h-[90vh] flex flex-col overflow-hidden shadow-xl`}>
+        className={`sheet ${exiting ? "animate-sheet-down pointer-events-none" : "animate-sheet-up"} w-full max-w-md bg-white rounded-t-3xl sm:rounded-3xl max-h-[90vh] flex flex-col overflow-hidden shadow-xl`}>
         <div className="shrink-0 bg-white border-b border-toss-border" onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd}>
           <div className="flex justify-center pt-2.5 sm:hidden"><span className="w-10 h-1.5 rounded-full bg-toss-border" /></div>
           <div className="flex items-center justify-between gap-3 px-5 pt-3 pb-3.5">

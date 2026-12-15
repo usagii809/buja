@@ -40,7 +40,6 @@ body {
   color: rgb(var(--toss-text));
   -webkit-tap-highlight-color: transparent;
   padding-top: env(safe-area-inset-top);
-  padding-bottom: calc(env(safe-area-inset-bottom) + 96px);
 }
 
 .num {
