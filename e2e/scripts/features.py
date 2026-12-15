@@ -3,7 +3,8 @@ from playwright.async_api import async_playwright
 # v2.8.61 화면 점검: 항목별 내역 · 무지출 날짜 내역 · 도넛 · 한 줄 문구 · 지난 달 목표
 URL = os.environ.get("BUJA_URL", "http://localhost:4173/")
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "out"); os.makedirs(OUT, exist_ok=True)
-LAUNCH = {"args": ["--no-sandbox"], **({"executable_path": os.environ["CHROME"]} if os.environ.get("CHROME") else {})}
+# 🔔 알림 점검: 가벼운 headless 셸은 알림을 늘 '거부'로 열어서, 전체 Chromium(channel)으로 열고 알림을 허용해요 (v3.0.101)
+LAUNCH = {"args": ["--no-sandbox"], **({"executable_path": os.environ["CHROME"]} if os.environ.get("CHROME") else {"channel": "chromium"})}
 ok_all = True
 def log(name, ok, info=""):
     global ok_all; ok_all &= bool(ok); print(("✅" if ok else "❌"), name, info, flush=True)
@@ -25,7 +26,7 @@ SEED = """() => { const S=window.__store, B='ledgers/shared_household/';
 async def main(width=390):
     async with async_playwright() as p:
         b = await p.chromium.launch(**LAUNCH)
-        ctx = await b.new_context(viewport={"width":width,"height":844}, device_scale_factor=2)
+        ctx = await b.new_context(viewport={"width":width,"height":844}, device_scale_factor=2, permissions=["notifications"])
         pg = await ctx.new_page(); pg.set_default_timeout(5000)
         errs=[]; pg.on("pageerror", lambda e: errs.append(str(e)))
         # 달 초(1~6일)엔 시험용 날짜(2·3·5일)가 아직 안 와서, 날짜를 이번 달 20일 낮으로 맞춰요
@@ -325,6 +326,49 @@ async def main(width=390):
         v = await pg.evaluate("()=>{const S=window.__store,B='ledgers/shared_household/',n=new Date(),ym=n.getFullYear()+'-'+String(n.getMonth()+1).padStart(2,'0');return [S.get(B+'config/defaultBudget')?.foodCafe, S.get(B+'months/'+ym)?.foodCafe]}")
         log("'이 달 예산에도 적용' 켜면 둘 다", v[0]==100000 and v[1]==100000, str(v))
         await closeall()
+        # 🔗 v3.0.101 방금 만든 항목(목록에 아직 없는 키)으로 정기 결제를 가져와도 이번 달 기록이 같이 옮겨져요
+        await pg.evaluate("""()=>{const S=window.__store,B='ledgers/shared_household/',n=new Date(),ym=n.getFullYear()+'-'+String(n.getMonth()+1).padStart(2,'0');
+          S.set(B+'recurring/mv1',{memo:'넷플릭스',amount:13500,day:1,category:'livingOther',spender:'공동',postedMonths:[ym],createdAt:9});
+          S.set(B+'transactions/rec_mv1_'+ym,{date:ym+'-01',yearMonth:ym,category:'livingOther',amount:13500,memo:'넷플릭스',spender:'공동',auto:true,createdBy:'u1',createdAt:9});}""")
+        mv = await pg.evaluate("""async()=>{const S=window.__store,B='ledgers/shared_household/',n=new Date(),ym=n.getFullYear()+'-'+String(n.getMonth()+1).padStart(2,'0');
+          await window.__buja.moveRecurringToCategory(['mv1'],'c_brandnew1'); return [S.get(B+'recurring/mv1').category, S.get(B+'transactions/rec_mv1_'+ym).category]}""")
+        log("새 항목으로 정기 결제 가져오기 → 이번 달 기록도", mv==["c_brandnew1","c_brandnew1"], str(mv))
+        await pg.evaluate("""()=>{const S=window.__store,B='ledgers/shared_household/',n=new Date(),ym=n.getFullYear()+'-'+String(n.getMonth()+1).padStart(2,'0');
+          S.delete(B+'recurring/mv1'); S.delete(B+'transactions/rec_mv1_'+ym); window.__fire();}""")
+        await pg.wait_for_timeout(300)
+
+        # 🍩 v3.0.101 도넛: 예비비 + '예비비에서 쓰기' 항목은 한 묶음 (남은 예산이 항목별 예산과 같게)
+        await pg.evaluate("""()=>{const S=window.__store,B='ledgers/shared_household/',n=new Date(),ym=n.getFullYear()+'-'+String(n.getMonth()+1).padStart(2,'0');
+          const c=S.get(B+'config/categories')||{}; S.set(B+'config/categories',{...c,custom:[...(c.custom||[]),{key:'c_hosp1',label:'병원비',group:'LIVING',paced:false}],reserveFrom:['c_hosp1']});
+          const m=S.get(B+'months/'+ym); if(m) S.set(B+'months/'+ym,{...m,livingReserve:100000}); const d=S.get(B+'config/defaultBudget'); S.set(B+'config/defaultBudget',{...d,livingReserve:100000});
+          S.set(B+'transactions/hosp1',{date:ym+'-05',yearMonth:ym,category:'c_hosp1',amount:80000,memo:'치과',spender:'태형',createdBy:'u1',createdAt:50});
+          const p=S.get(B+'profiles/u1'); const pr={...(p.prefs||{})}; delete pr.donutPick; S.set(B+'profiles/u1',{...p,prefs:pr}); window.__fire();}""")
+        await pg.wait_for_timeout(600)
+        await tab("analysis", "budget")
+        chip = pg.locator(".donut-chip", has_text="병원비").first
+        rchip = pg.locator(".donut-chip", has_text="예비비").first
+        isOn = lambda c: c.evaluate("e=>!e.className.includes('text-toss-muted')")
+        r0, h0 = await isOn(rchip), await isOn(chip)
+        log("도넛: 예비비 · 병원비는 같이 들어가 있거나 같이 빠져 있어요", r0 == h0, f"예비비={r0} 병원비={h0}")
+        await rchip.click(); await pg.wait_for_timeout(400)
+        r1, h1 = await isOn(rchip), await isOn(chip)
+        log("도넛: 예비비를 누르면 병원비도 같이", r1 != r0 and h1 == r1, f"예비비={r1} 병원비={h1}")
+        await chip.click(); await pg.wait_for_timeout(400)
+        r2, h2 = await isOn(rchip), await isOn(chip)
+        log("도넛: 병원비를 누르면 예비비도 같이", r2 != r1 and h2 == r2, f"예비비={r2} 병원비={h2}")
+        # 남은 예산: 같이 넣으면 예비비 예산 10만 - 병원비 8만 = 2만 더 남아야 맞아요
+        import re as _re
+        won = lambda t: (lambda m: int(m.group(1) or 0)*10000 + int((m.group(2) or "0").replace(",","")))(_re.search(r"(?:(\d+)만\s*)?([\d,]*)원", t))
+        if r2: await rchip.click(); await pg.wait_for_timeout(400)
+        off_rest = await pg.locator(".category-donut .donut-budget").inner_text()
+        await rchip.click(); await pg.wait_for_timeout(400)
+        on_rest = await pg.locator(".category-donut .donut-budget").inner_text()
+        log("도넛: 같이 넣으면 남은 예산 +2만 (예비비 10만 - 병원비 8만)", won(on_rest) - won(off_rest) == 20000, f"{off_rest} → {on_rest}")
+        await pg.evaluate("""()=>{const S=window.__store,B='ledgers/shared_household/';S.delete(B+'transactions/hosp1');
+          const c=S.get(B+'config/categories'); S.set(B+'config/categories',{...c,custom:(c.custom||[]).filter(x=>x.key!=='c_hosp1'),reserveFrom:[]});
+          const p=S.get(B+'profiles/u1'); const pr={...(p.prefs||{})}; delete pr.donutPick; S.set(B+'profiles/u1',{...p,prefs:pr}); window.__fire();}""")
+        await pg.wait_for_timeout(400)
+
         # 🍺 v3.0.98 운동 · 술은 챌린지가 아니라 기록: 시작 버튼 없이 바로 달력 · v3.0.99 술은 날짜를 눌러 '안 마셨어요 / 마셨어요 / 지우기' 고르기
         await tab("home")
         await pg.get_by_role("button", name="금주", exact=True).first.click(); await pg.wait_for_timeout(400)

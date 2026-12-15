@@ -4,7 +4,7 @@ import {
   orderBy, query, runTransaction, setDoc, updateDoc, where, writeBatch, type DocumentData, type WriteBatch
 } from "firebase/firestore";
 import { auth, db } from "../lib/firebase";
-import { asDefaultBudget, MONTH_ONLY, applyCategoryConfig, BUDGET_KEYS, normalizeBudget, normalizeCategory, normalizeSpender, type Budget, type CategoryConfig } from "../lib/categories";
+import { asDefaultBudget, MONTH_ONLY, applyCategoryConfig, CATEGORY_MAP, isCustomKey, BUDGET_KEYS, normalizeBudget, normalizeCategory, normalizeSpender, type Budget, type CategoryConfig } from "../lib/categories";
 import { dueDateInMonth, todayStr, todayYm } from "../lib/dates";
 import type { Goal, LotteryTicket, Profile, RecurringRule, Settlement, Transaction } from "../lib/types";
 
@@ -403,6 +403,11 @@ export async function moveRecurringToCategory(ids: string[], category: string) {
   await syncPostedThisMonth(batch, ids, { category });
   await batch.commit();
 }
+/**
+ * 정기 결제를 옮길 항목 키: 방금 만든 항목(c_…)은 항목 목록에 아직 안 들어왔을 수 있어서 그대로 써요
+ * (예전엔 목록에 없으면 기타 생활비로 바뀌어서, 새 항목으로 가져온 정기 결제의 이번 달 기록이 안 옮겨졌어요 · v3.0.101)
+ */
+const recurringTarget = (k: string) => (k in CATEGORY_MAP || isCustomKey(k) ? k : normalizeCategory(k));
 async function syncPostedThisMonth(batch: WriteBatch, ids: string[], patch: Partial<Pick<RecurringInput, "category" | "memo" | "spender">>) {
   const ym = todayYm();
   const txRefs = ids.map((id) => refs.transaction(`rec_${id}_${ym}`));
@@ -412,7 +417,7 @@ async function syncPostedThisMonth(batch: WriteBatch, ids: string[], patch: Part
     if (!snap.exists() || !snap.data().auto) return;
     const d = snap.data();
     const next: Record<string, unknown> = {};
-    if (patch.category !== undefined && normalizeCategory(patch.category) !== d.category) next.category = normalizeCategory(patch.category);
+    if (patch.category !== undefined && recurringTarget(patch.category) !== d.category) next.category = recurringTarget(patch.category);
     if (patch.memo !== undefined && patch.memo !== (d.memo || "")) next.memo = patch.memo;
     if (patch.spender !== undefined && normalizeSpender(patch.spender) !== d.spender) next.spender = normalizeSpender(patch.spender);
     if (!Object.keys(next).length) return;

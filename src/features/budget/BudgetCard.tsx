@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { CATEGORIES, CATEGORY_MAP, GROUPS, MONTH_ONLY, RESERVE_KEY, categoryColor, foodGroupLabel, isReserveMember, reserveMemberKeys, OUTSIDE_ALLOWANCE, budgetOf, inAllowance, isHiddenCategory, normalizeCategory, type Budget } from "../../lib/categories";
+import { CATEGORIES, CATEGORY_MAP, GROUPS, MONTH_ONLY, RESERVE_KEY, categoryColor, foodGroupLabel, isReserveMember, reserveMemberKeys, reserveUnit, tieReserve, OUTSIDE_ALLOWANCE, budgetOf, inAllowance, isHiddenCategory, normalizeCategory, type Budget } from "../../lib/categories";
 import type { PeriodInfo } from "../../lib/dates";
 import { formatKRW } from "../../lib/format";
 import { josa } from "../../lib/josa";
@@ -187,12 +187,14 @@ export function BudgetCard({ budget, s, period, txs, prevTxs, onOpenCategory, on
             spent: Math.max(0, sc.spent), budget: sc.budget,
             color: categoryColor(c.key) }; });
           if (!cats.length) return null;
-          const selected = new Set(donutPick ?? CATEGORIES.filter((c) => budgetOf(budget, c.key) > 0).map((c) => c.key));
-          const save = (next: Set<string>) => setPref("donutPick", [...next]);
+          // 💰 예비비와 '예비비에서 쓰기' 항목은 한 묶음으로 (조각은 각자 색 그대로)
+          const selected = tieReserve(donutPick ?? CATEGORIES.filter((c) => budgetOf(budget, c.key) > 0).map((c) => c.key));
+          const save = (next: Set<string>) => setPref("donutPick", [...tieReserve(next)]);
+          const unit = (keys: string[]) => [...new Set(keys.flatMap(reserveUnit))];
           return <CategoryDonut cats={cats} showBudget={donutBudget !== false}
             onToggleBudget={() => setPref("donutBudget", donutBudget === false)} groups={GROUPS.map((g) => ({ key: g.key, label: g.shortLabel }))} selected={selected}
-            onToggle={(k) => { const n = new Set(selected); if (n.has(k)) n.delete(k); else n.add(k); save(n); }}
-            onToggleGroup={(keys, on) => { const n = new Set(selected); keys.forEach((k) => (on ? n.add(k) : n.delete(k))); save(n); }}
+            onToggle={(k) => { const n = new Set(selected); const on = !n.has(k); unit([k]).forEach((x) => (on ? n.add(x) : n.delete(x))); save(n); }}
+            onToggleGroup={(keys, on) => { const n = new Set(selected); unit(keys).forEach((k) => (on ? n.add(k) : n.delete(k))); save(n); }}
             onPick={(k) => onOpenCategory?.([k], CATEGORY_MAP[k as keyof typeof CATEGORY_MAP]?.label ?? k)} />;
         })()}
 

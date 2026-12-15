@@ -86,6 +86,18 @@ const reserveMembers = new Set<string>();
 /** 💰 이 항목 지출을 예비비 예산에서 쓰는지 (카테고리 관리에서 켜요) */
 export const isReserveMember = (key: string) => reserveMembers.has(key);
 export const reserveMemberKeys = () => [...reserveMembers];
+/**
+ * 🍩 도넛에서 예비비와 '예비비에서 쓰기' 항목은 한 묶음으로 넣고 빼요.
+ * 예비비 예산이 그 항목들 지출을 받아주니까, 하나만 들어가면 남은 예산이 틀려 보여요 (v3.0.101)
+ */
+export const reserveUnit = (k: string): string[] => (k === RESERVE_KEY || reserveMembers.has(k) ? [RESERVE_KEY, ...reserveMembers] : [k]);
+/** 고른 항목에 예비비 묶음을 맞춰요: 예비비가 있으면 그 항목들도, 없으면 그 항목들도 빼요 */
+export function tieReserve(selected: Iterable<string>): Set<string> {
+  const out = new Set(selected);
+  const on = out.has(RESERVE_KEY);
+  reserveMembers.forEach((k) => (on ? out.add(k) : out.delete(k)));
+  return out;
+}
 
 // 🎨 항목 색: 직접 고른 색이 없으면 아래 순서대로 (항목을 넣고 빼도 색이 안 바뀌게 자리를 고정)
 export const CATEGORY_PALETTE = ["#3182F6", "#F04452", "#FFB331", "#00B386", "#8B5CF6", "#EC4899", "#14B8A6", "#F97316", "#64748B", "#A3E635"];
