@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { applyCategoryConfig, CATEGORY_MAP, foodGroupLabel, GROUPS } from "./categories";
 import { filterOptions } from "../features/expenses/filters";
-import { countInMonth, exerciseStreak, readHabits, soberDaysInMonth, soberStreak, toggleDate } from "../features/noSpend/habits";
+import { countInMonth, cycleDrink, drinkMarkOf, readHabits, toggleDate } from "../features/noSpend/habits";
 
 afterEach(() => applyCategoryConfig({}));
 
@@ -40,28 +40,21 @@ describe("묶음 이름 바꾸기 · 4번째 묶음 (v3.0.95)", () => {
   });
 });
 
-describe("💪 운동 · 🍺 금주 챌린지", () => {
+describe("💪 운동 · 🍺 술 기록", () => {
   const today = "2026-12-15";
   it("서버 값 정리 · 넣고 빼기", () => {
-    expect(readHabits({ exercise: ["2026-12-01", 3, "bad"], drinkStart: "x" })).toEqual({ exercise: ["2026-12-01"], drink: [] });
+    expect(readHabits({ exercise: ["2026-12-01", 3, "bad"], drinkStart: "x" })).toEqual({ exercise: ["2026-12-01"], drink: [], sober: [] });
     expect(toggleDate(["2026-12-03"], "2026-12-01")).toEqual(["2026-12-01", "2026-12-03"]);
     expect(toggleDate(["2026-12-01", "2026-12-03"], "2026-12-01")).toEqual(["2026-12-03"]);
-  });
-
-  it("운동 연속: 오늘 안 했으면 어제까지", () => {
-    expect(exerciseStreak(["2026-12-13", "2026-12-14", "2026-12-15"], today)).toEqual({ days: 3, untilToday: true });
-    expect(exerciseStreak(["2026-12-13", "2026-12-14"], today)).toEqual({ days: 2, untilToday: false });
-    expect(exerciseStreak(["2026-12-12"], today)).toEqual({ days: 0, untilToday: false });
     expect(countInMonth(["2026-11-30", "2026-12-01", "2026-12-14", "2026-12-20"], { key: "2026-12" }, today)).toBe(2);
   });
 
-  it("금주: 시작일부터 마신 날만 빼고", () => {
-    expect(soberStreak([], undefined, today)).toBe(0);
-    expect(soberStreak([], "2026-12-10", today)).toBe(6);
-    expect(soberStreak(["2026-12-12"], "2026-12-10", today)).toBe(3);
-    expect(soberStreak(["2026-12-15"], "2026-12-10", today)).toBe(0);
-    expect(soberDaysInMonth(["2026-12-12"], "2026-12-10", { key: "2026-12", dim: 31 }, today)).toBe(5);
-    expect(soberDaysInMonth([], "2026-11-20", { key: "2026-11", dim: 30 }, today)).toBe(11);
+  it("술: 빈칸 → 안 마심 → 마심 → 빈칸 (한쪽에만)", () => {
+    const d = "2026-12-03";
+    let h = { drink: [] as string[], sober: ["2026-12-01"] };
+    h = cycleDrink(h, d); expect(drinkMarkOf(h, d)).toBe("sober"); expect(h.sober).toEqual(["2026-12-01", d]);
+    h = cycleDrink(h, d); expect(drinkMarkOf(h, d)).toBe("drink"); expect(h.sober).toEqual(["2026-12-01"]);
+    h = cycleDrink(h, d); expect(drinkMarkOf(h, d)).toBe(null); expect(h).toEqual({ drink: [], sober: ["2026-12-01"] });
   });
 });
 

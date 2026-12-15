@@ -1,29 +1,26 @@
-// 💪 운동 · 🍺 금주 챌린지 (홈 무지출 챌린지 옆 탭 · 12/15 태형)
-// - 운동: 운동한 날을 눌러서 표시해요
-// - 금주: 시작한 날부터, 마신 날만 눌러요. 안 누른 날은 금주로 쳐요 (무지출처럼)
-// 기록은 각자 프로필(profiles/{uid}.habits)에: 운동 · 금주는 사람마다 따로라서
-import { toDateStr, type PeriodInfo } from "../../lib/dates";
+// 💪 운동 · 🍺 술 기록 (홈 무지출 카드 옆 탭 · 12/15 태형)
+// 챌린지가 아니라 기록이에요: 시작일 · 연속 며칠 없이, 그날 있었던 일만 눌러서 남겨요
+// - 운동: 운동한 날을 눌러요 (다시 누르면 지워요)
+// - 술: 누를 때마다 빈칸 → 🍵 안 마신 날 → 🍺 마신 날 → 빈칸. 누르지 않은 날은 기록 없음
+// 기록은 각자 프로필(profiles/{uid}.habits)에: 사람마다 따로라서
+import type { PeriodInfo } from "../../lib/dates";
 
 export type HabitKind = "exercise" | "drink";
 
 export interface Habits {
   /** 운동한 날 (YYYY-MM-DD) */
   exercise?: string[];
-  /** 마신 날 */
+  /** 🍺 마신 날 */
   drink?: string[];
-  /** 금주를 시작한 날 */
-  drinkStart?: string;
+  /** 🍵 안 마신 날 */
+  sober?: string[];
 }
 
-/** 서버 값 정리 (모르는 값은 버려요) */
-export function readHabits(raw: unknown): Required<Pick<Habits, "exercise" | "drink">> & Pick<Habits, "drinkStart"> {
+/** 서버 값 정리 (모르는 값은 버려요 · 예전 drinkStart도 무시) */
+export function readHabits(raw: unknown): Required<Habits> {
   const h = (raw && typeof raw === "object" ? raw : {}) as Habits;
   const dates = (v: unknown) => (Array.isArray(v) ? v.filter((d): d is string => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d)) : []);
-  return {
-    exercise: dates(h.exercise),
-    drink: dates(h.drink),
-    ...(typeof h.drinkStart === "string" && /^\d{4}-\d{2}-\d{2}$/.test(h.drinkStart) ? { drinkStart: h.drinkStart } : {})
-  };
+  return { exercise: dates(h.exercise), drink: dates(h.drink), sober: dates(h.sober) };
 }
 
 /** 날짜 하나를 넣거나 빼요 (정렬해서) */
@@ -31,42 +28,22 @@ export function toggleDate(list: string[], date: string): string[] {
   return list.includes(date) ? list.filter((d) => d !== date) : [...list, date].sort();
 }
 
-const back = (date: string, n: number) => { const d = new Date(`${date}T00:00:00`); d.setDate(d.getDate() - n); return toDateStr(d); };
+/** 🍺 그날 기록 */
+export type DrinkMark = "sober" | "drink" | null;
+export const drinkMarkOf = (h: Pick<Required<Habits>, "drink" | "sober">, date: string): DrinkMark =>
+  h.drink.includes(date) ? "drink" : h.sober.includes(date) ? "sober" : null;
 
-/** 운동: 오늘(또는 아직 안 했으면 어제)까지 연속 며칠 */
-export function exerciseStreak(days: string[], today: string): { days: number; untilToday: boolean } {
-  const set = new Set(days);
-  const untilToday = set.has(today);
-  let n = 0;
-  let cur = untilToday ? today : back(today, 1);
-  while (set.has(cur)) { n++; cur = back(cur, 1); }
-  return { days: n, untilToday };
+/** 🍺 누를 때마다: 빈칸 → 안 마신 날 → 마신 날 → 빈칸 (둘 중 한쪽에만 들어가요) */
+export function cycleDrink(h: Pick<Required<Habits>, "drink" | "sober">, date: string): { drink: string[]; sober: string[] } {
+  const mark = drinkMarkOf(h, date);
+  const drink = h.drink.filter((d) => d !== date);
+  const sober = h.sober.filter((d) => d !== date);
+  if (mark === null) sober.push(date);
+  else if (mark === "sober") drink.push(date);
+  return { drink: drink.sort(), sober: sober.sort() };
 }
 
-/** 금주: 오늘까지 연속 며칠째 (시작일부터 · 오늘 마셨으면 0) */
-export function soberStreak(drinks: string[], start: string | undefined, today: string): number {
-  if (!start || start > today) return 0;
-  const set = new Set(drinks);
-  let n = 0;
-  let cur = today;
-  while (cur >= start && !set.has(cur)) { n++; cur = back(cur, 1); }
-  return n;
-}
-
-/** 이 달에 표시한 날 수 (운동한 날 · 마신 날) */
+/** 이 달에 표시한 날 수 (오늘까지) */
 export function countInMonth(days: string[], period: Pick<PeriodInfo, "key">, today: string): number {
   return days.filter((d) => d.startsWith(`${period.key}-`) && d <= today).length;
-}
-
-/** 이 달 금주한 날 수 (시작일 ~ 오늘 중 안 마신 날) */
-export function soberDaysInMonth(drinks: string[], start: string | undefined, period: Pick<PeriodInfo, "key" | "dim">, today: string): number {
-  if (!start) return 0;
-  const set = new Set(drinks);
-  let n = 0;
-  for (let d = 1; d <= period.dim; d++) {
-    const ds = `${period.key}-${String(d).padStart(2, "0")}`;
-    if (ds > today) break;
-    if (ds >= start && !set.has(ds)) n++;
-  }
-  return n;
 }
