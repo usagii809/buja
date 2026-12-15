@@ -108,3 +108,19 @@ describe("📦 묶음 예산", () => {
     expect(isNoBudget("livingReserve") || isNoBudget("livingEvents")).toBe(false);
   });
 });
+
+// 🔔 기록 직후 알림 기준 (v3.1.105 · App.tsx에서 calc로 옮김)
+import { alertFor } from "../features/budget/calc";
+describe("기록 직후 알림 기준", () => {
+  afterEach(() => applyCategoryConfig({}));
+  it("세부 예산 있으면 그 항목 · 없으면 묶음 나머지 · 예비비에서 쓰는 항목은 예비비", () => {
+    const b = normalizeBudget({ ...base, grp_LIVING: 500000, livingTransport: 150000, livingOther: 200000 });
+    const u = computeSummary(b, [T("livingTransport", 100000)], period).usage;
+    expect(alertFor(b, u, "livingTransport", 30000)).toContain("교통비 예산");
+    expect(alertFor(b, u, "livingReserve", 130000)).toContain("생활 나머지");
+    expect(alertFor(b, u, "livingReserve", 10000)).toBeNull();
+    applyCategoryConfig({ custom: [{ key: "c_hosp1", label: "병원비", group: "LIVING" }], reserveFrom: ["c_hosp1"] });
+    const b2 = normalizeBudget({ ...base, livingReserve: 100000 });
+    expect(alertFor(b2, computeSummary(b2, [], period).usage, "c_hosp1", 90000)).toContain("예비비");
+  });
+});

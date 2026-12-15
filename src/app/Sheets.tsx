@@ -1,0 +1,110 @@
+// 🪟 지금 열린 창(시트) 그리기: 어떤 창을 어떤 값으로 여는지 한 곳에서 (App.tsx에서 옮겨옴 · v3.1.105)
+import type { User } from "firebase/auth";
+import type { useCoupons, useMonthData, useSharedData } from "../data/hooks";
+import { BudgetSheet } from "../features/budget/BudgetSheet";
+import { ExpenseSheet } from "../features/expenses/ExpenseSheet";
+import type { buildRefundIndex } from "../features/expenses/refunds";
+import { TxListSheet } from "../features/expenses/TxListSheet";
+import { FeedSheet } from "../features/feed/FeedSheet";
+import type { buildFeed } from "../features/feed/calc";
+import { GoalSheet } from "../features/goals/GoalSheet";
+import { CouponSheet } from "../features/lottery/CouponSheet";
+import { LotterySheet } from "../features/lottery/LotterySheet";
+import type { diningBanDays } from "../features/lottery/ticket";
+import type { RecurringMonth } from "../features/recurring/calc";
+import { RecurringSheet } from "../features/recurring/RecurringSheet";
+import { SearchSheet } from "../features/search/SearchSheet";
+import { CategorySheet } from "../features/settings/CategorySheet";
+import { YearSheet } from "../features/yearly/YearSheet";
+import { normalizeCategory, normalizeSpender, type CategoryKey } from "../lib/categories";
+import type { PeriodInfo } from "../lib/dates";
+import { isHousehold, isVariable, type Profile, type Transaction } from "../lib/types";
+import { SheetExitContext, SheetNavContext } from "../ui/Sheet";
+import type { OpenSheet, SheetKind, useSheetNav } from "./sheetNav";
+
+export interface SheetsProps {
+  nav: ReturnType<typeof useSheetNav>;
+  user: User; me: Profile | null; now: Date; today: string;
+  ym: string; setYm: (ym: string) => void; period: PeriodInfo;
+  month: ReturnType<typeof useMonthData>; shared: ReturnType<typeof useSharedData>; recMonth: RecurringMonth;
+  /** 자동완성 · 최신 기록 찾기용 (최근 120일 + 보고 있는 달) */
+  history: Transaction[];
+  refundIndex: ReturnType<typeof buildRefundIndex>;
+  bans: ReturnType<typeof diningBanDays>;
+  nameOf: (uid?: string) => string | undefined;
+  budgetAlertFor: (category: CategoryKey, date: string, added: number) => string | null;
+  pinIfNeeded: (ym: string) => Promise<void>;
+  noSpendStart: string | null;
+  coupons: ReturnType<typeof useCoupons>;
+  feed: ReturnType<typeof buildFeed>; feedLoaded: boolean; markFeedSeen: () => void;
+  /** 저축 목표 예상에 쓰는 이번 달 계획 저축액 */
+  planned: number;
+}
+
+export function Sheets({ nav, user, me, now, today, ym, setYm, period, month, shared, recMonth, history, refundIndex, bans, nameOf, budgetAlertFor, pinIfNeeded, noSpendStart, coupons, feed, feedLoaded, markFeedSeen, planned }: SheetsProps) {
+  const { sheet, view, setSheet, closeSheet, openOver, sheetNav } = nav;
+  const goal = view?.type === "goal" && view.goalId ? shared.goals.find((g) => g.id === view.goalId) ?? null : null;
+  return (
+    <>
+  <SheetNavContext.Provider value={sheetNav}>
+  <SheetExitContext.Provider value={!sheet && !!view}>
+  {view?.type === "expense" && (
+    <ExpenseSheet key={view.tx?.id ?? (view.refundFor ? `refund_${view.refundFor.id}` : view.copyFrom ? `copy_${view.copyFrom.id}` : "new")} tx={view.tx} refundFor={view.refundFor} copyFrom={view.copyFrom}
+      onDuplicate={(orig) => setSheet({ type: "expense", copyFrom: orig })} nameOf={nameOf} budgetAlertFor={budgetAlertFor}
+      onRefund={(orig) => setSheet({ type: "expense", refundFor: orig, back: view.back })} viewedYm={ym} uid={user.uid} history={history} beforeAdd={pinIfNeeded} myName={me?.name} bans={bans}
+      refundIndex={refundIndex} onEditOriginal={(orig) => setSheet({ type: "expense", tx: orig })} onMovedMonth={setYm} onClose={closeSheet} />
+  )}
+  {view?.type === "budget" && <BudgetSheet key={view.mode ?? "month"} mode={view.mode ?? "month"} period={period} budget={month.budget} defaultBudget={month.defaultBudget} recurring={recMonth}
+    onOpenRecurring={() => openOver({ type: "recurring" })} onClose={closeSheet} />}
+  {view?.type === "categories" && <CategorySheet config={shared.categoryConfig} rules={shared.recurring} onClose={closeSheet} />}
+  {view?.type === "txlist" && (() => {
+    const v = view;
+    // 그 달 기록에서 골라요 (보고 있는 달이 바뀌면 닫혀요)
+    const pool = v.ym === ym ? month.txs : [];
+    const dayOf = (t: Transaction) => Number(String(t.date).slice(8, 10)) || 0;
+    // 고른 기록을 그대로 받은 경우(연간 결산): 고친 기록은 최신으로 바꿔서
+    const latest = v.txs ? new Map(history.map((t) => [t.id, t])) : null;
+    const list = v.txs ? v.txs.map((t) => latest!.get(t.id) ?? t)
+      : v.date
+      ? pool.filter((t) => t.date === v.date)
+      // 가계부 기록 중: 항목 · 기간(가용 예산 칸과 같은 기준: 변동지출만) · 누가
+      : pool.filter((t) => isHousehold(t)
+        && (!v.categories || v.categories.includes(normalizeCategory(t.category)))
+        && (!v.range || (isVariable(t) && dayOf(t) >= v.range.from && dayOf(t) <= v.range.to))
+        && (!v.spender || normalizeSpender(t.spender) === v.spender));
+    const oneDay = !!v.date || (!!v.range && v.range.from === v.range.to);
+    return (
+      <TxListSheet title={v.date ? v.title : `${v.title} 내역`}
+        subtitle={v.date ? (list.length && !list.some((t) => isHousehold(t) && !t.auto) ? "🌱 정기 결제·회사 돈·상품권만 있어서 무지출로 쳐요" : undefined) : v.subtitle ?? `${Number(v.ym.slice(5))}월`}
+        txs={list} now={now} refundIndex={refundIndex} oneDay={oneDay}
+        empty={v.date ? "이날은 쓴 돈이 없어요 🌱" : v.range ? "이 기간엔 쓴 돈이 없어요 🌱" : "이 달엔 아직 기록이 없어요"}
+        onEdit={(tx) => setSheet({ type: "expense", tx, back: v })} onClose={closeSheet} />
+    );
+  })()}
+  {view?.type === "search" && (
+    <SearchSheet initial={view.state} now={now} onClose={closeSheet}
+      onEdit={(tx, state) => setSheet({ type: "expense", tx, back: { type: "search", state } })} />
+  )}
+  {view?.type === "year" && (
+    <YearSheet initialYear={view.year} now={now} defaultBudget={month.defaultBudget} noSpendStart={noSpendStart}
+      firstYear={noSpendStart ? Number(noSpendStart.slice(0, 4)) : null}
+      onOpenMonth={(target) => { setYm(target); setSheet(null); window.scrollTo({ top: 0, behavior: "smooth" }); }} onClose={closeSheet}
+      onOpenList={(title, subtitle, list) => openOver({ type: "txlist", ym, title, subtitle, txs: list })}
+      onOpenTx={(tx) => openOver({ type: "expense", tx })} />
+  )}
+  {view?.type === "recurring" && <RecurringSheet rules={shared.recurring} monthTxs={period.state === "current" ? month.txs : undefined} onClose={closeSheet} />}
+  {view?.type === "lottery" && <LotterySheet uid={user.uid} myName={me?.name} today={today} onClose={closeSheet} onOpenCoupons={() => openOver({ type: "coupons" })} />}
+  {view?.type === "coupons" && <CouponSheet uid={user.uid} coupons={coupons} profiles={shared.profiles} onClose={closeSheet} />}
+  {view?.type === "feed" && <FeedSheet loading={!feedLoaded} uid={user.uid} items={feed} profiles={shared.profiles} lastSeen={view.lastSeen} onClose={() => { markFeedSeen(); closeSheet(); }}
+    onOpenTx={(tx) => openOver({ type: "expense", tx })} />}
+  {view?.type === "goal" && (
+    <GoalSheet key={view.goalId ?? "new"} goal={goal} mode={view.mode} prefill={view.prefill} planned={planned} now={now} onClose={closeSheet} />
+  )}
+        </SheetExitContext.Provider>
+  </SheetNavContext.Provider>
+    </>
+  );
+}
+
+// 타입만 쓰는 import가 지워지지 않게 (OpenSheet · SheetKind는 nav 안에서 써요)
+export type { OpenSheet, SheetKind };

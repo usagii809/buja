@@ -1,0 +1,52 @@
+// 📱 아이폰 위젯(widget/buja-widget.js)은 앱 계산을 따로 베껴 써요. 같은 기록 · 예산이면 숫자가 같아야 해요 (v3.1.105)
+// 위젯 파일에서 계산 부분(// ── 그리기 ── 앞)만 꺼내 돌려서 앱 computeSummary와 비교해요. 배포 전 npm test에서도 돌아요.
+import { readFileSync } from "node:fs";
+import { afterEach, describe, expect, it } from "vitest";
+import { computeSummary } from "../features/budget/calc";
+import { applyCategoryConfig, asDefaultBudget, normalizeBudget, type CategoryConfig } from "./categories";
+import { getPeriodInfo } from "./dates";
+import { isHousehold, type Transaction } from "./types";
+
+const src = readFileSync(new URL("../../widget/buja-widget.js", import.meta.url), "utf8");
+const cut = src.indexOf("// ── 그리기 ──");
+// Scriptable 전용 Color는 계산에 안 써서 빈 걸로
+const summarize = new Function("Color", `${src.slice(0, cut)}\nreturn summarize;`)(class { static dynamic() { return {}; } }) as (input: unknown, now: Date) => {
+  varBudget: number; spent: number; plannedSavings: number; projectedSavings: number;
+};
+
+const ym = "2026-12";
+const now = new Date(2026, 11, 15, 12);
+const T = (id: string, d: number, category: string, amount: number, extra: Partial<Transaction> = {}) =>
+  ({ id, date: `${ym}-${String(d).padStart(2, "0")}`, yearMonth: ym, category, amount, memo: id, spender: "태형", createdBy: "u1", createdAt: d, ...extra }) as Transaction;
+
+const cfg: CategoryConfig = {
+  custom: [{ key: "c_hosp1", label: "병원비", group: "EXTRA", paced: false }, { key: "c_soc01", label: "사회생활", group: "EXTRA", paced: false }, { key: "c_sub01", label: "구독료", group: "LIVING", paced: false }],
+  groups: [{ key: "EXTRA", label: "예비비" }], overrides: { livingReserve: { group: "EXTRA" } },
+  reserveFrom: ["c_hosp1", "c_soc01"], noBudget: ["livingTelecom", "c_sub01"]
+};
+const def = { v29: true, income: 4000000, fixedLoan: 500000, fixedMaintenance: 200000, foodIngredients: 400000, foodDining: 300000, foodCafe: 100000, grp_LIVING: 500000, livingTransport: 150000, livingOther: 200000, grp_EXTRA: 100000 };
+// v3.1 전에 저장한 그 달 예산 (항목은 다 있고 grp_ 없음)
+const oldMonth = { v29: true, income: 4000000, fixedLoan: 500000, fixedMaintenance: 200000, fixedEvents: 0, foodIngredients: 450000, foodDining: 300000, foodCafe: 100000, livingTelecom: 0, livingTransport: 150000, livingOther: 200000, livingEvents: 0, livingReserve: 0, essentialConsumables: 0, essentialClothing: 0 };
+
+const cases: { name: string; cfg: CategoryConfig; month: Record<string, number | boolean> | null; txs: Transaction[] }[] = [
+  { name: "묶음 예산 안 (교통비 넘침 · 예비비 8만)", cfg, month: null, txs: [T("a", 2, "foodIngredients", 152000), T("b", 3, "livingTransport", 180000), T("c", 4, "livingOther", 60000), T("d", 5, "livingTelecom", 12000), T("e", 6, "c_hosp1", 50000), T("f", 7, "c_soc01", 30000)] },
+  { name: "묶음 넘침 · 경조사비 · 정기 결제 · 회사 돈 · 상품권 · 환불", cfg, month: { ...def, livingEvents: 300000, grp_LIVING: 400000 },
+    txs: [T("b", 3, "livingTransport", 300000), T("c", 4, "livingOther", 250000), T("g", 8, "livingEvents", 500000), T("e", 6, "c_hosp1", 150000), T("r", 1, "livingTelecom", 27500, { auto: true }),
+      T("s", 9, "c_sub01", 13500, { auto: true }), T("h", 10, "foodDining", 12000, { company: true }), T("i", 11, "foodCafe", 6000, { gift: true }), T("j", 12, "foodDining", 28000), T("k", 12, "foodDining", -8000)] },
+  { name: "v3.1 전에 저장한 그 달 예산 (기본 예산의 묶음 예산이 안 새요)", cfg: {}, month: oldMonth, txs: [T("b", 3, "livingTransport", 180000), T("c", 4, "livingOther", 60000)] },
+  { name: "묶음 예산 없이 (예전 방식)", cfg: {}, month: null, txs: [T("a", 2, "foodIngredients", 500000), T("b", 3, "livingOther", 10000)] }
+];
+
+describe("📱 위젯 ↔ 앱 같은 숫자", () => {
+  afterEach(() => applyCategoryConfig({}));
+  for (const c of cases) it(c.name, () => {
+    applyCategoryConfig(c.cfg);
+    const base = c.name.includes("예전 방식") ? { ...def, grp_LIVING: 0, grp_EXTRA: 0 } : def;
+    const dflt = asDefaultBudget(normalizeBudget(base));
+    const budget = c.month ? { ...dflt, ...normalizeBudget(c.month) } : dflt;
+    const app = computeSummary(budget, c.txs.filter(isHousehold), getPeriodInfo(ym, now), 0);
+    const w = summarize({ defaultBudget: base, monthBudget: c.month, catConfig: c.cfg, txs: c.txs, goals: [], rules: [] }, now);
+    expect({ 예산: w.varBudget, 쓴돈: w.spent, 계획저축: w.plannedSavings, 예상저축: w.projectedSavings })
+      .toEqual({ 예산: app.paceBudget, 쓴돈: app.paceSpent, 계획저축: app.plannedSavings, 예상저축: app.projectedSavings });
+  });
+});

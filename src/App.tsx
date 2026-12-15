@@ -1,76 +1,50 @@
 import type { User } from "firebase/auth";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { HISTORY_DAYS, migrateBudgetsV29, pinMonthBudget, runRecurring, saveNoSpendBest, saveProfile } from "./data/db";
-import { useAuthUser, useCoupons, useFeedReactions, useFeedTxs, useLottery, useMonthData, useNow, useRecentMonths, useSettlement, useSharedData } from "./data/hooks";
-import { buildFeed, countUnseen } from "./features/feed/calc";
-import { FeedSheet } from "./features/feed/FeedSheet";
+import { migrateBudgetsV29, pinMonthBudget, runRecurring, saveProfile } from "./data/db";
+import { useAuthUser, useCoupons, useLottery, useMonthData, useNow, useRecentMonths, useSettlement, useSharedData } from "./data/hooks";
 import { setPushSender, syncPushDevice } from "./lib/push";
 import { offlineBlocked, reportFromCache, setOfflineToaster, useOffline } from "./lib/online";
 import { getPrefs, setPref, syncPrefs } from "./lib/prefs";
 import { Splash } from "./ui/Splash";
-import { LiveBanner, type LiveNote } from "./features/feed/LiveBanner";
-import { feedItemMsg } from "./features/feed/notifyText";
-import { CouponSheet } from "./features/lottery/CouponSheet";
+import { LiveBanner } from "./features/feed/LiveBanner";
 import { groupCoupons } from "./features/lottery/coupons";
 import { InsightCard } from "./features/report/InsightCard";
 import { buildInsights } from "./features/report/insights";
 import { canSettle, settleOptions } from "./features/settle/calc";
 import { SettlePanel } from "./features/settle/SettlePanel";
 import { LoginView } from "./features/auth/LoginView";
-import { BudgetCard } from "./features/budget/BudgetCard";
-import { BudgetSheet } from "./features/budget/BudgetSheet";
-import { budgetAlert, computeSummary, pooledSpent, remainderSpentOf } from "./features/budget/calc";
+import { AllowanceCard } from "./features/budget/AllowanceCard";
+import { CategoryBudgetCard } from "./features/budget/CategoryBudgetCard";
+import { alertFor, computeSummary } from "./features/budget/calc";
 import { SavingsCard } from "./features/budget/SavingsCard";
-import { ExpenseSheet } from "./features/expenses/ExpenseSheet";
-import { APP_VERSION, setAppUpdateBadge, takeJustUpdated, useUpdateAvailable } from "./lib/version";
-import { TxListSheet } from "./features/expenses/TxListSheet";
 import { TransactionList } from "./features/expenses/TransactionList";
-import { GoalSheet } from "./features/goals/GoalSheet";
 import { GoalsCard } from "./features/goals/GoalsCard";
 import { goalsAsOf, monthlyPlan } from "./features/goals/calc";
-import { longestStreak, pickBest, spentByDate } from "./features/noSpend/calc";
 import { ChallengeCard } from "./features/noSpend/ChallengeCard";
-import { RecurringSheet } from "./features/recurring/RecurringSheet";
 import { recurringForMonth, rulesTotal } from "./features/recurring/calc";
 import { LotteryCard } from "./features/lottery/LotteryCard";
 import { breaksDiningBan, diningBanDays, upcomingDiningBan } from "./features/lottery/ticket";
 import { buildRefundIndex } from "./features/expenses/refunds";
-import { LotterySheet } from "./features/lottery/LotterySheet";
 import { QuipBubble } from "./features/quips/QuipBubble";
 import { ReportSection } from "./features/report/ReportSection";
 import { SettingsSheet, type QuickAction } from "./features/settings/SettingsSheet";
-import { CategorySheet } from "./features/settings/CategorySheet";
-import { SearchSheet, type SearchState } from "./features/search/SearchSheet";
 import { DEFAULT_SEARCH } from "./features/search/calc";
-import { YearSheet } from "./features/yearly/YearSheet";
 import { TrendCard } from "./features/trend/TrendCard";
-import { budgetOf, CATEGORIES, CATEGORY_MAP, GROUPS, remainderPlanFor, inAllowance, isReserveMember, RESERVE_KEY, normalizeCategory, normalizeSpender, plannedSavingsOf, type CategoryKey } from "./lib/categories";
+import { CATEGORIES, CATEGORY_MAP, inAllowance, plannedSavingsOf, type CategoryKey } from "./lib/categories";
 import { getPeriodInfo, shiftMonth, toDateStr, todayStr, todayYm } from "./lib/dates";
-import { isHousehold, isVariable, recurringIsFixed, type Goal, type ListTarget, type Transaction } from "./lib/types";
+import { isHousehold, recurringIsFixed, type Goal, type ListTarget } from "./lib/types";
 import { nameForEmail } from "./lib/people";
 import { confetti } from "./features/fun/confetti";
 import { isOurDay } from "./features/fun/eggs";
 import { useFeedback } from "./ui/feedback";
-import { SHEET_EXIT_MS, SheetExitContext, SheetNavContext } from "./ui/Sheet";
+import { useSheetNav } from "./app/sheetNav";
+import { Sheets } from "./app/Sheets";
+import { useAppUpdate } from "./app/useAppUpdate";
+import { useFeedInbox } from "./app/useFeedInbox";
+import { useNoSpendRecord } from "./app/useNoSpendRecord";
+import { AppHeader } from "./app/AppHeader";
 import { MonthSkeleton, TopProgress } from "./ui/Loading";
 import { SubTabs, TABS, TabBar, type AnalysisTab, type Tab } from "./ui/TabBar";
-
-type SheetKind =
-  | { type: "expense"; tx?: Transaction; refundFor?: Transaction; copyFrom?: Transaction }
-  | { type: "search"; state: SearchState }
-  | { type: "year"; year: number }
-  | { type: "categories" }
-  | { type: "budget"; mode?: "default" }
-  | { type: "recurring" }
-  | { type: "lottery" }
-  | { type: "coupons" }
-  | { type: "feed"; lastSeen: number }
-  | { type: "goal"; goalId: string | null; mode: "deposit" | "edit"; prefill?: number }
-  /** 골라 본 내역: 항목(categories) 또는 하루(date) */
-  | ({ type: "txlist"; ym: string } & ListTarget);
-/** back: 닫으면(‹ 뒤로) 돌아갈 창 (예: 설정 → 카테고리 관리, 검색 → 기록) */
-type OpenSheet = (SheetKind & { back?: OpenSheet }) | null;
-const sheetDepth = (s: OpenSheet): number => (s ? 1 + sheetDepth(s.back ?? null) : 0);
 
 export default function App() {
   const user = useAuthUser();
@@ -98,53 +72,9 @@ function Dashboard({ user }: { user: User }) {
     try { sessionStorage.setItem("buja.tab", t); if (sub) sessionStorage.setItem("buja.atab", sub); } catch { /* 저장 못 해도 괜찮아요 */ }
   }, []);
   const setATab = (sub: AnalysisTab) => setTab("analysis", sub);
-  const [sheet, setSheet] = useState<OpenSheet>(null);
-  /** 한 단계 뒤로 (이전 창이 없으면 닫기) */
-  const closeSheet = useCallback(() => setSheet((s) => s?.back ?? null), []);
-  // 시트가 닫히면 0.22초 더 그려두고(아래로 스르륵) 빼요. 그리는 도중에 바로 바꿔서 시트가 깜빡이지 않게
-  const [prevSheet, setPrevSheet] = useState<OpenSheet>(sheet);
-  const [exitingSheet, setExitingSheet] = useState<OpenSheet>(null);
-  if (sheet !== prevSheet) {
-    setPrevSheet(sheet);
-    setExitingSheet(sheet ? null : prevSheet);
-  }
-  useEffect(() => {
-    if (!exitingSheet) return;
-    const t = window.setTimeout(() => setExitingSheet(null), SHEET_EXIT_MS);
-    return () => window.clearTimeout(t);
-  }, [exitingSheet]);
-  /** 화면에 그릴 시트 (닫히는 중이면 방금 닫은 시트) */
-  const view = sheet ?? exitingSheet;
-  const closeAllSheets = useCallback(() => setSheet(null), []);
-  /** 지금 창 위에 새 창 열기 (‹ 뒤로 누르면 지금 창으로 돌아와요) */
-  const openOver = useCallback((next: SheetKind) => setSheet((cur) => ({ ...next, ...(cur ? { back: cur } : {}) })), []);
 
-  const sheetNav = useMemo(() => ({ canGoBack: !!sheet?.back, closeAll: closeAllSheets }), [sheet, closeAllSheets]);
-
-  // 📱 휴대폰 · 브라우저 '뒤로가기'로 창을 한 단계씩 닫아요 (앱을 나가지 않게).
-  // 창이 열릴 때마다 방문 기록을 하나씩 쌓고, 버튼으로 닫으면 쌓은 만큼 되돌려요.
-  const historyDepth = useRef(0);
-  const ignorePops = useRef(0);
-  useEffect(() => {
-    const depth = sheetDepth(sheet);
-    if (depth > historyDepth.current) {
-      for (let i = historyDepth.current; i < depth; i++) window.history.pushState({ sheet: i + 1 }, "");
-    } else if (depth < historyDepth.current) {
-      ignorePops.current++;
-      window.history.go(depth - historyDepth.current);
-    }
-    historyDepth.current = depth;
-  }, [sheet]);
-  useEffect(() => {
-    const onPop = () => {
-      if (ignorePops.current > 0) { ignorePops.current--; return; }
-      if (historyDepth.current === 0) return;
-      historyDepth.current--;
-      setSheet((s) => s?.back ?? null);
-    };
-    window.addEventListener("popstate", onPop);
-    return () => window.removeEventListener("popstate", onPop);
-  }, []);
+  const nav = useSheetNav();
+  const { sheet, setSheet, view } = nav;
 
   // 🤫 프로젝트 이름을 빠르게 7번 누르면…
   const titleTaps = useRef<number[]>([]);
@@ -233,112 +163,10 @@ function Dashboard({ user }: { user: User }) {
   const coupons = useCoupons();
   const myCoupons = useMemo(() => groupCoupons(coupons, user.uid).mine.length, [coupons, user.uid]);
 
-  // 💌 같이 보기: 상대 기록 + 내 기록에 달린 반응
-  const { txs: feedTxs, loaded: feedLoaded } = useFeedTxs(hist);
-  const feedReactions = useFeedReactions();
-  const feed = useMemo(() => buildFeed(feedTxs, user.uid, shared.profiles, 60, { tickets, coupons, goals: shared.goals, reactions: feedReactions }),
-    [feedTxs, user.uid, shared.profiles, tickets, coupons, shared.goals, feedReactions]);
-  // 읽은 시각은 계정(내 프로필 feedSeenAt) 하나만 기준 → 폰 · 웹 어디서 봐도 NEW · 새 소식 수가 같아요
-  // (방금 연 시각은 계정에 저장되기 전까지 잠깐 이 화면에서만 들고 있어요)
-  const [openedFeedAt, setOpenedFeedAt] = useState(0);
-  // 처음 쓰는 계정이면 지난 소식이 한꺼번에 NEW로 뜨지 않게 하루 전부터 세요
-  const [firstUseSeen] = useState(() => Date.now() - 86400000);
-  const feedSeen = Math.max(openedFeedAt, Number(me?.feedSeenAt) || 0) || firstUseSeen;
-  // 계정에 읽은 시각이 아직 없으면 지금 기준을 저장해서 다른 기기도 같은 기준으로 세게 해요
-  useEffect(() => {
-    if (me && !me.feedSeenAt) saveProfile(user.uid, { feedSeenAt: firstUseSeen }).catch((err) => console.warn("읽은 시각 저장 참고:", err));
-  }, [me, user.uid, firstUseSeen]);
-  const unseen = countUnseen(feed, feedSeen);
-  // 💌 앱 안 알림이 이미 알고 있는 소식 id (처음 불러온 소식은 안 띄우려고)
-  const liveKnown = useRef<Set<string> | null>(null);
-  const feedToasted = useRef(false);
-  useEffect(() => {
-    // 내 프로필(계정에 저장된 읽은 시각)을 받은 뒤에만 알려줘요
-    // 앱을 연 뒤에 온 소식은 아래 💌 앱 안 알림이 보여줘요
-    // (기록 소식을 처음 받기 전엔 판단하지 않아요 · 안 그러면 0건으로 보고 넘어가요)
-    if (!feedLoaded || feedToasted.current) return;
-    if (liveKnown.current) { feedToasted.current = true; return; }
-    if (!me || unseen === 0) return;
-    feedToasted.current = true;
-    const partnerName = shared.profiles.find((p) => p.uid !== user.uid)?.name || "상대";
-    toast(`💌 ${partnerName} 님 새 소식 ${unseen}건이 있어요`);
-  }, [unseen, me, feedLoaded, shared.profiles, user.uid, toast]);
-  // 🔴 새 버전이 올라왔는지 (프로필 사진 빨간 점)
-  // 🔄 열 때 · 다시 볼 때 새 버전이면 자동으로 바꿔요 (창이 열려 있거나 글자를 쓰는 중이면 빨간 점만)
-  const newVersion = useUpdateAvailable(() => !view && !(document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement));
-  const updateReady = !!newVersion;
-  // 방금 업데이트돼서 열린 거면 한 번 알려줘요
-  useEffect(() => {
-    const done = takeJustUpdated();
-    if (done) setTimeout(() => toast(done.auto ? `✨ ${APP_VERSION}로 자동 업데이트됐어요` : `✨ ${APP_VERSION}로 업데이트됐어요`), 600);
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  // 새 버전이 나왔는데 바로 못 바꿀 때(창이 열려 있음 · 쓰는 중): 한 번 알려주고 프로필 · 앱 아이콘에 빨간 점
-  useEffect(() => {
-    setAppUpdateBadge(!!newVersion);
-    if (!newVersion) return;
-    const key = "buja_newVersionNoticed";
-    try { if (sessionStorage.getItem(key) === newVersion) return; sessionStorage.setItem(key, newVersion); } catch { /* 괜찮아요 */ }
-    toast(`🆕 새 버전(${newVersion})이 나왔어요 · 프로필 → 맨 아래에서 업데이트`);
-  }, [newVersion]); // eslint-disable-line react-hooks/exhaustive-deps
-  const markFeedSeen = () => {
-    const t = Date.now();
-    setOpenedFeedAt(t);
-    saveProfile(user.uid, { feedSeenAt: t }).catch((err) => console.warn("읽은 시각 저장 참고:", err));
-  };
-  const openFeed = () => {
-    setSheet({ type: "feed", lastSeen: feedSeen });
-    markFeedSeen();
-  };
-
-  // 🔔 알림을 눌러서 들어오면 같이 보기를 바로 열어요 (?feed=1 · 이미 열린 앱이면 서비스 워커가 메시지로 알려줘요)
-  const [wantFeed, setWantFeed] = useState(() => new URLSearchParams(window.location.search).get("feed") === "1");
-  useEffect(() => {
-    if (new URLSearchParams(window.location.search).has("feed")) {
-      const url = new URL(window.location.href);
-      url.searchParams.delete("feed");
-      window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
-    }
-    const onMsg = (e: MessageEvent) => { if (e.data?.type === "buja-open-feed") setWantFeed(true); };
-    navigator.serviceWorker?.addEventListener("message", onMsg);
-    return () => navigator.serviceWorker?.removeEventListener("message", onMsg);
-  }, []);
-  useEffect(() => {
-    // 읽은 시각이 정확하도록 내 프로필을 받은 뒤에 열어요
-    if (!wantFeed || !me) return;
-    setWantFeed(false);
-    feedToasted.current = true;
-    if (sheet?.type !== "feed") openFeed();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [wantFeed, me]);
-  // 💌 앱을 보고 있을 때 상대 소식이 새로 오면 아래에 살짝 띄워요
-  // (처음 불러온 소식은 빼고 · 같이 보기를 보고 있으면 안 띄워요 · 설정에서 끈 알림 종류도 빼요)
-  const [liveQueue, setLiveQueue] = useState<LiveNote[]>([]);
-  useEffect(() => {
-    if (!me || !feedLoaded) return;
-    if (!liveKnown.current) { liveKnown.current = new Set(feed.map((f) => f.id)); return; }
-    const known = liveKnown.current;
-    const fresh = feed.filter((f) => !known.has(f.id));
-    fresh.forEach((f) => known.add(f.id));
-    if (sheet?.type === "feed" || document.visibilityState !== "visible") return;
-    let mute: string[] = [];
-    mute = getPrefs().pushMute || [];
-    const notes = fresh
-      .filter((f) => !f.mine && f.at > Date.now() - 5 * 60000)
-      .map((f) => ({ f, msg: feedItemMsg(f) }))
-      .filter(({ msg }) => !mute.includes(msg.kind))
-      .sort((a, b) => a.f.at - b.f.at);
-    if (!notes.length) return;
-    const partnerProfile = shared.profiles.find((p) => p.uid !== user.uid) || null;
-    // 한꺼번에 많이 오면(오프라인 뒤 등) 한 줄로 묶어요
-    const add: LiveNote[] = notes.length > 3
-      ? [{ id: `many_${Date.now()}`, title: `💌 ${notes[0].f.who} 님 새 소식 ${notes.length}건`, body: "눌러서 같이 보기", profile: partnerProfile }]
-      : notes.map(({ f, msg }) => ({ id: f.id, title: msg.title, body: msg.body, profile: partnerProfile }));
-    setLiveQueue((q) => [...q, ...add].slice(-5));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [feed, me, feedLoaded]);
-
-  // 같이 보기를 열면 쌓여 있던 앱 안 알림은 버려요
-  useEffect(() => { if (sheet?.type === "feed") setLiveQueue([]); }, [sheet?.type]);
+  // 🔄 새 버전 (창이 열려 있으면 자동으로 안 바꾸고 빨간 점만)
+  const { updateReady } = useAppUpdate(!!view, toast);
+  // 💌 같이 보기 (소식 · 안 읽은 수 · 앱 안 알림)
+  const { feed, feedTxs, feedLoaded, unseen, openFeed, markFeedSeen, liveQueue, setLiveQueue } = useFeedInbox({ uid: user.uid, me, shared, hist, tickets, coupons, sheet, setSheet, toast });
 
   // 🤫 생일·기념일에는 그날 처음 앱을 열 때 꽃가루 (계정에 기억 → 폰에서 봤으면 웹에선 다시 안 터져요)
   const prefsReady = !!me;
@@ -383,21 +211,8 @@ function Dashboard({ user }: { user: User }) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const summary = useMemo(() => computeSummary(month.budget, txs, period, recMonth.pending), [month.budget, txs, period, recMonth.pending, cv]);
   /** 보고 있는 달에 기록하면: 이 금액으로 항목 예산 80% · 100%를 처음 넘는지 */
-  const budgetAlertFor = useCallback((category: CategoryKey, date: string, added: number) => {
-    if (date.slice(0, 7) !== ym) return null;
-    // 💰 예비비에서 쓰는 항목(병원비 등)은 예비비 예산으로 알려요
-    const target = isReserveMember(category) && budgetOf(month.budget, RESERVE_KEY) > 0 ? RESERVE_KEY : category;
-    // 📦 세부 예산 없이 묶음 나머지를 쓰는 항목은 '생활 나머지'로 (예비비에서 쓰는 항목은 예비비가 쓰는 나머지로)
-    if (budgetOf(month.budget, target) <= 0) {
-      const plan = remainderPlanFor(month.budget, isReserveMember(category) ? RESERVE_KEY : category);
-      if (plan) {
-        const g = GROUPS.find((x) => x.key === plan.group);
-        return budgetAlert(`${g?.label ?? ""} 나머지`, plan.remainder, remainderSpentOf(summary.usage, plan), added);
-      }
-    }
-    const label = CATEGORY_MAP[target]?.label ?? target;
-    return budgetAlert(label, budgetOf(month.budget, target), pooledSpent(summary.usage, target), added);
-  }, [ym, month.budget, summary]);
+  const budgetAlertFor = useCallback((category: CategoryKey, date: string, added: number) =>
+    date.slice(0, 7) === ym ? alertFor(month.budget, summary.usage, category, added) : null, [ym, month.budget, summary]);
   // 저축 목표 예상에 쓰는 '이번 달 계획 저축액'
   const planned = period.state === "current" ? summary.plannedSavings
     : plannedSavingsOf(month.defaultBudget) - (recurringIsFixed(todayYm(now)) ? rulesTotal(shared.recurring) : 0);
@@ -424,33 +239,9 @@ function Dashboard({ user }: { user: User }) {
   const refundIndex = useMemo(() => buildRefundIndex(shared.history, month.prevTxs, month.txs),
     [shared.history, month.prevTxs, month.txs]);
 
-  // 무지출 챌린지는 '처음 기록을 남긴 날'부터 세요 (그 전엔 앱을 안 썼으니까)
-  const noSpendStart = useMemo(() => {
-    const dates = [...shared.history, ...month.txs].map((t) => t.date).filter(Boolean);
-    if (shared.firstRecord) dates.push(shared.firstRecord);
-    return dates.length ? dates.sort()[0] : null;
-  }, [shared.firstRecord, shared.history, month.txs]);
 
-  // 🏆 무지출 최장 기록: 최근 120일로 계산하고, 더 긴 기록이 나오면 서버에 저장 (두 사람 공유)
-  const windowStart = useMemo(() => todayStr(new Date(now.getTime() - HISTORY_DAYS * 86400000)), [now]);
-  const localBest = useMemo(() => {
-    if (!shared.historyLoaded || !shared.firstRecordLoaded) return null;
-    // feedTxs(최근 30일 실시간)도 넣어요: 다른 달을 보고 있으면 month.txs에 이번 달 새 지출이 없어서
-    // 무지출이 길어진 것처럼 잘못 계산 → '최장 기록 경신'이 엉뚱하게 터지는 걸 막아요
-    const all = [...new Map([...shared.history, ...feedTxs, ...month.prevTxs, ...month.txs].map((t) => [t.id, t])).values()].filter(isHousehold);
-    return longestStreak(spentByDate(all), noSpendStart, windowStart, todayStr(now));
-  }, [shared.historyLoaded, shared.firstRecordLoaded, shared.history, feedTxs, month.prevTxs, month.txs, noSpendStart, windowStart, now]);
-  const best = pickBest(shared.noSpendBest, localBest, windowStart);
-  useEffect(() => {
-    if (!localBest || !best) return;
-    const stored = shared.noSpendBest;
-    if (stored && stored.days === best.days && stored.from === best.from && stored.to === best.to) return;
-    const isNewRecord = !!stored && best.days > stored.days;
-    saveNoSpendBest(best)
-      .then(() => { if (isNewRecord) { confetti(); toast(`🏆 무지출 최장 기록 경신! ${best.days}일 연속`); } })
-      .catch((err) => console.warn("최장 기록 저장 참고:", err));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [localBest?.days, localBest?.from, localBest?.to, best?.days, best?.from, best?.to, shared.noSpendBest]);
+  // 🌱 무지출 시작일 · 🏆 최장 기록
+  const { noSpendStart, best } = useNoSpendRecord({ shared, month, feedTxs, now, toast });
 
   /** 첫 지출이 생기는 달은 그때 예산을 그 달에 고정 */
   const pinIfNeeded = useCallback(async (targetYm: string) => {
@@ -479,7 +270,6 @@ function Dashboard({ user }: { user: User }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shared.recurringLoaded, shared.categoriesLoaded, shared.recurring, now, user.uid, toast, offline]);
 
-  const goal = view?.type === "goal" && view.goalId ? shared.goals.find((g) => g.id === view.goalId) ?? null : null;
   const openGoal = (g: Goal, prefill = 0) => setSheet({ type: "goal", goalId: g.id, mode: "deposit", prefill });
 
 
@@ -530,8 +320,8 @@ function Dashboard({ user }: { user: User }) {
       openList({ title, range, subtitle,
         // ✉️ 변동지출 칸은 경조사비를 빼고 계산해서 내역도 빼요
         categories: CATEGORIES.filter((c) => (kind === "variable" ? inAllowance(c.key) : c.group === "FOOD")).map((c) => c.key) }) };
-  const allowanceEl = <BudgetCard {...budgetProps} part="allowance" />;
-  const categoriesEl = <BudgetCard {...budgetProps} part="categories" />;
+  const allowanceEl = <AllowanceCard {...budgetProps} />;
+  const categoriesEl = <CategoryBudgetCard {...budgetProps} />;
   const trendEl = <div ref={trendRef}><TrendCard period={period} spentSoFar={summary.totalVariableSpent} prevTxs={prevTxs} ym={ym} txs={txs} recentTxs={recentHousehold} pendingBefore={olderPending} today={toDateStr(now)}
     onOpenList={openList} onGoMonth={goMonthList} /></div>;
   const yearEl = (
@@ -560,27 +350,9 @@ function Dashboard({ user }: { user: User }) {
         </div>
       )}
       {tab !== "me" && (
-      <header className="flex items-center justify-between py-2 mb-3">
-        <div>
-          <span onClick={onTitleTap} className="text-sm font-bold text-toss-blue tracking-tight select-none">태형이와 경은이의 부자 되기 프로젝트!!</span>
-          <div className="flex items-center gap-2 mt-1.5">
-            <NavButton label="이전 달" d="M15 19l-7-7 7-7" onClick={() => setYm(shiftMonth(ym, -1))} />
-            <h1 ref={titleRef} className="text-xl font-bold text-toss-text tracking-tight num px-1 whitespace-nowrap">{period.y}년 {period.m}월</h1>
-            <NavButton label="다음 달" d="M9 5l7 7-7 7" onClick={() => setYm(shiftMonth(ym, 1))} />
-          </div>
-        </div>
-        <div className="flex items-center gap-2">
-        <button type="button" aria-label="전체 기간 검색" id="openSearchBtn" onClick={() => setSheet({ type: "search", state: { ...DEFAULT_SEARCH, query: "" } })}
-          className="w-11 h-11 shrink-0 rounded-full bg-white border border-toss-border flex items-center justify-center text-toss-sub active:scale-95 transition">
-          <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2.4" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" /><path strokeLinecap="round" d="M20 20l-3.5-3.5" /></svg>
-        </button>
-        <button type="button" aria-label="같이 보기" onClick={openFeed}
-          className="relative w-11 h-11 shrink-0 rounded-full bg-white border border-toss-border flex items-center justify-center text-xl active:scale-95 transition">
-          💌
-          {unseen > 0 && <span className="feed-badge absolute -top-1 -right-1 min-w-5 h-5 px-1 rounded-full bg-toss-red text-white text-[11px] font-bold flex items-center justify-center num">{unseen > 9 ? "9+" : unseen}</span>}
-        </button>
-        </div>
-      </header>
+        <AppHeader period={period} titleRef={titleRef} onTitleTap={onTitleTap} unseen={unseen} onFeed={openFeed}
+          onPrev={() => setYm(shiftMonth(ym, -1))} onNext={() => setYm(shiftMonth(ym, 1))}
+          onSearch={() => setSheet({ type: "search", state: { ...DEFAULT_SEARCH, query: "" } })} />
       )}
 
       {tab === "me" ? (
@@ -666,72 +438,10 @@ function Dashboard({ user }: { user: User }) {
       <LiveBanner note={sheet?.type === "feed" ? null : liveQueue[0] || null} onOpen={() => { setLiveQueue([]); openFeed(); }}
         onDone={() => setLiveQueue((q) => q.slice(1))} />
 
-      <SheetNavContext.Provider value={sheetNav}>
-      <SheetExitContext.Provider value={!sheet && !!view}>
-      {view?.type === "expense" && (
-        <ExpenseSheet key={view.tx?.id ?? (view.refundFor ? `refund_${view.refundFor.id}` : view.copyFrom ? `copy_${view.copyFrom.id}` : "new")} tx={view.tx} refundFor={view.refundFor} copyFrom={view.copyFrom}
-          onDuplicate={(orig) => setSheet({ type: "expense", copyFrom: orig })} nameOf={nameOf} budgetAlertFor={budgetAlertFor}
-          onRefund={(orig) => setSheet({ type: "expense", refundFor: orig, back: view.back })} viewedYm={ym} uid={user.uid} history={history} beforeAdd={pinIfNeeded} myName={me?.name} bans={bans}
-          refundIndex={refundIndex} onEditOriginal={(orig) => setSheet({ type: "expense", tx: orig })} onMovedMonth={setYm} onClose={closeSheet} />
-      )}
-      {view?.type === "budget" && <BudgetSheet key={view.mode ?? "month"} mode={view.mode ?? "month"} period={period} budget={month.budget} defaultBudget={month.defaultBudget} recurring={recMonth}
-        onOpenRecurring={() => openOver({ type: "recurring" })} onClose={closeSheet} />}
-      {view?.type === "categories" && <CategorySheet config={shared.categoryConfig} rules={shared.recurring} onClose={closeSheet} />}
-      {view?.type === "txlist" && (() => {
-        const v = view;
-        // 그 달 기록에서 골라요 (보고 있는 달이 바뀌면 닫혀요)
-        const pool = v.ym === ym ? month.txs : [];
-        const dayOf = (t: Transaction) => Number(String(t.date).slice(8, 10)) || 0;
-        // 고른 기록을 그대로 받은 경우(연간 결산): 고친 기록은 최신으로 바꿔서
-        const latest = v.txs ? new Map(history.map((t) => [t.id, t])) : null;
-        const list = v.txs ? v.txs.map((t) => latest!.get(t.id) ?? t)
-          : v.date
-          ? pool.filter((t) => t.date === v.date)
-          // 가계부 기록 중: 항목 · 기간(가용 예산 칸과 같은 기준: 변동지출만) · 누가
-          : pool.filter((t) => isHousehold(t)
-            && (!v.categories || v.categories.includes(normalizeCategory(t.category)))
-            && (!v.range || (isVariable(t) && dayOf(t) >= v.range.from && dayOf(t) <= v.range.to))
-            && (!v.spender || normalizeSpender(t.spender) === v.spender));
-        const oneDay = !!v.date || (!!v.range && v.range.from === v.range.to);
-        return (
-          <TxListSheet title={v.date ? v.title : `${v.title} 내역`}
-            subtitle={v.date ? (list.length && !list.some((t) => isHousehold(t) && !t.auto) ? "🌱 정기 결제·회사 돈·상품권만 있어서 무지출로 쳐요" : undefined) : v.subtitle ?? `${Number(v.ym.slice(5))}월`}
-            txs={list} now={now} refundIndex={refundIndex} oneDay={oneDay}
-            empty={v.date ? "이날은 쓴 돈이 없어요 🌱" : v.range ? "이 기간엔 쓴 돈이 없어요 🌱" : "이 달엔 아직 기록이 없어요"}
-            onEdit={(tx) => setSheet({ type: "expense", tx, back: v })} onClose={closeSheet} />
-        );
-      })()}
-      {view?.type === "search" && (
-        <SearchSheet initial={view.state} now={now} onClose={closeSheet}
-          onEdit={(tx, state) => setSheet({ type: "expense", tx, back: { type: "search", state } })} />
-      )}
-      {view?.type === "year" && (
-        <YearSheet initialYear={view.year} now={now} defaultBudget={month.defaultBudget} noSpendStart={noSpendStart}
-          firstYear={noSpendStart ? Number(noSpendStart.slice(0, 4)) : null}
-          onOpenMonth={(target) => { setYm(target); setSheet(null); window.scrollTo({ top: 0, behavior: "smooth" }); }} onClose={closeSheet}
-          onOpenList={(title, subtitle, list) => openOver({ type: "txlist", ym, title, subtitle, txs: list })}
-          onOpenTx={(tx) => openOver({ type: "expense", tx })} />
-      )}
-      {view?.type === "recurring" && <RecurringSheet rules={shared.recurring} monthTxs={period.state === "current" ? month.txs : undefined} onClose={closeSheet} />}
-      {view?.type === "lottery" && <LotterySheet uid={user.uid} myName={me?.name} today={today} onClose={closeSheet} onOpenCoupons={() => openOver({ type: "coupons" })} />}
-      {view?.type === "coupons" && <CouponSheet uid={user.uid} coupons={coupons} profiles={shared.profiles} onClose={closeSheet} />}
-      {view?.type === "feed" && <FeedSheet loading={!feedLoaded} uid={user.uid} items={feed} profiles={shared.profiles} lastSeen={view.lastSeen} onClose={() => { markFeedSeen(); closeSheet(); }}
-        onOpenTx={(tx) => openOver({ type: "expense", tx })} />}
-      {view?.type === "goal" && (
-        <GoalSheet key={view.goalId ?? "new"} goal={goal} mode={view.mode} prefill={view.prefill} planned={planned} now={now} onClose={closeSheet} />
-      )}
-            </SheetExitContext.Provider>
-      </SheetNavContext.Provider>
+      <Sheets nav={nav} user={user} me={me} now={now} today={today} ym={ym} setYm={setYm} period={period} month={month} shared={shared} recMonth={recMonth}
+        history={history} refundIndex={refundIndex} bans={bans} nameOf={nameOf} budgetAlertFor={budgetAlertFor} pinIfNeeded={pinIfNeeded}
+        noSpendStart={noSpendStart} coupons={coupons} feed={feed} feedLoaded={feedLoaded} markFeedSeen={markFeedSeen} planned={planned} />
     </div>
     </>
-  );
-}
-
-function NavButton({ label, d, onClick }: { label: string; d: string; onClick: () => void }) {
-  return (
-    <button type="button" aria-label={label} onClick={onClick}
-      className="w-8 h-8 rounded-full bg-white border border-toss-border flex items-center justify-center text-toss-sub hover:bg-gray-100 active:scale-95 transition">
-      <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d={d} /></svg>
-    </button>
   );
 }

@@ -1,4 +1,4 @@
-import { CATEGORIES, OUTSIDE_ALLOWANCE, RESERVE_KEY, budgetOf, groupPlansOf, isReserveMember, reserveMemberKeys, type Budget, type CategoryKey, type GroupPlan, fixedTotalOf, normalizeCategory, variableBudgetOf } from "../../lib/categories";
+import { CATEGORIES, CATEGORY_MAP, GROUPS, OUTSIDE_ALLOWANCE, RESERVE_KEY, budgetOf, groupPlansOf, isReserveMember, remainderPlanFor, reserveMemberKeys, type Budget, type CategoryKey, type GroupPlan, fixedTotalOf, normalizeCategory, variableBudgetOf } from "../../lib/categories";
 import type { PeriodInfo } from "../../lib/dates";
 import { isFixedRecurring, isVariable, recurringIsFixed, type Transaction } from "../../lib/types";
 
@@ -211,4 +211,23 @@ export function budgetAlert(label: string, budget: number, spentBefore: number, 
   if (pct(after) > 100 && pct(spentBefore) <= 100) return `🚨 ${label} 예산을 넘었어요 (${Math.round(pct(after))}% · ${Math.round(after - budget).toLocaleString("ko-KR")}원 초과)`;
   if (pct(after) >= 80 && pct(spentBefore) < 80) return `⚠️ ${label} 예산 ${Math.round(pct(after))}% 썼어요 (남은 돈 ${Math.round(budget - after).toLocaleString("ko-KR")}원)`;
   return null;
+}
+
+/**
+ * 기록 저장 직후 알림을 어느 예산 기준으로 할지 (App.tsx에서 옮겨옴 · v3.1.105)
+ * - 💰 예비비에서 쓰는 항목(병원비 등)은 예비비 예산이 있으면 예비비로
+ * - 📦 세부 예산 없이 묶음 나머지를 쓰는 항목은 '생활 나머지'로
+ * - 그 밖엔 그 항목 예산 (없으면 알림 없음)
+ */
+export function alertFor(budget: Budget, usage: Usage, category: string, added: number): string | null {
+  const target = isReserveMember(category) && budgetOf(budget, RESERVE_KEY) > 0 ? RESERVE_KEY : category;
+  if (budgetOf(budget, target) <= 0) {
+    const plan = remainderPlanFor(budget, isReserveMember(category) ? RESERVE_KEY : category);
+    if (plan) {
+      const g = GROUPS.find((x) => x.key === plan.group);
+      return budgetAlert(`${g?.label ?? ""} 나머지`, plan.remainder, remainderSpentOf(usage, plan), added);
+    }
+  }
+  const label = CATEGORY_MAP[target]?.label ?? target;
+  return budgetAlert(label, budgetOf(budget, target), pooledSpent(usage, target), added);
 }

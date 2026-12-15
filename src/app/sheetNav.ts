@@ -1,0 +1,74 @@
+// 🪟 창(시트) 열고 닫기: 한 단계 뒤로 · 닫힐 때 스르륵 · 휴대폰 '뒤로가기'로 한 단계씩 (App.tsx에서 옮겨옴 · v3.1.105)
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { SearchState } from "../features/search/SearchSheet";
+import type { ListTarget, Transaction } from "../lib/types";
+import { SHEET_EXIT_MS } from "../ui/Sheet";
+
+export type SheetKind =
+  | { type: "expense"; tx?: Transaction; refundFor?: Transaction; copyFrom?: Transaction }
+  | { type: "search"; state: SearchState }
+  | { type: "year"; year: number }
+  | { type: "categories" }
+  | { type: "budget"; mode?: "default" }
+  | { type: "recurring" }
+  | { type: "lottery" }
+  | { type: "coupons" }
+  | { type: "feed"; lastSeen: number }
+  | { type: "goal"; goalId: string | null; mode: "deposit" | "edit"; prefill?: number }
+  /** 골라 본 내역: 항목(categories) 또는 하루(date) */
+  | ({ type: "txlist"; ym: string } & ListTarget);
+/** back: 닫으면(‹ 뒤로) 돌아갈 창 (예: 설정 → 카테고리 관리, 검색 → 기록) */
+export type OpenSheet = (SheetKind & { back?: OpenSheet }) | null;
+const sheetDepth = (s: OpenSheet): number => (s ? 1 + sheetDepth(s.back ?? null) : 0);
+
+export function useSheetNav() {
+  const [sheet, setSheet] = useState<OpenSheet>(null);
+  /** 한 단계 뒤로 (이전 창이 없으면 닫기) */
+  const closeSheet = useCallback(() => setSheet((s) => s?.back ?? null), []);
+  // 시트가 닫히면 0.22초 더 그려두고(아래로 스르륵) 빼요. 그리는 도중에 바로 바꿔서 시트가 깜빡이지 않게
+  const [prevSheet, setPrevSheet] = useState<OpenSheet>(sheet);
+  const [exitingSheet, setExitingSheet] = useState<OpenSheet>(null);
+  if (sheet !== prevSheet) {
+    setPrevSheet(sheet);
+    setExitingSheet(sheet ? null : prevSheet);
+  }
+  useEffect(() => {
+    if (!exitingSheet) return;
+    const t = window.setTimeout(() => setExitingSheet(null), SHEET_EXIT_MS);
+    return () => window.clearTimeout(t);
+  }, [exitingSheet]);
+  /** 화면에 그릴 시트 (닫히는 중이면 방금 닫은 시트) */
+  const view = sheet ?? exitingSheet;
+  const closeAllSheets = useCallback(() => setSheet(null), []);
+  /** 지금 창 위에 새 창 열기 (‹ 뒤로 누르면 지금 창으로 돌아와요) */
+  const openOver = useCallback((next: SheetKind) => setSheet((cur) => ({ ...next, ...(cur ? { back: cur } : {}) })), []);
+
+  const sheetNav = useMemo(() => ({ canGoBack: !!sheet?.back, closeAll: closeAllSheets }), [sheet, closeAllSheets]);
+
+  // 📱 휴대폰 · 브라우저 '뒤로가기'로 창을 한 단계씩 닫아요 (앱을 나가지 않게).
+  // 창이 열릴 때마다 방문 기록을 하나씩 쌓고, 버튼으로 닫으면 쌓은 만큼 되돌려요.
+  const historyDepth = useRef(0);
+  const ignorePops = useRef(0);
+  useEffect(() => {
+    const depth = sheetDepth(sheet);
+    if (depth > historyDepth.current) {
+      for (let i = historyDepth.current; i < depth; i++) window.history.pushState({ sheet: i + 1 }, "");
+    } else if (depth < historyDepth.current) {
+      ignorePops.current++;
+      window.history.go(depth - historyDepth.current);
+    }
+    historyDepth.current = depth;
+  }, [sheet]);
+  useEffect(() => {
+    const onPop = () => {
+      if (ignorePops.current > 0) { ignorePops.current--; return; }
+      if (historyDepth.current === 0) return;
+      historyDepth.current--;
+      setSheet((s) => s?.back ?? null);
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
+  return { sheet, setSheet, closeSheet, view, openOver, sheetNav };
+}
