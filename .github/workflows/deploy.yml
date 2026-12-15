@@ -19,6 +19,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # 🧭 레포 맨 위에 잘못 올라간 코드 파일이 있으면 여기서 멈춰요 (로그에 어디로 옮길지 나와요)
+      - name: 파일 위치 확인
+        run: node .github/check-layout.mjs
       - uses: actions/setup-node@v4
         with:
           node-version: 22

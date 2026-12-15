@@ -1,0 +1,83 @@
+# 🖥️ 화면 점검: 가짜 DB(e2e/mocks)로 앱을 띄우고 Playwright로 눌러봐요 (CLAUDE.md '가짜 DB로 화면 점검하기'와 같은 순서)
+# 배포(deploy.yml)와 따로 돌아서, 실패해도 배포는 돼요 → Actions 탭에 빨간 ✕ · 스크린샷은 맨 아래 'screen-check' 파일
+name: 화면 점검
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: screen-check
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      # 두 분 폰과 같은 한국 시간으로 (날짜가 걸린 점검이 있어요)
+      TZ: Asia/Seoul
+    steps:
+      - uses: actions/checkout@v4
+      - name: 파일 위치 확인
+        run: node .github/check-layout.mjs
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Playwright · 한글 글꼴 준비
+        run: |
+          pip install playwright
+          python -m playwright install --with-deps chromium
+          sudo apt-get install -y fonts-noto-cjk fonts-noto-color-emoji
+      - name: 가짜 DB로 빌드 · 띄우기
+        run: |
+          npx vite build -c e2e/vite.e2e.config.ts
+          nohup npx vite preview -c e2e/vite.e2e.config.ts --outDir e2e/dist --port 4173 > preview.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://localhost:4173/ > /dev/null && exit 0; sleep 1; done
+          cat preview.log; exit 1
+
+      # ── 통과 기준이 있는 점검 (❌가 하나라도 있으면 빨간 ✕) ──
+      - name: smoke.py · 모든 창 · 기록 · 수정 · 지우기 · 뒤로가기
+        if: ${{ !cancelled() }}
+        run: |
+          python3 e2e/scripts/smoke.py 2>&1 | tee smoke.log
+          ! grep -q "❌" smoke.log
+      - name: features.py · 도넛 · 내역 · 예산 · 카테고리 관리 · 업데이트
+        if: ${{ !cancelled() }}
+        run: |
+          python3 e2e/scripts/features.py 2>&1 | tee features.log
+          grep -q "ALL OK" features.log
+
+      # ── 참고용 (숫자 · 상태를 로그로 남겨요 · 스크립트가 멈출 때만 빨간 ✕) ──
+      - name: offline.py · 오프라인 띠 · 저장 막기 · 다시 연결
+        if: ${{ !cancelled() }}
+        run: python3 e2e/scripts/offline.py 2>&1 | tee offline.log
+      - name: atomic.py · 동시에 누르기
+        if: ${{ !cancelled() }}
+        run: python3 e2e/scripts/atomic.py 2>&1 | tee atomic.log
+      - name: loading.py · 느린 인터넷 로딩 표시
+        if: ${{ !cancelled() }}
+        run: python3 e2e/scripts/loading.py 2>&1 | tee loading.log
+      - name: reads.py · 앱을 켤 때 읽는 문서 수
+        if: ${{ !cancelled() }}
+        run: python3 e2e/scripts/reads.py 2>&1 | tee reads.log
+
+      - name: 스크린샷 · 로그 올리기
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: screen-check
+          path: |
+            e2e/scripts/out/
+            *.log
+          retention-days: 7
+          if-no-files-found: ignore
