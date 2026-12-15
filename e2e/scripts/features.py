@@ -326,6 +326,20 @@ async def main(width=390):
         v = await pg.evaluate("()=>{const S=window.__store,B='ledgers/shared_household/',n=new Date(),ym=n.getFullYear()+'-'+String(n.getMonth()+1).padStart(2,'0');return [S.get(B+'config/defaultBudget')?.foodCafe, S.get(B+'months/'+ym)?.foodCafe]}")
         log("'이 달 예산에도 적용' 켜면 둘 다", v[0]==100000 and v[1]==100000, str(v))
         await closeall()
+        # ↕️ v3.0.102 카테고리 관리에서도 ⠿로 순서 바꾸기 (손을 떼면 바로 저장)
+        await tab("me"); await pg.locator("#openCategoriesBtn").click(); await pg.wait_for_timeout(500)
+        rows = lambda: pg.evaluate("()=>[...document.querySelectorAll('[role=dialog] [data-sort-group=FOOD] > [data-sort-row]')].map(r=>r.dataset.sortRow)")
+        before = await rows()
+        h = pg.locator(f"[role=dialog] [data-sort-row={before[2]}] .sort-handle"); await h.scroll_into_view_if_needed()
+        hb = await h.bounding_box(); tb = await pg.locator(f"[role=dialog] [data-sort-row={before[0]}]").bounding_box()
+        await pg.mouse.move(hb["x"]+hb["width"]/2, hb["y"]+hb["height"]/2); await pg.mouse.down()
+        for k in range(1, 9): await pg.mouse.move(hb["x"]+hb["width"]/2, hb["y"]+hb["height"]/2 - (hb["y"]-tb["y"]+10)*k/8); await pg.wait_for_timeout(30)
+        await pg.mouse.up(); await pg.wait_for_timeout(600)
+        after = await rows()
+        saved = await pg.evaluate("()=>window.__store.get('ledgers/shared_household/config/categories')?.order||[]")
+        log("카테고리 관리: 끌어서 맨 위로 · 바로 저장", after[0]==before[2] and saved.index(before[2]) < saved.index(before[0]), f"{before} → {after}")
+        await closeall()
+
         # 🔗 v3.0.101 방금 만든 항목(목록에 아직 없는 키)으로 정기 결제를 가져와도 이번 달 기록이 같이 옮겨져요
         await pg.evaluate("""()=>{const S=window.__store,B='ledgers/shared_household/',n=new Date(),ym=n.getFullYear()+'-'+String(n.getMonth()+1).padStart(2,'0');
           S.set(B+'recurring/mv1',{memo:'넷플릭스',amount:13500,day:1,category:'livingOther',spender:'공동',postedMonths:[ym],createdAt:9});
@@ -408,6 +422,7 @@ async def main(width=390):
         await pg.get_by_role("button", name="무지출", exact=True).first.click(); await pg.wait_for_timeout(300)
         # ↕️ v3.0.97 기본 예산 설정에서 ⠿를 끌어 순서 바꾸기 (교통비를 통신비 위로) → 저장하면 config/categories.order
         await pg.locator(".budget-default").click(); await pg.wait_for_timeout(500)
+        saved0 = await pg.evaluate("()=>window.__store.get('ledgers/shared_household/config/categories')?.order")
         h = pg.locator("[role=dialog] .sort-handle[aria-label^='교통비']"); await h.scroll_into_view_if_needed()
         hb = await h.bounding_box(); tb = await pg.locator("[role=dialog] [data-sort-row=livingTelecom]").bounding_box()
         await pg.mouse.move(hb["x"]+hb["width"]/2, hb["y"]+hb["height"]/2); await pg.mouse.down()
@@ -416,7 +431,7 @@ async def main(width=390):
         rows = await pg.evaluate("()=>[...document.querySelectorAll('[role=dialog] [data-sort-group=LIVING] > [data-sort-row]')].map(r=>r.dataset.sortRow)")
         log("끌어서 교통비 ↑ 통신비 (화면)", rows[:2]==["livingTransport","livingTelecom"], str(rows))
         saved = await pg.evaluate("()=>window.__store.get('ledgers/shared_household/config/categories')?.order")
-        log("저장 전엔 그대로", not saved, str(saved))
+        log("저장 전엔 그대로", saved == saved0, str(saved))
         await pg.locator("[role=dialog] button[type=submit]").last.click(); await pg.wait_for_timeout(800)
         saved = await pg.evaluate("()=>window.__store.get('ledgers/shared_household/config/categories')?.order||[]")
         log("저장하면 순서 저장", saved.index("livingTransport") < saved.index("livingTelecom"), str(saved[:6]))

@@ -1,6 +1,8 @@
-import { useState } from "react";
-import { categoryInUse, moveRecurringToCategory, removeCategory, saveCategoryConfig } from "../../data/db";
+import { useEffect, useState } from "react";
+import { useDragSort } from "../../ui/dragSort";
+import { categoryInUse, moveRecurringToCategory, removeCategory, saveCategoryConfig, saveCategoryOrder } from "../../data/db";
 import {
+  moveInOrder,
   builtinGroup, builtinOriginal, canUseReserve, CATEGORY_PALETTE, categoryColor, defaultCategoryColor, isReserveMember, RESERVE_KEY, CATEGORIES, CATEGORY_MAP, FALLBACK_CATEGORY, foodGroupLabel, GROUP_NAME_MAX, GROUPS, isBuiltinKey, isHiddenCategory,
   MAX_GROUPS, newCategoryKey, normalizeCategory, type Category, type CategoryConfig, type GroupKey
 } from "../../lib/categories";
@@ -53,6 +55,17 @@ export function CategorySheet({ config, rules = [], onClose }: Props) {
   const [moveTo, setMoveTo] = useState(FALLBACK_CATEGORY);
   const [busy, setBusy] = useState(false);
   const cfg = current(config);
+  // ↕️ 끌어서 순서 바꾸기: 손을 떼면 바로 저장 (다른 설정처럼) · 서버 값이 오기 전까지는 바꾼 순서로 보여줘요
+  const [pendingOrder, setPendingOrder] = useState<string[] | null>(null);
+  useEffect(() => setPendingOrder(null), [config]);
+  const order = pendingOrder ?? CATEGORIES.map((c) => c.key);
+  const drag = useDragSort(async (shown, from, to) => {
+    if (offlineBlocked()) return;
+    const next = moveInOrder(order, shown, from, to);
+    setPendingOrder(next);
+    try { await saveCategoryOrder(next); toast("순서를 바꿨어요 · 예산 설정 · 기록 창도 이 순서예요"); }
+    catch (err) { console.error("순서 저장 오류:", err); setPendingOrder(null); toast("저장하지 못했어요. 다시 시도해 주세요"); }
+  });
 
   const save = async (next: Required<CategoryConfig>, msg: string) => {
     if (offlineBlocked()) return;
@@ -361,17 +374,25 @@ export function CategorySheet({ config, rules = [], onClose }: Props) {
                 className="group-rename ml-auto px-2 py-1 rounded-lg text-[11px] font-bold text-toss-sub bg-toss-bg">이름 바꾸기</button>
             </div>
             {!CATEGORIES.some((c) => c.group === g.key) && <p className="mt-2 text-xs text-toss-sub">아직 항목이 없어요 · 항목을 만들거나 고칠 때 이 묶음을 골라요</p>}
-            <div className="mt-2 divide-y divide-toss-border/70">
-              {CATEGORIES.filter((c) => c.group === g.key).map((c) => {
+            <div data-sort-group={g.key} className="mt-2 divide-y divide-toss-border/70">
+              {(() => {
+                const items = CATEGORIES.filter((c) => c.group === g.key).sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key));
+                const shown = items.map((c) => c.key);
+                return items.map((c, i) => {
                 const hidden = isHiddenCategory(c.key);
                 return (
-                  <div key={c.key} className={`category-row flex items-center justify-between gap-2 py-2.5 ${hidden ? "opacity-50" : ""}`}>
-                    <div className="min-w-0">
+                  <div key={c.key} data-sort-row={c.key} style={drag.styleOf(g.key, i)} className={`category-row flex items-center justify-between gap-2 py-2.5 ${hidden ? "opacity-50" : ""}`}>
+                    {items.length > 1 && (
+                      <button type="button" aria-label={`${c.short} 순서 바꾸기`} disabled={busy} onPointerDown={(e) => drag.start(e, g.key, i, shown)} style={{ touchAction: "none" }}
+                        className="sort-handle -ml-1 w-6 self-stretch shrink-0 flex items-center justify-center text-toss-muted text-base cursor-grab active:cursor-grabbing select-none">⠿</button>
+                    )}
+                    <div className="min-w-0 flex-1">
                       <span className="inline-block w-2.5 h-2.5 rounded-full mr-1.5 align-middle" style={{ background: categoryColor(c.key) }} />
                       <span className="text-sm font-semibold text-toss-text">{c.label}</span>
                       {isReserveMember(c.key) && <span className="ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-bold bg-sky-50 text-sky-600 align-middle whitespace-nowrap">💰 예비비</span>}
                       {c.custom && <span className="ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-bold bg-toss-blueLight text-toss-blue align-middle whitespace-nowrap">직접 추가</span>}
-                      {!c.custom && cfg.overrides[c.key] && <span className="block text-[11px] text-toss-sub">원래: {builtinOriginal(c.key)?.label}</span>}
+                      {/* 원래 이름은 이름이 바뀌었을 때만 (묶음만 옮기면 "원래: 예비비"처럼 같은 이름이 나와서) */}
+                      {!c.custom && cfg.overrides[c.key] && builtinOriginal(c.key) && c.label !== builtinOriginal(c.key)!.label && <span className="block text-[11px] text-toss-sub">원래: {builtinOriginal(c.key)?.label}</span>}
                       {hidden && <span className="ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-bold bg-gray-100 text-toss-sub align-middle whitespace-nowrap">숨김</span>}
                     </div>
                     <div className="flex items-center gap-1 shrink-0">
@@ -387,7 +408,8 @@ export function CategorySheet({ config, rules = [], onClose }: Props) {
                     </div>
                   </div>
                 );
-              })}
+                });
+              })()}
             </div>
           </div>
         ))}
