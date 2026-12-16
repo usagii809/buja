@@ -6,7 +6,7 @@ import { isGift, isHousehold, type Transaction } from "../../lib/types";
 import { Card } from "../../ui/controls";
 import { useFeedback } from "../../ui/feedback";
 import { filterOptions, matchTx, type FilterKey } from "./filters";
-import type { RefundIndex } from "./refunds";
+import { mergedRefundIds, type RefundIndex } from "./refunds";
 import { SkeletonRows } from "../../ui/Loading";
 import { TxDayGroups } from "./TxRows";
 
@@ -67,7 +67,8 @@ export function TransactionList({ txs, ym, now, refundIndex, onEdit, onSearchAll
   if (filter === "COMPANY") summary = `${company.length}건 · 영업활동비 ${formatKRW(sum(company))}`;
   else if (filter === "GIFT") summary = `${gifts.length}건 · 상품권으로 ${formatKRW(sum(gifts))}`;
   else {
-    summary = `${filtered.length}건 · ${formatKRW(sum(household))}`;
+    // 같은 날 결제에 합친 환불은 건수에서 빼요 (목록에 따로 안 보여서)
+    summary = `${filtered.length - mergedRefundIds(filtered).size}건 · ${formatKRW(sum(household))}`;
     if (company.length) extras.push(`🏢 회사 돈 ${formatShort(sum(company))}`);
     if (gifts.length) extras.push(`🎁 상품권 ${formatShort(sum(gifts))}`);
   }

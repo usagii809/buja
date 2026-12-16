@@ -1,7 +1,7 @@
 {
   "name": "keth-buza-gogo",
   "private": true,
-  "version": "3.1.113",
+  "version": "3.1.114",
   "type": "module",
   "scripts": {
     "dev": "vite",

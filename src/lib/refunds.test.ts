@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildRefundIndex, refundableOf, refundCandidates, refundStatus } from "../features/expenses/refunds";
+import { buildRefundIndex, mergedRefundIds, refundableOf, refundCandidates, refundStatus } from "../features/expenses/refunds";
 import type { Transaction } from "./types";
 
 const tx = (id: string, date: string, amount: number, extra: Partial<Transaction> = {}): Transaction =>
@@ -36,5 +36,21 @@ describe("환불 연결", () => {
     expect(c.map((x) => [x.tx.id, x.remaining])).toEqual([["a", 10000], ["b", 0], ["c", 6000]]);
     expect(refundCandidates("", index.byId.values(), index)).toEqual([]);
     expect(refundCandidates("쿠팡 원두", index.byId.values(), index, 2)).toHaveLength(2);
+  });
+});
+
+describe("같은 날 환불은 결제 줄에 합쳐요", () => {
+  it("같은 날 · 원래 결제가 목록에 있을 때만", () => {
+    const day = [
+      tx("p", "2026-12-16", 19900, { items: "아르기닌" }),
+      tx("q", "2026-12-16", 21180, { items: "코큐텐" }),
+      tx("rp", "2026-12-16", -19900, { refundOf: "p" }), // 같은 날 → 합쳐요
+      tx("rb", "2026-12-16", -5000, { refundOf: "b" }), // 원래 결제(11/17)가 목록에 없어요 → 따로
+      tx("rf", "2026-12-16", -1000) // 연결 안 함 → 따로
+    ];
+    expect([...mergedRefundIds(day)]).toEqual(["rp"]);
+    // 다른 날 환불은 그날 지출에서 빠지니까 따로 보여요
+    expect([...mergedRefundIds(list)]).toEqual([]);
+    expect([...mergedRefundIds([tx("o", "2026-12-01", 8000), tx("ro", "2026-12-03", -8000, { refundOf: "o" })])]).toEqual([]);
   });
 });

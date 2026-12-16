@@ -44,8 +44,10 @@ ORACLE_JS = r"""(ym) => {
   const out = { all: 0, food: 0, events: 0, n: 0, household: 0, company: 0, gift: 0 };
   for (const [p, t] of S) {
     if (!p.startsWith(B + 'transactions/') || t.yearMonth !== ym) continue;
-    out.n++;
     const amt = Number(t.amount) || 0;
+    // ↩️ 같은 날 결제에 합친 환불은 내역 건수에서 빠져요 (v3.1.114 · 금액은 그대로)
+    const orig = amt < 0 && t.refundOf ? S.get(B + 'transactions/' + t.refundOf) : null;
+    if (!(orig && orig.date === t.date && (Number(orig.amount) || 0) > 0)) out.n++;
     if (t.company) { out.company += amt; continue; }
     if (t.gift) { out.gift += amt; continue; }
     out.household += amt;

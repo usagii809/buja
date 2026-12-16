@@ -26,6 +26,22 @@ export function buildRefundIndex(...lists: Transaction[][]): RefundIndex {
   return { totals, refunds, byId };
 }
 
+/**
+ * 목록에서 따로 안 보여줄 환불: 원래 결제와 **같은 날** 연결된 환불이고, 원래 결제가 같은 목록에 있을 때 (v3.1.114)
+ * 결제 한 줄에 취소선 · "환불됨"으로 합쳐 보여줘요. 합계는 그대로 (환불도 계산에 들어가요)
+ * 다른 날 환불은 그날 지출에서 빠지니까 그날 줄로 따로 보여요
+ */
+export function mergedRefundIds(list: Transaction[]): Set<string> {
+  const byId = new Map(list.map((t) => [t.id, t]));
+  const ids = new Set<string>();
+  for (const t of list) {
+    if (amt(t) >= 0 || !t.refundOf) continue;
+    const orig = byId.get(t.refundOf);
+    if (orig && orig.date === t.date && amt(orig) > 0) ids.add(t.id);
+  }
+  return ids;
+}
+
 /** 결제에 대한 환불 상태 (환불이 없으면 null) */
 export function refundStatus(tx: Transaction, index: RefundIndex | undefined) {
   const refunded = index?.totals.get(tx.id) || 0;

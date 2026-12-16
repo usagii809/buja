@@ -3,7 +3,7 @@ import { CATEGORY_MAP, normalizeCategory, normalizeSpender } from "../../lib/cat
 import { formatDateHeader } from "../../lib/dates";
 import { formatKRW, formatShort, moneyTone } from "../../lib/format";
 import { isGift, isHousehold, isRefund, type Spender, type Transaction } from "../../lib/types";
-import { refundStatus, type RefundIndex } from "./refunds";
+import { mergedRefundIds, refundStatus, type RefundIndex } from "./refunds";
 
 const SPENDER_BADGE: Record<Spender, string> = {
   태형: "bg-blue-50 text-toss-blue",
@@ -33,6 +33,9 @@ export function TxDayGroups({ groups, now, refundIndex, onEdit, isFresh, showDat
         const dayHousehold = sum(g.items.filter(isHousehold));
         const dayCompany = sum(g.items.filter((tx) => tx.company));
         const dayGift = sum(g.items.filter(isGift));
+        // ↩️ 같은 날 환불은 결제 줄에 합쳐서 (합계엔 그대로 들어가요)
+        const merged = mergedRefundIds(g.items);
+        const rows = merged.size ? g.items.filter((tx) => !merged.has(tx.id)) : g.items;
         return (
           <div key={g.date} className="pt-4 first:pt-0">
             {showDate && <div className="flex items-center justify-between text-xs font-semibold text-toss-sub pb-1 border-b border-toss-border">
@@ -47,7 +50,7 @@ export function TxDayGroups({ groups, now, refundIndex, onEdit, isFresh, showDat
               </span>
             </div>}
             <div className="divide-y divide-toss-border/70">
-              {g.items.map((tx) => {
+              {rows.map((tx) => {
                 const cat = CATEGORY_MAP[normalizeCategory(tx.category)];
                 const sp = normalizeSpender(tx.spender);
                 // ↩️ 환불 연결: 결제엔 "환불됨", 환불엔 "○/○ 결제 환불"
