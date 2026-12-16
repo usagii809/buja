@@ -47,7 +47,7 @@ export function QuickAddChips({ amounts, onAdd }: { amounts: [number, string][];
   );
 }
 
-export function Segmented<T extends string>({ options, value, onChange }: { options: [T, string][]; value: T; onChange: (v: T) => void }) {
+export function Segmented<T extends string>({ options, value, onChange, size = "sm" }: { options: [T, string][]; value: T; onChange: (v: T) => void; size?: "sm" | "md" }) {
   // 고른 칸 뒤의 하얀 배경이 옆으로 미끄러져 가요
   const wrap = useRef<HTMLDivElement>(null);
   const [pill, setPill] = useState<{ x: number; w: number; animate: boolean } | null>(null);
@@ -71,7 +71,7 @@ export function Segmented<T extends string>({ options, value, onChange }: { opti
       )}
       {options.map(([v, label]) => (
         <button key={v} type="button" data-seg onClick={() => onChange(v)} aria-pressed={v === value}
-          className={`relative px-2.5 py-1 rounded-lg text-xs font-bold transition-colors ${v === value ? `text-toss-text ${pill ? "" : "bg-white shadow-sm"}` : "text-toss-sub"}`}>
+          className={`relative ${size === "md" ? "px-3 py-1.5 text-sm" : "px-2.5 py-1 text-xs"} rounded-lg font-bold transition-colors ${v === value ? `text-toss-text ${pill ? "" : "bg-white shadow-sm"}` : "text-toss-sub"}`}>
           {label}
         </button>
       ))}

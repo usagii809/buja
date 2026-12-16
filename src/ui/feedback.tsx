@@ -47,7 +47,8 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
     setToastAction(action ?? null);
     setToastVisible(true);
     window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => { setToastVisible(false); setToastAction(null); }, action ? 5000 : 2400);
+    // 읽을 시간: 짧은 말 3초 · 긴 말은 글자 수만큼 조금 더 (최대 5초) · 되돌리기 같은 버튼이 있으면 6초 (v3.1.112 · 2.4초는 읽기 전에 사라졌어요)
+    timer.current = window.setTimeout(() => { setToastVisible(false); setToastAction(null); }, action ? 6000 : Math.min(5000, 3000 + message.length * 40));
   }, []);
 
   const confirm = useCallback((opts: ConfirmOptions) => new Promise<boolean>((resolve) => setPending({ ...opts, resolve: (v) => resolve(v === true) })), []);

@@ -5,7 +5,7 @@ import { defaultDateForMonth, todayStr } from "../../lib/dates";
 import { formatKRW, formatShort } from "../../lib/format";
 import { getPrefs, setPref } from "../../lib/prefs";
 import { isHousehold, isRefund, type Spender, type Transaction } from "../../lib/types";
-import { CalcMoneyInput, QuickAddChips, inputClass, primaryButton } from "../../ui/controls";
+import { CalcMoneyInput, QuickAddChips, Segmented, inputClass, primaryButton } from "../../ui/controls";
 import { useFeedback } from "../../ui/feedback";
 import { Sheet } from "../../ui/Sheet";
 import { confetti } from "../fun/confetti";
@@ -201,10 +201,10 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
         toast(tx ? "수정했어요" : refund ? `↩️ ${formatShort(amount)} 환불을 기록했어요` : isCompany ? `🏢 회사 돈 ${formatShort(amount)} 기록했어요 (가계부엔 안 들어가요)`
           : isGift ? `🎁 상품권 ${formatShort(amount)} 기록했어요 (예산엔 안 들어가요)` : `${formatShort(amount)} 기록했어요`);
       }
-      if (alert) setTimeout(() => toast(alert), 1600);
+      if (alert) setTimeout(() => toast(alert), 2600);
       // 🤫 새 기록에 숨은 반응
       const egg = tx || refund ? null : expenseEgg(amount, input.memo, input.items);
-      if (egg) setTimeout(() => { toast(egg.text); if (egg.confetti) confetti(); }, alert ? 4200 : 1500);
+      if (egg) setTimeout(() => { toast(egg.text); if (egg.confetti) confetti(); }, alert ? 6000 : 2600);
       return true;
     } catch (err) {
       console.error("지출 저장 오류:", err);
@@ -339,14 +339,12 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
 
   return (
     <Sheet title={canSwitch ? (
-        <span className="expense-tabs flex items-baseline gap-3">
-          {([[false, "지출 기록"], [true, "환불 기록"]] as const).map(([r, label]) => (
-            <button key={label} type="button" aria-pressed={refund === r} onClick={() => { setRefund(r); if (!r) setLink(null); }}
-              className={`transition ${refund === r ? "text-toss-text" : "text-toss-muted hover:text-toss-sub"}`}>{label}</button>
-          ))}
+        <span className="expense-tabs inline-flex">
+          <Segmented size="md" options={[["spend", "지출 기록"], ["refund", "환불 기록"]]} value={refund ? "refund" : "spend"}
+            onChange={(v) => { setRefund(v === "refund"); if (v !== "refund") setLink(null); }} />
         </span>
       ) : refund ? (tx ? "환불 기록 수정" : "↩️ 환불 · 취소 기록") : tx ? "기록 수정" : "지출 기록"}
-      subtitle={original ? `${original.date.slice(5).replace("-", "/")} ${original.memo || original.items || CATEGORY_MAP[normalizeCategory(original.category)].label} · ${formatKRW(Math.abs(Number(original.amount) || 0))} 결제`
+      subtitle={original ? `${original.date.slice(5).replace("-", "/")} ${[original.memo, original.items].filter(Boolean).join(" ") || CATEGORY_MAP[normalizeCategory(original.category)].label} · ${formatKRW(Math.abs(Number(original.amount) || 0))} 결제`
         : copyFrom ? `${copyFrom.date.slice(5).replace("-", "/")} 기록을 그대로 가져왔어요 · 날짜만 확인하세요` : undefined}
       onClose={onClose}
       footer={<>
@@ -461,7 +459,15 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
             <QuickAddChips amounts={[[1000, "+1천"], [5000, "+5천"], [10000, "+1만"], [30000, "+3만"], [50000, "+5만"]]} onAdd={(n) => setAmount((a) => a + n)} />
           )}
           {refund && !refundFor && (
-            <RefundPicker memo={memo} candidates={candidates} link={link} onPick={(id) => { setLink(id); const o = id ? refundIndex?.byId.get(id) : null; if (o) setGift(!!o.gift && !o.company); }} currentOriginal={original} />
+            <RefundPicker memo={memo} candidates={candidates} link={link} onPick={(id) => {
+              setLink(id);
+              const o = id ? refundIndex?.byId.get(id) : null;
+              if (!o) return;
+              setGift(!!o.gift && !o.company);
+              // 다른 결제로 바꾸면 항목 · '무엇을 샀나요'도 그 결제를 따라가요 (직접 고쳐 쓴 말은 그대로)
+              setCategory(normalizeCategory(o.category));
+              if (!items.trim() || items === (original?.items || "")) setItems(o.items || "");
+            }} currentOriginal={original} />
           )}
         </div>
 
@@ -525,9 +531,9 @@ function RefundPicker({ memo, candidates, link, onPick, currentOriginal }: {
             <button key={c.tx.id} type="button" disabled={full && !on} onClick={() => onPick(c.tx.id)} className={row(on, full && !on)}>
               <span className={`w-4 h-4 rounded-full border-2 shrink-0 ${on ? "border-toss-blue bg-toss-blue" : "border-gray-300"}`} />
               <span className="min-w-0 flex-1">
-                <span className="block text-sm font-semibold text-toss-text truncate">{md(c.tx.date)} {c.tx.memo || c.tx.items || "결제"}</span>
+                <span className="block text-sm font-semibold text-toss-text truncate">{md(c.tx.date)} {c.tx.memo || c.tx.items || "결제"}{c.tx.memo && c.tx.items ? <span className="font-normal text-toss-sub"> · {c.tx.items}</span> : null}</span>
                 <span className="block text-xs text-toss-sub num">
-                  {"pinned" in c ? "지금 연결된 결제" : full ? "전액 환불돼서 고를 수 없어요" : c.remaining < (Number(c.tx.amount) || 0) ? `${formatKRW(c.remaining)} 남음 (${formatKRW((Number(c.tx.amount) || 0) - c.remaining)} 환불됨)` : `${formatKRW(c.remaining)} 남음`}
+                  {"pinned" in c ? "지금 연결된 결제" : full ? "이미 환불했어요" : c.remaining < (Number(c.tx.amount) || 0) ? `${formatKRW(c.remaining)} 남음 (${formatKRW((Number(c.tx.amount) || 0) - c.remaining)} 환불됨)` : `${formatKRW(c.remaining)} 남음`}
                 </span>
               </span>
               <span className="text-sm font-bold num text-toss-text shrink-0">{formatKRW(Number(c.tx.amount) || 0)}</span>
