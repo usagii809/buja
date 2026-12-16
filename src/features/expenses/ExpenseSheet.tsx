@@ -75,8 +75,12 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
     () => (refund && !refundFor && refundIndex ? refundCandidates(memo, refundIndex.byId.values(), refundIndex, 5, tx?.id).filter((c) => c.tx.id !== tx?.id) : []),
     [refund, refundFor, refundIndex, memo, tx?.id]
   );
+  // 새 기록이면 위에서 '지출 기록 | 환불 기록' 탭을 골라요 (고치는 중엔 바꿀 수 없어요)
+  const canSwitch = !tx && !refundFor && !copyFrom;
   // 이 결제에 연결된 환불들 (결제를 지우거나 금액을 줄일 때 경고)
   const linkedRefunds = tx && !isRefund(tx) ? refundIndex?.refunds.get(tx.id) || [] : [];
+  // 이 결제에서 아직 환불 안 된 금액 (↩️ 환불하기 버튼)
+  const txRefundable = tx && !isRefund(tx) ? refundableOf(tx, refundIndex) : 0;
   const linkedTotal = linkedRefunds.reduce((s, r) => s - (Number(r.amount) || 0), 0);
   // 입력 화면 항목: 숨긴 항목은 빼되, 지금 고르고 있는 항목은 보여요
   const cats = visibleCategories();
@@ -221,6 +225,46 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
     }
   });
 
+  /** ↩️ 이 결제를 환불: 전액이면 바로 연결된 환불 기록을 남기고, 일부면 금액 적는 창으로 */
+  const refundLock = useRef(false);
+  const quickRefund = async () => {
+    if (!tx || refundLock.current || offlineBlocked()) return;
+    if (txRefundable <= 0) { toast("이미 전액 환불됐어요"); return; }
+    const partly = txRefundable < Math.abs(Number(tx.amount) || 0);
+    const pick = await choose({
+      title: "이 결제를 환불할까요?",
+      message: `${tx.memo || tx.items || CATEGORY_MAP[normalizeCategory(tx.category)].label} ${formatKRW(txRefundable)}${partly ? " (남은 금액)" : ""}`,
+      choices: [
+        { key: "full", label: partly ? `남은 ${formatKRW(txRefundable)} 환불` : `전액 ${formatKRW(txRefundable)} 환불` },
+        ...(onRefund ? [{ key: "part", label: "일부만 환불" }] : [])
+      ]
+    });
+    if (pick === "part") { onRefund?.(tx); return; }
+    if (pick !== "full") return;
+    refundLock.current = true;
+    const day = todayStr();
+    const input = {
+      date: day, category: normalizeCategory(tx.category), spender: normalizeSpender(tx.spender), amount: -txRefundable,
+      memo: tx.memo || "", items: tx.items || "", company: !!tx.company, gift: !!tx.gift && !tx.company, refundOf: tx.id
+    };
+    setBusy(true);
+    try {
+      await localFirst(beforeAdd(day.slice(0, 7)), 1500).catch((err) => console.warn("월 예산 고정 참고:", err));
+      const saved = await localFirst(addExpense(input, uid));
+      notify.record(input);
+      onClose();
+      const ym = day.slice(0, 7);
+      toast(saved === "queued" ? "📴 폰에 먼저 저장했어요. 연결되면 알아서 올라가요"
+        : `↩️ ${formatShort(txRefundable)} 환불했어요${ym !== viewedYm ? ` (${Number(ym.slice(5))}월 지출에서 빠져요)` : ""}`);
+    } catch (err) {
+      console.error("환불 저장 오류:", err);
+      refundLock.current = false;
+      toast("저장하지 못했어요. 다시 시도해 주세요");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const remove = async () => {
     if (offlineBlocked()) return;
     if (!tx) return;
@@ -256,7 +300,14 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
   const chip = (on: boolean) => `py-2 rounded-xl text-sm font-semibold transition active:scale-95 ${on ? "bg-toss-blue text-white" : "bg-toss-bg text-toss-sub hover:bg-gray-200"}`;
 
   return (
-    <Sheet title={refund ? (tx ? "환불 기록 수정" : "↩️ 환불 · 취소 기록") : tx ? "기록 수정" : "지출 기록"}
+    <Sheet title={canSwitch ? (
+        <span className="expense-tabs flex items-baseline gap-3">
+          {([[false, "지출 기록"], [true, "환불 기록"]] as const).map(([r, label]) => (
+            <button key={label} type="button" aria-pressed={refund === r} onClick={() => { setRefund(r); if (!r) setLink(null); }}
+              className={`transition ${refund === r ? "text-toss-text" : "text-toss-muted hover:text-toss-sub"}`}>{label}</button>
+          ))}
+        </span>
+      ) : refund ? (tx ? "환불 기록 수정" : "↩️ 환불 · 취소 기록") : tx ? "기록 수정" : "지출 기록"}
       subtitle={original ? `${original.date.slice(5).replace("-", "/")} ${original.memo || original.items || CATEGORY_MAP[normalizeCategory(original.category)].label} · ${formatKRW(Math.abs(Number(original.amount) || 0))} 결제`
         : copyFrom ? `${copyFrom.date.slice(5).replace("-", "/")} 기록을 그대로 가져왔어요 · 날짜만 확인하세요` : undefined}
       onClose={onClose}
@@ -289,14 +340,13 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
             <span className="text-sm font-bold text-toss-blue">→</span>
           </button>
         )}
-        {tx && !refund && onRefund && (
-          <button type="button" onClick={() => onRefund(tx)}
-            className="refund-btn w-full flex items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-green-50 text-left active:scale-[0.99] transition">
-            <span>
-              <span className="block text-sm font-bold text-toss-green">↩️ 환불 · 부분취소 기록하기</span>
-              <span className="block text-xs text-toss-sub mt-0.5">반품·취소로 돌려받은 돈을 이 결제에 연결해서 남겨요</span>
+        {tx && !refund && (
+          <button type="button" onClick={quickRefund} disabled={busy || txRefundable <= 0}
+            className={`refund-btn w-full flex items-center justify-between gap-3 px-4 py-3 rounded-2xl text-left transition ${txRefundable > 0 ? "bg-green-50 active:scale-[0.99]" : "bg-toss-bg"}`}>
+            <span className={`text-sm font-bold ${txRefundable > 0 ? "text-toss-green" : "text-toss-sub"}`}>
+              {txRefundable <= 0 ? "↩️ 전액 환불됐어요" : txRefundable < Math.abs(Number(tx.amount) || 0) ? `↩️ 환불하기 · ${formatKRW(txRefundable)} 남음` : "↩️ 환불하기"}
             </span>
-            <span className="text-sm font-bold text-toss-green">→</span>
+            {txRefundable > 0 && <span className="text-sm font-bold text-toss-green">→</span>}
           </button>
         )}
         <div>
@@ -366,26 +416,8 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
           ) : (
             <QuickAddChips amounts={[[1000, "+1천"], [5000, "+5천"], [10000, "+1만"], [30000, "+3만"], [50000, "+5만"]]} onAdd={(n) => setAmount((a) => a + n)} />
           )}
-          {!refundFor && (
-            <button type="button" role="switch" aria-checked={refund} onClick={() => setRefund((r) => !r)}
-              className={`refund-toggle mt-2 w-full flex items-center justify-between gap-3 px-4 py-2.5 rounded-2xl border transition ${refund ? "bg-green-50 border-green-300" : "bg-white border-toss-border"}`}>
-              <span className="text-left">
-                <span className="block text-sm font-bold text-toss-text">↩️ 환불 · 취소로 돌려받은 돈이에요</span>
-                <span className="block text-xs text-toss-sub mt-0.5">돌려받은 날의 지출에서 빠져요</span>
-              </span>
-              <span className={`relative w-11 h-6 shrink-0 rounded-full transition ${refund ? "bg-toss-green" : "bg-gray-300"}`}>
-                <span className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow transition-all ${refund ? "left-[22px]" : "left-0.5"}`} />
-              </span>
-            </button>
-          )}
           {refund && !refundFor && (
             <RefundPicker memo={memo} candidates={candidates} link={link} onPick={(id) => { setLink(id); const o = id ? refundIndex?.byId.get(id) : null; if (o) setGift(!!o.gift && !o.company); }} currentOriginal={original} />
-          )}
-          {refund && (
-            <p className="mt-2 text-xs text-toss-sub leading-relaxed">
-              원래 결제한 달 기록은 그대로 두고, <b>돌려받은 날짜의 달</b> 지출에서 빠져요.
-              {original && " 원래 결제 금액은 고치지 마세요. 두 번 빠져요."}
-            </p>
           )}
         </div>
 
@@ -399,10 +431,7 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
           {spender !== "공동" && (
             <button type="button" role="switch" aria-checked={company} onClick={() => setCompany((c) => !c)}
               className={`mt-2 w-full flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border transition ${company ? "bg-indigo-50 border-indigo-300" : "bg-white border-toss-border"}`}>
-              <span className="text-left">
-                <span className="block text-sm font-bold text-toss-text">🏢 회사 돈으로 썼어요</span>
-                <span className="block text-xs text-toss-sub mt-0.5">영업활동비로 모아두고, 가계부 지출에서는 빠져요</span>
-              </span>
+              <span className="text-left text-sm font-bold text-toss-text">🏢 회사 돈으로 썼어요</span>
               <span className={`relative w-11 h-6 shrink-0 rounded-full transition ${company ? "bg-indigo-500" : "bg-gray-300"}`}>
                 <span className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow transition-all ${company ? "left-[22px]" : "left-0.5"}`} />
               </span>
@@ -411,10 +440,7 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
           {!(company && spender !== "공동") && (
             <button type="button" role="switch" aria-checked={gift} onClick={() => setGift((g) => !g)}
               className={`gift-switch mt-2 w-full flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border transition ${gift ? "bg-pink-50 border-pink-300" : "bg-white border-toss-border"}`}>
-              <span className="text-left">
-                <span className="block text-sm font-bold text-toss-text">{refund ? "🎁 쿠폰·상품권으로 돌려받았어요" : "🎁 쿠폰·상품권으로 샀어요"}</span>
-                <span className="block text-xs text-toss-sub mt-0.5">{refund ? "상품권 결제의 환불이라 예산엔 안 들어가요" : "받은 상품권이라 기록만 하고, 예산 · 저축에서는 빠져요"}</span>
-              </span>
+              <span className="text-left text-sm font-bold text-toss-text">{refund ? "🎁 쿠폰·상품권으로 돌려받았어요" : "🎁 쿠폰·상품권으로 샀어요"}</span>
               <span className={`relative w-11 h-6 shrink-0 rounded-full transition ${gift ? "bg-pink-500" : "bg-gray-300"}`}>
                 <span className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow transition-all ${gift ? "left-[22px]" : "left-0.5"}`} />
               </span>
