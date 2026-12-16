@@ -66,12 +66,13 @@ export async function localFirst(write: Promise<unknown>, waitMs = 2500): Promis
   return Promise.race([write.then(() => "synced" as const), timer]);
 }
 
-export function addExpense(input: ExpenseInput, uid: string) {
+/** id를 주면 그 id로 저장해요 (↩️ 바로 환불의 '되돌리기'처럼 저장한 기록을 곧 다시 찾아야 할 때) */
+export function addExpense(input: ExpenseInput, uid: string, id?: string) {
   // 기록과 '오래된 달 요약 다시 만들기' 표시를 한 묶음으로 (둘 중 하나만 저장되는 일 없게)
   const batch = writeBatch(db);
   staleInBatch(batch, [input.date]);
   // 문서 id를 먼저 만들고 저장해요 (오프라인에서도 바로 화면에 나와요)
-  batch.set(doc(refs.transactions()), {
+  batch.set(id ? refs.transaction(id) : doc(refs.transactions()), {
     ...clean(input),
     yearMonth: input.date.slice(0, 7),
     createdBy: uid,

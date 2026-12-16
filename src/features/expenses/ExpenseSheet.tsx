@@ -247,21 +247,59 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
       date: day, category: normalizeCategory(tx.category), spender: normalizeSpender(tx.spender), amount: -txRefundable,
       memo: tx.memo || "", items: tx.items || "", company: !!tx.company, gift: !!tx.gift && !tx.company, refundOf: tx.id
     };
+    // 되돌리기로 바로 지울 수 있게 id를 미리 정해요
+    const newId = `rf${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
     setBusy(true);
     try {
       await localFirst(beforeAdd(day.slice(0, 7)), 1500).catch((err) => console.warn("월 예산 고정 참고:", err));
-      const saved = await localFirst(addExpense(input, uid));
+      const saved = await localFirst(addExpense(input, uid, newId));
       notify.record(input);
       onClose();
       const ym = day.slice(0, 7);
       toast(saved === "queued" ? "📴 폰에 먼저 저장했어요. 연결되면 알아서 올라가요"
-        : `↩️ ${formatShort(txRefundable)} 환불했어요${ym !== viewedYm ? ` (${Number(ym.slice(5))}월 지출에서 빠져요)` : ""}`);
+        : `↩️ ${formatShort(txRefundable)} 환불했어요${ym !== viewedYm ? ` (${Number(ym.slice(5))}월 지출에서 빠져요)` : ""}`, {
+        label: "되돌리기",
+        onClick: () => {
+          if (offlineBlocked()) return;
+          localFirst(deleteExpense(newId))
+            .then(() => toast("환불을 취소했어요"))
+            .catch(() => toast("되돌리지 못했어요. 다시 시도해 주세요"));
+        }
+      });
     } catch (err) {
       console.error("환불 저장 오류:", err);
       refundLock.current = false;
       toast("저장하지 못했어요. 다시 시도해 주세요");
     } finally {
       setBusy(false);
+    }
+  };
+
+  /** ↩️ 이 결제에 연결된 환불 취소 (환불 기록을 지워서 결제를 원래대로) */
+  const cancelRefund = async () => {
+    if (!tx || !linkedRefunds.length || offlineBlocked()) return;
+    const md = (d: string) => d.slice(5).replace("-", "/");
+    const label = (r: Transaction) => `${md(r.date)} 환불 ${formatKRW(-(Number(r.amount) || 0))}`;
+    let removed: Transaction[];
+    if (linkedRefunds.length === 1) {
+      const ok = await confirm({ title: "환불을 취소할까요?", message: `${label(linkedRefunds[0])}을 지우고 결제를 원래대로 돌려요.`, okText: "환불 취소" });
+      if (!ok) return;
+      removed = linkedRefunds;
+    } else {
+      const pick = await choose({
+        title: "어떤 환불을 취소할까요?",
+        choices: [...linkedRefunds.map((r) => ({ key: r.id, label: label(r) })), { key: "all", label: `전부 취소 · ${formatKRW(linkedTotal)}`, tone: "danger" as const }]
+      });
+      if (!pick) return;
+      removed = pick === "all" ? linkedRefunds : linkedRefunds.filter((r) => r.id === pick);
+      if (!removed.length) return;
+    }
+    try {
+      const saved = await localFirst(deleteExpenses(removed));
+      onClose();
+      toast(saved === "queued" ? "환불을 취소했어요 (연결되면 반영돼요)" : "환불을 취소했어요", undoAction(removed));
+    } catch {
+      toast("취소하지 못했어요. 다시 시도해 주세요");
     }
   };
 
@@ -341,13 +379,19 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
           </button>
         )}
         {tx && !refund && (
-          <button type="button" onClick={quickRefund} disabled={busy || txRefundable <= 0}
-            className={`refund-btn w-full flex items-center justify-between gap-3 px-4 py-3 rounded-2xl text-left transition ${txRefundable > 0 ? "bg-green-50 active:scale-[0.99]" : "bg-toss-bg"}`}>
-            <span className={`text-sm font-bold ${txRefundable > 0 ? "text-toss-green" : "text-toss-sub"}`}>
-              {txRefundable <= 0 ? "↩️ 전액 환불됐어요" : txRefundable < Math.abs(Number(tx.amount) || 0) ? `↩️ 환불하기 · ${formatKRW(txRefundable)} 남음` : "↩️ 환불하기"}
-            </span>
-            {txRefundable > 0 && <span className="text-sm font-bold text-toss-green">→</span>}
-          </button>
+          <div className="flex gap-2">
+            <button type="button" onClick={quickRefund} disabled={busy || txRefundable <= 0}
+              className={`refund-btn flex-1 min-w-0 flex items-center justify-between gap-3 px-4 py-3 rounded-2xl text-left transition ${txRefundable > 0 ? "bg-green-50 active:scale-[0.99]" : "bg-toss-bg"}`}>
+              <span className={`text-sm font-bold truncate ${txRefundable > 0 ? "text-toss-green" : "text-toss-sub"}`}>
+                {txRefundable <= 0 ? "↩️ 전액 환불됐어요" : txRefundable < Math.abs(Number(tx.amount) || 0) ? `↩️ 환불하기 · ${formatKRW(txRefundable)} 남음` : "↩️ 환불하기"}
+              </span>
+              {txRefundable > 0 && <span className="text-sm font-bold text-toss-green">→</span>}
+            </button>
+            {linkedRefunds.length > 0 && (
+              <button type="button" onClick={cancelRefund} disabled={busy}
+                className="refund-cancel-btn shrink-0 px-4 py-3 rounded-2xl bg-toss-bg text-sm font-bold text-toss-sub active:scale-95 transition">환불 취소</button>
+            )}
+          </div>
         )}
         <div>
           <label htmlFor="expenseDate" className="block text-sm font-medium text-toss-sub mb-1.5">{refund ? "언제 돌려받았나요?" : "언제 썼나요?"}</label>
