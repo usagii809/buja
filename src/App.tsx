@@ -31,6 +31,7 @@ import { ReportSection } from "./features/report/ReportSection";
 import { SettingsSheet, type QuickAction } from "./features/settings/SettingsSheet";
 import { DEFAULT_SEARCH } from "./features/search/calc";
 import { TrendCard } from "./features/trend/TrendCard";
+import { RankCard } from "./features/rank/RankCard";
 import { CATEGORIES, CATEGORY_MAP, inAllowance, plannedSavingsOf, type CategoryKey } from "./lib/categories";
 import { getPeriodInfo, shiftMonth, toDateStr, todayStr, todayYm } from "./lib/dates";
 import { isHousehold, recurringIsFixed, type Goal, type ListTarget } from "./lib/types";
@@ -366,6 +367,8 @@ function Dashboard({ user }: { user: User }) {
 
       {tab === "me" ? (
         <div className="pt-2">
+          {/* 🏆 태형은 몇 등 신랑감 · 경은은 주부 몇 단 (서로 올려줘요) */}
+          <RankCard ranks={shared.ranks} loaded={shared.ranksLoaded} today={today} />
           <SettingsSheet page uid={user.uid} me={me} toVersion={updateReady} nameLocked={!!emailName} email={user.email} ym={ym} txs={month.txs} defaultBudget={month.defaultBudget} rules={shared.recurring}
             onOpenRecurring={openRecurring} onOpenCategories={() => setSheet({ type: "categories" })} onOpenPatchNotes={() => setSheet({ type: "patchNotes" })} onClose={() => setTab("home")} quick={quick} />
         </div>

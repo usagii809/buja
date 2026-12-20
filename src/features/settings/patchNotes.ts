@@ -19,6 +19,14 @@ export const PATCH_KIND_LABEL: Record<PatchKind, string> = { add: "추가", chan
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.2.134", date: "2026-12-20", title: "🏆 우리 등수",
+    items: [
+      { kind: "add", text: "나 탭 맨 위에서 태형이 몇 등 신랑감인지, 경은이 주부 몇 단인지 볼 수 있어요 (신랑감은 1등이 최고 · 주부는 9단이 최고)" },
+      { kind: "add", text: "서로 잘한 일이 있으면 ▲ 올리기 · 아쉬우면 ▼ 내리기로 바꿔요. 처음엔 맨 아래(9등 · 1단)에서 시작해요" },
+      { kind: "add", text: "날짜별로 쌓여서 꺾은선 그래프로 볼 수 있어요 (7일 · 30일 · 전체 · 점을 누르면 그날 등수)" }
+    ]
+  },
+  {
     version: "3.2.132", date: "2026-12-20",
     items: [{ kind: "change", text: "나 탭 알림 · 화면 모드 줄 높이를 다른 줄과 맞췄어요" }]
   },

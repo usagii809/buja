@@ -6,6 +6,7 @@ import { applyCategoryConfig, getCategoryVersion, asDefaultBudget, normalizeBudg
 import { shiftMonth } from "../lib/dates";
 import type { Goal, Inflow, LotteryTicket, Profile, Reaction, RecurringRule, Settlement, Transaction } from "../lib/types";
 import type { StreakRecord } from "../features/noSpend/calc";
+import { EMPTY_RANKS, normalizeRanks, type Ranks } from "../features/rank/calc";
 import { couponQuery, FEED_DAYS, inflowMonthQuery, historyQuery, historyStart, loadFirstRecordDate, loadMonthTransactions, loadOldMonth, lotteryQuery, monthQuery, refs, saveMonthSummary, withId } from "./db";
 
 /** undefined = 확인 중, null = 로그아웃 */
@@ -147,6 +148,9 @@ export function useSharedData() {
   const [historyLoaded, setHistoryLoaded] = useState(false);
   const [noSpendBest, setNoSpendBest] = useState<StreakRecord | null>(null);
   const [profiles, setProfiles] = useState<Profile[]>([]);
+  // 🤵👰 신랑감 등수 · 주부 단수 (문서 하나)
+  const [ranks, setRanks] = useState<Ranks>(EMPTY_RANKS);
+  const [ranksLoaded, setRanksLoaded] = useState(false);
   const [categoryConfig, setCategoryConfig] = useState<{ raw: unknown; version: number } | null>(null);
 
   useEffect(() => {
@@ -164,6 +168,10 @@ export function useSharedData() {
       const d = snap.exists() ? snap.data() : null;
       setNoSpendBest(d && Number(d.days) > 0 && typeof d.from === "string" && typeof d.to === "string" ? { days: Number(d.days), from: d.from, to: d.to } : null);
     }, (err) => console.warn("무지출 최장 기록 구독 참고:", err));
+    const unsubRanks = onSnapshot(refs.ranks(), (snap) => {
+      setRanks(normalizeRanks(snap.exists() ? snap.data() : null));
+      setRanksLoaded(true);
+    }, (err) => { console.warn("등수 구독 참고:", err); setRanksLoaded(true); });
     const unsubProfiles = onSnapshot(refs.profiles(), (snap) => {
       setProfiles(snap.docs.map((d) => ({ uid: d.id, ...d.data() }) as Profile));
     }, (err) => console.warn("프로필 구독 참고:", err));
@@ -179,11 +187,11 @@ export function useSharedData() {
       setHistoryFromCache(snap.metadata.fromCache);
       setHistoryLoaded(true);
     }, (err) => { console.warn("최근 기록 구독 참고:", err); setHistoryLoaded(true); });
-    return () => { unsubRec(); unsubGoals(); unsubBest(); unsubProfiles(); unsubCats(); unsubHist(); };
+    return () => { unsubRec(); unsubGoals(); unsubBest(); unsubRanks(); unsubProfiles(); unsubCats(); unsubHist(); };
   }, []);
 
   return {
-    recurring, recurringLoaded, goals, history, historyLoaded, historyStart: start, historyFromCache, firstRecord, firstRecordLoaded, noSpendBest, profiles,
+    recurring, recurringLoaded, goals, history, historyLoaded, historyStart: start, historyFromCache, firstRecord, firstRecordLoaded, noSpendBest, profiles, ranks, ranksLoaded,
     categoryConfig: categoryConfig?.raw ?? null, categoriesLoaded: !!categoryConfig, categoryVersion: categoryConfig?.version ?? 0
   };
 }

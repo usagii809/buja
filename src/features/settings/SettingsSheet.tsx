@@ -126,7 +126,7 @@ export function SettingsSheet({ uid, me, nameLocked, email, ym, txs, defaultBudg
       message: [
         `기록 ${parsed.transactions.length}건, 월별 예산 ${parsed.months.length}개, 정기 결제 ${parsed.recurring.length}개, 저축 목표 ${parsed.goals.length}개${parsed.defaultBudget ? ", 기본 예산" : ""}`,
         [parsed.settlements.length && `정산 ${parsed.settlements.length}개`, parsed.lottery.length && `복권 ${parsed.lottery.length}장`,
-          parsed.profiles.length && `프로필 ${parsed.profiles.length}개`, parsed.categories && "카테고리 설정", parsed.noSpendBest && "무지출 최장 기록"].filter(Boolean).join(", "),
+          parsed.profiles.length && `프로필 ${parsed.profiles.length}개`, parsed.categories && "카테고리 설정", parsed.noSpendBest && "무지출 최장 기록", parsed.ranks && "신랑감 · 주부 등수"].filter(Boolean).join(", "),
       ].filter(Boolean).join("\n") + "을 불러와요.\n이미 있는 기록은 덮어써서 중복되지 않아요.",
       okText: "불러오기",
       danger: false

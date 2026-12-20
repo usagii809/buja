@@ -7,6 +7,7 @@ import { auth, db } from "../lib/firebase";
 import { asDefaultBudget, MONTH_ONLY, applyCategoryConfig, CATEGORY_MAP, DEFAULT_NO_BUDGET, isCustomKey, BUDGET_KEYS, normalizeBudget, normalizeCategory, normalizeSpender, type Budget, type CategoryConfig } from "../lib/categories";
 import { dueDateInMonth, todayStr, todayYm } from "../lib/dates";
 import type { Goal, Inflow, LotteryTicket, Profile, RecurringRule, Settlement, Transaction } from "../lib/types";
+import { hasRanks, normalizeRanks, type Ranks, type RankWho } from "../features/rank/calc";
 
 const BASE = "ledgers/shared_household";
 
@@ -26,6 +27,8 @@ export const refs = {
   goals: () => collection(db, `${BASE}/goals`),
   goal: (id: string) => doc(db, `${BASE}/goals/${id}`),
   noSpendBest: () => doc(db, `${BASE}/config/noSpendBest`),
+  /** 🤵👰 태형 신랑감 등수 · 경은 주부 단수 (날짜별 · v3.2.134) */
+  ranks: () => doc(db, `${BASE}/config/ranks`),
   categories: () => doc(db, `${BASE}/config/categories`),
   settlements: () => collection(db, `${BASE}/settlements`),
   profiles: () => collection(db, `${BASE}/profiles`),
@@ -536,6 +539,11 @@ const moveGoalMoneyRaw = (id: string, amount: number) =>
 export const saveNoSpendBest = (best: { days: number; from: string; to: string }) =>
   setDoc(refs.noSpendBest(), { ...best, updatedAt: Date.now() });
 
+// ── 🤵👰 신랑감 등수 · 주부 단수 (두 사람이 서로 올리고 내려요) ──
+/** 그 날짜의 값으로 저장해요 (같은 날 또 바꾸면 덮어써서 그날 마지막 값만 남아요). 사람 칸만 합쳐서 두 사람이 동시에 바꿔도 안 섞여요 */
+export const saveRank = (who: RankWho, date: string, value: number) =>
+  setDoc(refs.ranks(), { [who]: { [date]: value }, updatedAt: Date.now() }, { merge: true });
+
 // ── 프로필 ──
 export const saveProfile = (uid: string, data: Partial<Omit<Profile, "uid">>) =>
   setDoc(refs.profile(uid), { ...data, updatedAt: Date.now() }, { merge: true });
@@ -601,9 +609,10 @@ const docsOf = (snap: { docs: { id: string; data: () => DocumentData }[] }) => s
 
 /** 전체 백업 (v4): 앱이 쓰는 데이터를 전부 담아요 */
 export async function exportBackup(defaultBudget: Budget) {
-  const [txSnap, monthSnap, recSnap, goalSnap, settleSnap, lotterySnap, profileSnap, bestSnap, catSnap] = await Promise.all([
+  const [txSnap, monthSnap, recSnap, goalSnap, settleSnap, lotterySnap, profileSnap, bestSnap, catSnap, rankSnap] = await Promise.all([
     getDocs(refs.transactions()), getDocs(refs.months()), getDocs(refs.recurring()), getDocs(refs.goals()),
-    getDocs(refs.settlements()), getDocs(refs.lotteries()), getDocs(refs.profiles()), getDoc(refs.noSpendBest()), getDoc(refs.categories())
+    getDocs(refs.settlements()), getDocs(refs.lotteries()), getDocs(refs.profiles()), getDoc(refs.noSpendBest()), getDoc(refs.categories()),
+    getDoc(refs.ranks())
   ]);
   const months: Record<string, Budget> = {};
   monthSnap.forEach((d) => { months[d.id] = normalizeBudget(d.data()); });
@@ -625,7 +634,9 @@ export async function exportBackup(defaultBudget: Budget) {
     profiles: docsOf(profileSnap),
     noSpendBest: bestSnap.exists() ? bestSnap.data() : null,
     /** 직접 추가한 카테고리 · 숨긴 카테고리 */
-    categories: catSnap.exists() ? catSnap.data() : null
+    categories: catSnap.exists() ? catSnap.data() : null,
+    /** 🤵👰 신랑감 등수 · 주부 단수 (날짜별) */
+    ranks: rankSnap.exists() ? normalizeRanks(rankSnap.data()) : null
   };
 }
 
@@ -640,6 +651,7 @@ export interface ParsedBackup {
   profiles: Record<string, unknown>[];
   noSpendBest: Record<string, unknown> | null;
   categories: CategoryConfig | null;
+  ranks: Ranks | null;
 }
 
 export function parseBackup(raw: unknown): ParsedBackup {
@@ -660,7 +672,9 @@ export function parseBackup(raw: unknown): ParsedBackup {
     lottery: arr(p.lottery).filter((t) => t && t.id && t.uid && t.date),
     profiles: arr(p.profiles).filter((x) => x && x.id),
     noSpendBest: obj(p.noSpendBest) && Number((p.noSpendBest as Record<string, unknown>).days) > 0 ? (p.noSpendBest as Record<string, unknown>) : null,
-    categories: obj(p.categories) as CategoryConfig | null
+    categories: obj(p.categories) as CategoryConfig | null,
+    // 기록이 하나도 없으면 안 불러와요
+    ranks: obj(p.ranks) && hasRanks(normalizeRanks(p.ranks)) ? normalizeRanks(p.ranks) : null
   };
 }
 
@@ -677,6 +691,7 @@ export async function importBackup(b: ParsedBackup) {
   b.lottery.forEach(({ id, ...rest }) => ops.push((x) => x.set(refs.lottery(String(id)), rest)));
   b.profiles.forEach(({ id, ...rest }) => ops.push((x) => x.set(refs.profile(String(id)), rest, { merge: true })));
   if (b.noSpendBest) { const best = b.noSpendBest; ops.push((x) => x.set(refs.noSpendBest(), best)); }
+  if (b.ranks) { const ranks = b.ranks; ops.push((x) => x.set(refs.ranks(), { ...ranks, updatedAt: Date.now() }, { merge: true })); }
   if (b.defaultBudget) { const d = b.defaultBudget; ops.push((x) => x.set(refs.defaultBudget(), d, { merge: true })); }
   b.months.forEach(([ym, budget]) => ops.push((x) => x.set(refs.month(ym), budget, { merge: true })));
   b.recurring.forEach(({ id, ...rest }) => ops.push((x) => x.set(refs.recurringRule(String(id)), rest)));

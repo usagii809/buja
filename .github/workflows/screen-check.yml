@@ -61,6 +61,11 @@ jobs:
         run: |
           python3 e2e/scripts/inflow.py 2>&1 | tee inflow.log
           ! grep -q "❌" inflow.log
+      - name: rank.py · 🏆 우리 등수 올리기 · 내리기 · 꺾은선 그래프
+        if: ${{ !cancelled() }}
+        run: |
+          python3 e2e/scripts/rank.py 2>&1 | tee rank.log
+          ! grep -q "❌" rank.log
 
       # ── 참고용 (숫자 · 상태를 로그로 남겨요 · 스크립트가 멈출 때만 빨간 ✕) ──
       - name: offline.py · 오프라인 띠 · 저장 막기 · 다시 연결
