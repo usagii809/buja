@@ -89,7 +89,7 @@
 | 가용 예산 카드는 홈(가용 예산 두 칸)과 분석(항목별 예산)으로 나눠 써요 | 홈 `budget/AllowanceCard.tsx` · 분석 `budget/CategoryBudgetCard.tsx` (계산은 `budgetView.ts`) · v3.1.105에 `BudgetCard`에서 나눴어요. 분석의 항목별 예산은 이번 주 / 이번 달을 따로 (`catScope` · 처음엔 이번 달) |
 | '나' 탭 바로 가기 | 창을 여는 것만 4개 (예산 설정 · 쿠폰함 · 연간 결산 · 전체 검색). 예전 카드로 내려가기(`jumpTo`)는 탭이 생겨서 뺐어요 |
 | 📏 화면 맨 아래 여백은 **`App.tsx` 바깥 칸 한 곳에서만** (`5.75rem` + 안전 영역 · v3.1.108) | 예전엔 `index.css`의 body 여백 96px과 겹쳐서 손가락 두 마디만큼 비었어요. body엔 아래 여백을 넣지 않아요 |
-| 🪟 창 열고 닫기는 `app/sheetNav.ts` | 휴대폰 '뒤로'는 방문 기록을 창 깊이에 맞춰서 (`sync` · 되돌리는 중이면 끝난 뒤에). 닫히는 0.22초 동안은 누른 걸 삼켜요 (`Sheet` exiting) · v3.1.108 |
+| 🪟 창 열고 닫기는 `app/sheetNav.ts` | 휴대폰 '뒤로'는 방문 기록을 창 깊이에 맞춰서 (`sync` · 되돌리는 중이면 끝난 뒤에). 닫히는 0.22초 동안은 누른 걸 삼켜요 (`Sheet` exiting) · v3.1.108. 확인 창(`confirm` · `choose`)도 기록을 하나 쌓아 '뒤로'면 취소로 닫아요 (`app/backLayer.ts` · 떠 있는 동안 `sync`는 기다려요 · v3.1.120) |
 | 이모지 폭죽은 물리 계산(`burst`)으로 | 너무 멀리 날아가지 않게 조절해둠 (`src/features/fun/confetti.ts`) |
 
 ## 외부 설정 (레포 밖)
@@ -108,7 +108,7 @@
 ```bash
 npx vite build -c e2e/vite.e2e.config.ts
 npx vite preview -c e2e/vite.e2e.config.ts --outDir e2e/dist --port 4173 &
-python3 e2e/scripts/smoke.py      # 모든 창 열고 닫기 · 기록 · 수정 · 지우기 · 뒤로가기 (23개)
+python3 e2e/scripts/smoke.py      # 모든 창 열고 닫기 · 기록 · 수정 · 지우기 · 뒤로가기 (24개)
 python3 e2e/scripts/reads.py      # 앱을 켤 때 읽는 문서 수 (18개월 · 한 달 150건 기준 약 755)
 python3 e2e/scripts/offline.py    # 오프라인 모드
 python3 e2e/scripts/loading.py    # 느린 인터넷에서 로딩 표시
@@ -133,6 +133,5 @@ rm -rf e2e/dist                   # 끝나면 지우기 (커밋하지 않아요)
 - 실제 아이폰 두 대에서 푸시 알림이 오는지 확인 (설정 → 🔔 알림)
 - 전체 기간 검색 · 연간 결산은 열 때 기록을 전부 읽어요. 몇 년 쓰면 무거워지니 그때 줄이기
 - 320px(1세대 SE) 화면에서 헤더 · 탭 · 큰 금액이 좁아요 (두 분 폰과는 상관없음)
-- 확인 창("지울까요?")은 휴대폰 뒤로가기로 안 닫혀요
 - `App.tsx`는 v3.1.105에 737 → 약 450줄로 나눴어요 (`src/app/`: 창 열고 닫기 · 창 그리기 · 같이 보기 · 새 버전 · 무지출 기록 · 머리). 탭 화면(홈 · 분석)을 따로 빼면 더 줄어요
 - 다른 사람들에게 열려면: 장부를 사용자별로 나누기, 가입 · 초대, "태형/경은" 하드코딩 걷어내기, 멤버 기반 보안 규칙

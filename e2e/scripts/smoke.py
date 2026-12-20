@@ -113,6 +113,18 @@ async def run(width, scheme):
             t = await pg.locator(".tx-row", has_text="스모크카페").first.inner_text()
             return ("16,000" in t and "016,000" not in t) or t[:80]
         await step(f"[{tag}] 기록 수정", edit())
+        # 확인 창도 휴대폰 뒤로가기로 (v3.1.120): 확인 창만 닫히고 → 한 번 더 누르면 창 → 앱 밖으론 안 나가요
+        async def confirm_back():
+            await pg.locator(".tx-row", has_text="스모크카페").first.click(); await pg.wait_for_timeout(400)
+            await pg.locator("[role=dialog] button", has_text="지우기").last.click(); await pg.wait_for_timeout(400)
+            a0 = await pg.locator("[role=alertdialog]").count()
+            await pg.go_back(); await pg.wait_for_timeout(500)
+            a1 = await pg.locator("[role=alertdialog]").count(); d1 = await dlg.count()
+            await pg.go_back(); await pg.wait_for_timeout(500)
+            d2 = await dlg.count(); kept = await pg.locator(".tx-row", has_text="스모크카페").count()==1
+            inapp = "localhost" in pg.url or URL in pg.url
+            return (a0==1 and a1==0 and d1>=1 and d2==0 and kept and inapp) or f"a0={a0} a1={a1} d1={d1} d2={d2} kept={kept} url={pg.url}"
+        await step(f"[{tag}] 확인 창 → 뒤로가기 → 창 → 뒤로가기", confirm_back())
         # 지우기 + 되돌리기
         async def delete_undo():
             await pg.locator(".tx-row", has_text="스모크카페").first.click(); await pg.wait_for_timeout(400)
@@ -122,7 +134,11 @@ async def run(width, scheme):
             undo = pg.locator(".toast-action", has_text="되돌리기")
             if await undo.count(): await undo.click(); await pg.wait_for_timeout(700)
             back = await pg.locator(".tx-row", has_text="스모크카페").count()==1
-            return (gone and back) or f"gone={gone} back={back}"
+            # 버튼으로 닫은 확인 창 기록은 되돌려져서: 다음 창도 뒤로가기 한 번에 닫히고 앱 안에 남아요
+            await pg.click("[aria-label='전체 기간 검색']"); await pg.wait_for_timeout(400)
+            await pg.go_back(); await pg.wait_for_timeout(500)
+            inapp = (await dlg.count()==0) and ("localhost" in pg.url or URL in pg.url)
+            return (gone and back and inapp) or f"gone={gone} back={back} inapp={inapp} url={pg.url}"
         await step(f"[{tag}] 지우기 → 되돌리기", delete_undo())
 
         # 각종 시트 열고 닫기

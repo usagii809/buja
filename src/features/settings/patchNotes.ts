@@ -19,6 +19,10 @@ export const PATCH_KIND_LABEL: Record<PatchKind, string> = { add: "추가", chan
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.1.120", date: "2026-12-20",
+    items: [{ kind: "change", text: "\"지울까요?\" 같은 확인 창도 휴대폰 뒤로가기로 닫혀요 (뒤의 창은 그대로)" }],
+  },
+  {
     version: "3.1.119", date: "2026-12-20",
     items: [{ kind: "change", text: "전체 기간 검색 합계도 목록처럼 쓴 돈은 -, 환불은 +로 보여요" }],
   },

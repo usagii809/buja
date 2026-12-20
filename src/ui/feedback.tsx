@@ -1,3 +1,4 @@
+import { openBackLayer } from "../app/backLayer";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
 interface ConfirmOptions {
@@ -83,6 +84,13 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
   const close = useCallback((v: boolean | string) => {
     setPending((p) => { p?.resolve(v); return null; });
   }, []);
+
+  // 📱 휴대폰 · 브라우저 '뒤로가기'는 확인창만 취소로 닫아요 (뒤의 시트는 그대로 · v3.1.120)
+  const isOpen = !!pending;
+  useEffect(() => {
+    if (!isOpen) return;
+    return openBackLayer(() => close(false));
+  }, [isOpen, close]);
 
   // 확인창이 떠 있으면 ESC는 확인창만 닫음 (뒤의 시트는 그대로)
   useEffect(() => {
