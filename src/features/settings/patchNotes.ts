@@ -19,6 +19,10 @@ export const PATCH_KIND_LABEL: Record<PatchKind, string> = { add: "추가", chan
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.1.118", date: "2026-12-20",
+    items: [{ kind: "change", text: "기록을 지우거나 고친 뒤엔 무지출 최장 기록 축하가 뜨지 않아요" }],
+  },
+  {
     version: "3.1.117", date: "2026-12-20",
     items: [{ kind: "change", text: "기록을 지운 뒤 다른 알림이 떠도 되돌리기 버튼이 사라지지 않아요" }],
   },

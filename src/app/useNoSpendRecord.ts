@@ -4,6 +4,7 @@ import { HISTORY_DAYS, saveNoSpendBest } from "../data/db";
 import type { useMonthData, useSharedData } from "../data/hooks";
 import { confetti } from "../features/fun/confetti";
 import { longestStreak, pickBest, spentByDate } from "../features/noSpend/calc";
+import { noSpendRecordQuiet } from "../features/noSpend/quiet";
 import { todayStr } from "../lib/dates";
 import { isHousehold, type Transaction } from "../lib/types";
 
@@ -31,7 +32,8 @@ export function useNoSpendRecord({ shared, month, feedTxs, now, toast }: {
     if (!localBest || !best) return;
     const stored = shared.noSpendBest;
     if (stored && stored.days === best.days && stored.from === best.from && stored.to === best.to) return;
-    const isNewRecord = !!stored && best.days > stored.days;
+    // 방금 지우거나 고쳐서 늘어난 기록은 저장만 하고 축하는 안 해요 (v3.1.118)
+    const isNewRecord = !!stored && best.days > stored.days && !noSpendRecordQuiet();
     saveNoSpendBest(best)
       .then(() => { if (isNewRecord) { confetti(); toast(`🏆 무지출 최장 기록 경신! ${best.days}일 연속`); } })
       .catch((err) => console.warn("최장 기록 저장 참고:", err));

@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from "react";
+import { quietNoSpendRecord } from "../noSpend/quiet";
 import { addExpense, deleteExpense, deleteExpenses, localFirst, restoreExpenses, updateExpense } from "../../data/db";
 import { CATEGORY_MAP, GROUPS, SPENDERS, normalizeCategory, normalizeSpender, visibleCategories, type CategoryKey } from "../../lib/categories";
 import { defaultDateForMonth, todayStr } from "../../lib/dates";
@@ -181,6 +182,7 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
     try {
       let saved: "synced" | "queued";
       if (tx) {
+        quietNoSpendRecord();
         saved = await localFirst(updateExpense(tx.id, input, tx));
       } else {
         await localFirst(beforeAdd(ym), 1500).catch((err) => console.warn("월 예산 고정 참고:", err));
@@ -295,6 +297,7 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
       if (!removed.length) return;
     }
     try {
+      quietNoSpendRecord();
       const saved = await localFirst(deleteExpenses(removed));
       onClose();
       toast(saved === "queued" ? "환불을 취소했어요 (연결되면 반영돼요)" : "환불을 취소했어요", undoAction(removed));
@@ -317,6 +320,7 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
       if (pick !== "both") return;
       try {
         const removed = [tx, ...linkedRefunds];
+        quietNoSpendRecord();
         const saved = await localFirst(deleteExpenses(removed));
         onClose();
         toast(saved === "queued" ? `환불 ${linkedRefunds.length}건과 같이 지웠어요 (연결되면 반영돼요)` : `환불 ${linkedRefunds.length}건과 같이 지웠어요`, undoAction(removed));
@@ -327,6 +331,7 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
     }
     if (!(await confirm({ title: "이 기록을 지울까요?", message: "지우면 둘 다 볼 수 없어요.", okText: "지우기" }))) return;
     try {
+      quietNoSpendRecord();
       const saved = await localFirst(deleteExpense(tx.id));
       onClose();
       toast(saved === "queued" ? "지웠어요 (연결되면 반영돼요)" : "지웠어요", undoAction([tx]));
