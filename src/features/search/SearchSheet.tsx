@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { loadAllTransactions } from "../../data/db";
 import { CATEGORY_MAP, normalizeCategory, normalizeSpender } from "../../lib/categories";
 import { formatDateHeader } from "../../lib/dates";
-import { formatKRW, formatShort, moneyTone } from "../../lib/format";
+import { formatFlow, formatKRW, formatShort, moneyTone } from "../../lib/format";
 import { isGift, isRefund, type Transaction } from "../../lib/types";
 import { Sheet } from "../../ui/Sheet";
 import { searchTxs, summarizeSearch, yearsOf, type SearchKind, type SearchOptions, type SearchSpender } from "./calc";
@@ -96,13 +96,13 @@ export function SearchSheet({ initial, now, onEdit, onClose }: Props) {
           <div id="searchSummary" className="p-4 rounded-2xl bg-toss-blueLight/70 space-y-1.5">
             <div className="flex items-baseline justify-between gap-2">
               <span className="text-sm font-bold text-toss-text">{sum.count.toLocaleString("ko-KR")}건</span>
-              <span className={`text-lg font-bold num ${moneyTone(sum.household)}`}>{formatKRW(sum.household)}</span>
+              <span className={`text-lg font-bold num ${sum.household < 0 ? "text-toss-sub" : moneyTone(sum.household)}`}>{sum.household < 0 ? "↩️ " : ""}{formatFlow(sum.household)}</span>
             </div>
             <div className="text-xs text-toss-sub num space-y-0.5">
-              {sum.average > 0 && <p>한 번에 평균 {formatShort(sum.average)}{sum.months.length > 1 ? ` · 달마다 평균 ${formatShort(Math.round(sum.household / sum.months.length))}` : ""}</p>}
+              {sum.average > 0 && <p>한 번에 평균 {formatShort(sum.average)}{sum.months.length > 1 && sum.household > 0 ? ` · 달마다 평균 ${formatShort(Math.round(sum.household / sum.months.length))}` : ""}</p>}
               {sum.refund > 0 && <p>↩️ 환불 {formatShort(sum.refund)} 빼고 계산했어요</p>}
-              {sum.company !== 0 && <p className="text-indigo-600">🏢 회사 돈 {formatShort(sum.company)} 별도</p>}
-              {sum.gift !== 0 && <p className="text-pink-600">🎁 상품권 {formatShort(sum.gift)} 별도</p>}
+              {sum.company !== 0 && <p className="text-indigo-600">🏢 회사 돈 {formatFlow(sum.company, true)} 별도</p>}
+              {sum.gift !== 0 && <p className="text-pink-600">🎁 상품권 {formatFlow(sum.gift, true)} 별도</p>}
               {sum.first && <p>{sum.first === sum.last ? fmtDate(sum.first) : `${fmtDate(sum.first)} ~ ${fmtDate(sum.last)}`}</p>}
             </div>
           </div>
@@ -112,7 +112,7 @@ export function SearchSheet({ initial, now, onEdit, onClose }: Props) {
           <div key={m.ym} className="pt-2">
             <div className="flex items-center justify-between text-xs font-bold text-toss-sub pb-1 border-b border-toss-border">
               <span>{m.ym.slice(0, 4)}년 {Number(m.ym.slice(5))}월 · {m.count}건</span>
-              <span className={`num ${moneyTone(m.total)}`}>{formatKRW(m.total)}</span>
+              <span className={`num ${m.total < 0 ? "text-toss-sub" : moneyTone(m.total)}`}>{m.total < 0 ? "↩️ " : ""}{formatFlow(m.total)}</span>
             </div>
             <div className="divide-y divide-toss-border/70">
               {m.items.map((tx) => {

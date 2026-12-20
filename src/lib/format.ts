@@ -4,6 +4,14 @@ export function formatKRW(amount: number): string {
   return `${num.toLocaleString("ko-KR")}원`;
 }
 
+/** 목록과 같은 부호: 쓴 돈(양수) "-12,300원" · 돌려받은 돈(음수) "+12,300원" · 0은 "0원". short면 formatShort 모양 */
+export function formatFlow(amount: number, short = false): string {
+  const n = Math.round(Number(amount) || 0);
+  if (!n) return "0원";
+  const body = short ? formatShort(Math.abs(n)) : formatKRW(Math.abs(n));
+  return `${n > 0 ? "-" : "+"}${body}`;
+}
+
 /** 문장 속 금액은 짧게: 12,300 → "1만 2,300원", 500,000 → "50만원" */
 export function formatShort(amount: number): string {
   const n = Math.round(Math.abs(Number(amount) || 0));

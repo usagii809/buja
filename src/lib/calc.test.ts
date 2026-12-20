@@ -7,7 +7,7 @@ import { dateEgg, expenseEgg, inUnits, isOurDay, sproutEmoji, STAGES } from "../
 import { buildReport } from "../features/report/calc";
 import { normalizeBudget, normalizeCategory, normalizeSpender, ZERO_BUDGET } from "./categories";
 import { dueDateInMonth, getPeriodInfo } from "./dates";
-import { formatShort } from "./format";
+import { formatFlow, formatShort } from "./format";
 import { isHousehold, type Transaction } from "./types";
 import { matchTx } from "../features/expenses/filters";
 import { breaksDiningBan, diningBanDays, drawTicket, LOSE_MESSAGE, sundayOf, upcomingDiningBan, LOVE_SYMBOL, PRIZE_TABLE, VISIBLE_PRIZES } from "../features/lottery/ticket";
@@ -189,6 +189,12 @@ describe("기타", () => {
     expect(formatShort(12300)).toBe("1만 2,300원");
     expect(formatShort(500000)).toBe("50만원");
     expect(formatShort(-50000)).toBe("-5만원");
+    // 전체 기간 검색 요약은 목록과 같은 부호: 쓴 돈 -, 환불 +
+    expect(formatFlow(19900)).toBe("-19,900원");
+    expect(formatFlow(-19900)).toBe("+19,900원");
+    expect(formatFlow(0)).toBe("0원");
+    expect(formatFlow(12000, true)).toBe("-1만 2,000원");
+    expect(formatFlow(-500000, true)).toBe("+50만원");
   });
 });
 
