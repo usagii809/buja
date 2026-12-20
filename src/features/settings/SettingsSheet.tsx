@@ -348,7 +348,7 @@ function NotifyRow({ uid }: { uid: string }) {
   const needHere = on && here === false && support === "ok" && !denied;
 
   return (
-    <div id="notifyRow" className="px-4 py-3.5 rounded-2xl bg-toss-bg">
+    <div id="notifyRow" className="px-4 py-2 rounded-2xl bg-toss-bg">
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
           <p className="text-sm font-bold text-toss-text">🔔 알림</p>
@@ -363,12 +363,12 @@ function NotifyRow({ uid }: { uid: string }) {
       </div>
       {needHere && (
         <button type="button" id="pushHereBtn" onClick={() => run(turnOnHere)} disabled={busy}
-          className="mt-2.5 w-full py-2.5 rounded-xl bg-toss-blue text-white text-sm font-bold active:scale-[0.99] transition">
+          className="mt-2.5 mb-1.5 w-full py-2.5 rounded-xl bg-toss-blue text-white text-sm font-bold active:scale-[0.99] transition">
           📲 이 기기에서도 받기
         </button>
       )}
       {on && (
-        <div className="flex flex-wrap gap-1.5 mt-2.5">
+        <div className="flex flex-wrap gap-1.5 mt-2.5 pb-1.5">
           {PUSH_KINDS.map(([k, label]) => {
             const active = !mute.includes(k);
             return (
@@ -390,7 +390,7 @@ function ThemeRow() {
   usePref("theme");
   const pref: ThemePref = getThemePref();
   return (
-    <div id="themeRow" className="flex items-center justify-between gap-3 px-4 py-3.5 rounded-2xl bg-toss-bg">
+    <div id="themeRow" className="flex items-center justify-between gap-3 px-4 py-1.5 rounded-2xl bg-toss-bg">
       <div className="min-w-0">
         <p className="text-sm font-bold text-toss-text">🌙 화면 모드</p>
       </div>
