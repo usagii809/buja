@@ -42,13 +42,37 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
   const timer = useRef<number>();
   const [pending, setPending] = useState<(ConfirmOptions & { choices?: Choice[]; resolve: (v: boolean | string | null) => void }) | null>(null);
 
-  const toast = useCallback((message: string, action?: ToastAction) => {
+  // 버튼 달린 알림(되돌리기 등)이 떠 있는 동안 버튼 없는 알림은 기다렸다가 뒤에 보여요.
+  // 바로 덮으면 버튼까지 사라져서, 지운 순간 뜨는 '🏆 무지출 최장 기록 경신!'에 되돌리기가 먹혔어요 (v3.1.117)
+  const actionShowing = useRef(false);
+  const waiting = useRef<string | null>(null);
+  const show = useCallback((message: string, action: ToastAction | null) => {
     setToastMsg(message);
-    setToastAction(action ?? null);
+    setToastAction(action);
     setToastVisible(true);
+    actionShowing.current = !!action;
     window.clearTimeout(timer.current);
     // 읽을 시간: 짧은 말 3초 · 긴 말은 글자 수만큼 조금 더 (최대 5초) · 되돌리기 같은 버튼이 있으면 6초 (v3.1.112 · 2.4초는 읽기 전에 사라졌어요)
-    timer.current = window.setTimeout(() => { setToastVisible(false); setToastAction(null); }, action ? 6000 : Math.min(5000, 3000 + message.length * 40));
+    timer.current = window.setTimeout(() => {
+      actionShowing.current = false;
+      const next = waiting.current;
+      waiting.current = null;
+      if (next) { show(next, null); return; }
+      setToastVisible(false); setToastAction(null);
+    }, action ? 6000 : Math.min(5000, 3000 + message.length * 40));
+  }, []);
+  const toast = useCallback((message: string, action?: ToastAction) => {
+    if (!action && actionShowing.current) { waiting.current = message; return; }
+    waiting.current = null;
+    show(message, action ?? null);
+  }, [show]);
+  /** 알림 버튼을 누르면: 기다리던 알림은 버려요 (되돌린 뒤엔 맞지 않는 말일 수 있어서) */
+  const pressAction = useCallback((a: ToastAction) => {
+    window.clearTimeout(timer.current);
+    actionShowing.current = false;
+    waiting.current = null;
+    setToastVisible(false); setToastAction(null);
+    a.onClick();
   }, []);
 
   const confirm = useCallback((opts: ConfirmOptions) => new Promise<boolean>((resolve) => setPending({ ...opts, resolve: (v) => resolve(v === true) })), []);
@@ -111,7 +135,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
         <div className="flex items-center gap-3 px-4 py-2.5 rounded-2xl bg-gray-900/90 text-white text-sm font-semibold shadow-lg whitespace-nowrap">
           {toastMsg}
           {toastAction && (
-            <button type="button" onClick={() => { const a = toastAction; setToastVisible(false); setToastAction(null); a.onClick(); }}
+            <button type="button" onClick={() => pressAction(toastAction)}
               className="toast-action pointer-events-auto -my-1 px-2.5 py-1 rounded-lg bg-white/15 text-amber-300 font-bold active:scale-95 transition">
               {toastAction.label}
             </button>

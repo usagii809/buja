@@ -19,6 +19,10 @@ export const PATCH_KIND_LABEL: Record<PatchKind, string> = { add: "추가", chan
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.1.117", date: "2026-12-20",
+    items: [{ kind: "change", text: "기록을 지운 뒤 다른 알림이 떠도 되돌리기 버튼이 사라지지 않아요" }],
+  },
+  {
     version: "3.1.116", date: "2026-12-20", title: "📋 업데이트 내역",
     items: [{ kind: "add", text: "나 탭에서 버전마다 바뀐 점을 볼 수 있어요" }],
   },
