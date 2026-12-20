@@ -19,6 +19,12 @@ export const PATCH_KIND_LABEL: Record<PatchKind, string> = { add: "추가", chan
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.2.124", date: "2026-12-20", title: "🌱 앱 아이콘",
+    items: [
+      { kind: "change", text: "앱 아이콘을 다듬었어요: 새싹 모양 · 반짝이는 동전 · 원화 표시 (아이폰은 홈 화면 앱을 지우고 다시 추가하면 보여요)" }
+    ]
+  },
+  {
     version: "3.2.123", date: "2026-12-20", title: "💵 들어온 돈",
     items: [
       { kind: "add", text: "보너스처럼 따로 들어온 돈을 기록할 수 있어요 (＋ › 들어온 돈 · 누가 받았는지 태형/경은)" },
