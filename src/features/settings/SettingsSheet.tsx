@@ -148,9 +148,10 @@ export function SettingsSheet({ uid, me, nameLocked, email, ym, txs, defaultBudg
     try { await signOut(auth); toast("로그아웃했어요. 또 만나요 👋"); } catch { toast("로그아웃하지 못했어요"); }
   };
 
+  // 숫자만 (설명은 빼요 · 12/20 태형)
   const recurringSub = rules.length
-    ? `${rules.length}개 등록됨 · 매달 ${formatShort(rules.reduce((s, r) => s + (Number(r.amount) || 0), 0))}`
-    : "통신비·구독료처럼 매달 나가는 돈을 알아서 기록하고 고정지출로 계산해요";
+    ? `${rules.length}개 · 매달 ${formatShort(rules.reduce((s, r) => s + (Number(r.amount) || 0), 0))}`
+    : "";
 
   const item = "w-full py-3 px-4 rounded-2xl bg-toss-bg hover:bg-gray-200/70 text-left flex items-center justify-between transition";
   const logoutBtn = <button type="button" onClick={logout} className="w-full py-3 rounded-2xl bg-red-50 hover:bg-red-100 text-toss-red text-sm font-bold transition">로그아웃</button>;
@@ -166,7 +167,6 @@ export function SettingsSheet({ uid, me, nameLocked, email, ym, txs, defaultBudg
             {nameLocked && me?.name ? (
               <>
                 <p className="text-lg font-bold text-toss-text">{me.name}</p>
-                <p className="text-xs text-toss-sub">사진을 눌러서 프로필 사진을 바꿔요</p>
               </>
             ) : (
               <>
@@ -201,7 +201,7 @@ export function SettingsSheet({ uid, me, nameLocked, email, ym, txs, defaultBudg
         <button type="button" id="openRecurringBtn" onClick={onOpenRecurring} className={`${item} !bg-toss-blueLight`}>
           <div>
             <p className="text-sm font-bold text-toss-text">🔁 정기 결제</p>
-            <p className="text-xs text-toss-sub">{recurringSub}</p>
+            {recurringSub && <p className="text-xs text-toss-sub">{recurringSub}</p>}
           </div>
           <span className="text-sm font-bold text-toss-blue">→</span>
         </button>
@@ -210,28 +210,24 @@ export function SettingsSheet({ uid, me, nameLocked, email, ym, txs, defaultBudg
         <button type="button" id="openCategoriesBtn" onClick={onOpenCategories} className={item}>
           <div>
             <p className="text-sm font-bold text-toss-text">🏷️ 카테고리 관리</p>
-            <p className="text-xs text-toss-sub">반려동물 · 병원비처럼 항목을 추가하거나 숨겨요</p>
           </div>
           <span className="text-sm font-bold text-toss-blue">→</span>
         </button>
         <button type="button" onClick={exportCsv} className={item}>
           <div>
             <p className="text-sm font-bold text-toss-text">이번 달 내역 엑셀로 받기</p>
-            <p className="text-xs text-toss-sub">CSV 파일이라 엑셀·구글 시트에서 바로 열려요</p>
           </div>
           <span className="text-sm font-bold text-toss-blue">CSV</span>
         </button>
         <button type="button" onClick={exportJson} className={item}>
           <div>
             <p className="text-sm font-bold text-toss-text">전체 백업하기</p>
-            <p className="text-xs text-toss-sub">예산·기록·목표·정산·복권·프로필·카테고리까지 파일 하나로</p>
           </div>
           <span className="text-sm font-bold text-toss-blue">백업</span>
         </button>
         <button type="button" onClick={() => fileRef.current?.click()} className={item}>
           <div>
             <p className="text-sm font-bold text-toss-text">백업 불러오기</p>
-            <p className="text-xs text-toss-sub">여러 번 불러와도 기록이 중복되지 않아요</p>
           </div>
           <span className="text-sm font-bold text-toss-green">복원</span>
         </button>
@@ -241,7 +237,6 @@ export function SettingsSheet({ uid, me, nameLocked, email, ym, txs, defaultBudg
           <button type="button" id="openPatchNotesBtn" onClick={onOpenPatchNotes} className={item}>
             <div>
               <p className="text-sm font-bold text-toss-text">📋 업데이트 내역</p>
-              <p className="text-xs text-toss-sub">버전마다 추가 · 변경 · 삭제된 것</p>
             </div>
             <span className="text-sm font-bold text-toss-blue">→</span>
           </button>
@@ -345,11 +340,11 @@ function NotifyRow({ uid }: { uid: string }) {
 
   const where = devices.length ? `${devices.map((d) => d.device + (d.here ? "(이 기기)" : "")).join(" · ")}에서 받아요` : "";
   const sub = !pushReady() ? "알림 서버를 연결하면 켤 수 있어요"
-    : !on ? "상대 소식을 알림으로 받아요 · 켜고 끄면 폰 · 웹 같이 바뀌어요"
+    : !on ? ""
     : support === "install" ? `켜져 있어요 · 이 아이폰은 Safari 공유 → '홈 화면에 추가'한 앱에서 받을 수 있어요${where ? ` · ${where}` : ""}`
     : support === "unsupported" ? `켜져 있어요 · 이 브라우저는 알림을 못 받아요${where ? ` · ${where}` : ""}`
     : denied ? "켜져 있어요 · 이 기기는 알림이 막혀 있어요 (기기 설정 → 알림에서 '부자 가계부' 켜기)"
-    : where || "상대가 기록하거나 반응하면 바로 알려줘요";
+    : where;
   const needHere = on && here === false && support === "ok" && !denied;
 
   return (
@@ -357,7 +352,7 @@ function NotifyRow({ uid }: { uid: string }) {
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
           <p className="text-sm font-bold text-toss-text">🔔 알림</p>
-          <p className="notify-sub text-xs text-toss-sub">{sub}</p>
+          {sub && <p className="notify-sub text-xs text-toss-sub">{sub}</p>}
         </div>
         {pushReady() && here !== null && (
           <button type="button" role="switch" aria-checked={on} aria-label="알림 받기" onClick={toggle} disabled={busy}
@@ -398,7 +393,6 @@ function ThemeRow() {
     <div id="themeRow" className="flex items-center justify-between gap-3 px-4 py-3.5 rounded-2xl bg-toss-bg">
       <div className="min-w-0">
         <p className="text-sm font-bold text-toss-text">🌙 화면 모드</p>
-        <p className="text-xs text-toss-sub">폰 · 웹 똑같이 바뀌어요</p>
       </div>
       <Segmented options={[["light", "밝게"], ["dark", "어둡게"]]} value={pref}
         onChange={(v) => setThemePref(v)} />
