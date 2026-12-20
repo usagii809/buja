@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 부자 파비콘 (브라우저 탭). design/app-icon.svg와 같은 그림, 모서리만 둥글게. design/make-icons.sh가 public/favicon.svg로 복사해요 -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#4B92FE"/>
+      <stop offset="1" stop-color="#1B64DA"/>
+    </linearGradient>
+    <radialGradient id="face" cx="0.38" cy="0.3" r="0.8">
+      <stop offset="0" stop-color="#FFE48A"/>
+      <stop offset="0.55" stop-color="#FFC83D"/>
+      <stop offset="1" stop-color="#F2AE22"/>
+    </radialGradient>
+    <linearGradient id="edge" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#C9820A"/>
+      <stop offset="0.3" stop-color="#F0AE2A"/>
+      <stop offset="0.55" stop-color="#E39B12"/>
+      <stop offset="1" stop-color="#B8740A"/>
+    </linearGradient>
+  </defs>
+  <rect width="100" height="100" rx="22" fill="url(#bg)"/>
+  <!-- 새싹 (A안): 줄기 · 왼잎 · 오른잎 · 잎맥 -->
+  <g transform="translate(50 60) scale(1.12) translate(-50 -56)">
+    <path d="M50 58 C50 46 49 39 50 30" fill="none" stroke="#E9FFF5" stroke-width="3.6" stroke-linecap="round"/>
+    <path d="M49.5 41 C40 43 30 38 27 27 C37 24 47 29 49.5 41 Z" fill="#E9FFF5"/>
+    <path d="M50.5 36 C53 24 63 18 74 20 C72 31 62 37 50.5 36 Z" fill="#9EEBC4"/>
+    <g fill="none" stroke-linecap="round" stroke-width="1.3">
+      <path d="M47 39.5 C41 37 35 33 31 28.5" stroke="#B5E8CE"/>
+      <path d="M53 34 C59 30 65 26 70.5 22" stroke="#6FD3A3"/>
+    </g>
+  </g>
+  <!-- 동전: 광택 (윗면 빛 번짐 · 옆면 그라데이션 · 하이라이트 · 반짝) -->
+  <path d="M21 68.3 V73.8 A29.3 11.7 0 0 0 79.6 73.8 V68.3" fill="url(#edge)"/>
+  <ellipse cx="50.3" cy="68.3" rx="29.3" ry="11.7" fill="url(#face)"/>
+  <ellipse cx="50.3" cy="68.3" rx="29.3" ry="11.7" fill="none" stroke="#FFE7A3" stroke-width="0.8" opacity="0.9"/>
+  <ellipse cx="50.3" cy="68.3" rx="22" ry="8.2" fill="none" stroke="#E5A520" stroke-width="1.6"/>
+  <path d="M28.6 69.4 A22 8.2 0 0 1 72.3 67.2" fill="none" stroke="#FFF3C9" stroke-width="0.7" opacity="0.8"/>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <g stroke="#FFE59A" stroke-width="1.5" transform="translate(0 0.6)">
+      <path d="M46 63.5 L47.9 72.5 L50.3 66.2 L52.7 72.5 L54.6 63.5"/><path d="M45.2 66.6 H55.4"/><path d="M45.7 69.2 H54.9"/>
+    </g>
+    <g stroke="#B97A08" stroke-width="1.5">
+      <path d="M46 63.5 L47.9 72.5 L50.3 66.2 L52.7 72.5 L54.6 63.5"/><path d="M45.2 66.6 H55.4"/><path d="M45.7 69.2 H54.9"/>
+    </g>
+  </g>
+  <path d="M27 63.2 C33 58.6 45 57.4 55 58" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" opacity="0.75"/>
+</svg>

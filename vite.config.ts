@@ -37,7 +37,7 @@ export default defineConfig({
     versionFile(),
     VitePWA({
       registerType: "autoUpdate",
-      includeAssets: ["apple-touch-icon.png"],
+      includeAssets: ["apple-touch-icon.png", "favicon.svg"],
       manifest: {
         name: "태형이와 경은이의 부자 되기 프로젝트",
         short_name: "부자 가계부",

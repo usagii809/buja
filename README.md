@@ -50,6 +50,7 @@ v2.0.1부터는 배포 번호(#)가 셋째 자리예요. v1은 React로 옮기�
 
 | 버전 | 날짜 | 내용 |
 |---|---|---|
+| v3.2.126 | 12/20 | 🔗 **파비콘 · 공유 미리보기도 새 아이콘**: 브라우저 탭 `favicon.svg`(모서리 둥근 판) · 카톡 · 문자 링크 미리보기 `og-image.png`(1200×630, og:image 등 메타 태그). 원본 `design/favicon.svg` · `design/og-image.svg`, 둘 다 `design/make-icons.sh`로 |
 | v3.2.125 | 12/20 | 📝 CLAUDE.md 할 일: 앱 아이콘 수정 끝 표시 · 아이콘 원본 · PNG 만드는 법 적어둠 (화면 그대로) |
 | v3.2.124 | 12/20 | 🌱 **앱 아이콘 다듬기**: 새싹은 줄기 살짝 휘고 잎맥 한 줄씩 · 동전은 광택(윗면 빛 번짐 · 옆면 그라데이션 · 하이라이트) · ₩는 가는 가로줄 두 개. 원본 `design/app-icon.svg` → `design/make-icons.sh`로 PNG · 안드로이드 maskable 아이콘 따로 (`icon-maskable-512.png`) |
 | v3.2.123 | 12/20 | 💵 **들어온 돈**: ＋ 창에 '들어온 돈' 탭(금액 · 날짜 · 무슨 돈 · 태형/경은). 그 달 💸 지출 가용 예산에 더하고(가용 예산 카드 한 줄 › 목록 · 고치기 · 지우기), 예상 저축액 · 성적표 저축률 · 정산 · 연간 결산 · 위젯은 기본 수입 + 들어온 돈 기준 · `inflows/{id}` |
@@ -260,7 +261,7 @@ e2e/                 가짜 DB로 화면을 띄워보는 테스트용 설정
 e2e/scripts/         가짜 DB 화면 점검 스크립트 (스모크 · 기능 · 읽기 양 · 오프라인 · 로딩 · 동시에 누르기) · GitHub Actions '화면 점검'에서도 돌아요
 .github/             파일 위치 확인(check-layout.mjs) · 배포(workflows/deploy.yml: 파일 위치 확인 → 테스트 → 빌드 → 배포) · 화면 점검(workflows/screen-check.yml)
 worker/              🔔 알림 서버 (Cloudflare Workers에 붙여넣는 파일 하나)
-design/              🎨 앱 아이콘 원본 (app-icon.svg · maskable) · PNG 만들기 (make-icons.sh → public/ 아이콘들)
+design/              🎨 앱 아이콘 원본 (app-icon.svg · maskable · favicon · og-image 공유 미리보기) · PNG 만들기 (make-icons.sh → public/ 아이콘들)
 public/push-sw.js    🔔 알림 받기 · 누르면 같이 보기 열기 (서비스 워커)
 ```
 
