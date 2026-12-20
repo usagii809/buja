@@ -43,8 +43,8 @@ export function AllowanceCard({ budget, s, period, txs, onOpenCategory, onOpenAl
   const segmented = !isPast && <Segmented<AvailableMode> options={[["day", "하루"], ["week", "이번 주"], ["month", "이번 달"]]} value={mode} onChange={changeMode} />;
   return (
     <Card>
-      <div className="flex items-center justify-between mb-3">
-        <h2 className="text-base font-bold text-toss-text">{isPast ? "이 달은 마감됐어요" : TITLES[mode]}</h2>
+      <div className="flex items-center justify-between gap-2 mb-3">
+        <h2 className="text-base max-[359px]:text-sm font-bold text-toss-text whitespace-nowrap">{isPast ? "이 달은 마감됐어요" : TITLES[mode]}</h2>
         {segmented}
       </div>
 
@@ -112,12 +112,12 @@ function AllowanceBox({ title, a, mode, period, help, onHelp, blue, onOpen }: {
   return (
     <div className="relative">
     <Box {...(onOpen ? { type: "button" as const, onClick: onOpen, "aria-label": `${title.replace(/^\P{L}+/u, "").trim()} 쓴 내역 보기` } : {})}
-      className={`allowance block w-full h-full text-left rounded-2xl p-3.5 ${blue ? "bg-toss-blueLight/80" : "bg-toss-bg"} ${onOpen ? "active:scale-[0.98] transition" : ""}`}>
+      className={`allowance block w-full h-full text-left rounded-2xl p-3.5 max-[359px]:p-3 ${blue ? "bg-toss-blueLight/80" : "bg-toss-bg"} ${onOpen ? "active:scale-[0.98] transition" : ""}`}>
       <span className={`text-sm block pr-6 ${blue ? "font-semibold text-toss-blue" : "font-medium text-toss-sub"}`}>
         {title}
       </span>
       <span className="text-[11px] text-toss-sub block mt-0.5">{PERIOD_WORD[mode]} {mode === "month" ? "예산" : "기준"}</span>
-      <span className="text-lg font-bold num block text-toss-text leading-tight">{formatKRW(big)}</span>
+      <span className="text-lg max-[359px]:text-base font-bold num block text-toss-text leading-tight">{formatKRW(big)}</span>
       <div className="mt-2">
         <ProgressBar pct={pct} barClass={pct > 100 ? "bg-toss-red" : blue ? "bg-toss-blue" : "bg-gray-500"}
           marker={mode === "month" && !past ? period.elapsedPct : null} track={blue ? "bg-white/70" : "bg-white"} />

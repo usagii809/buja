@@ -19,6 +19,10 @@ export const PATCH_KIND_LABEL: Record<PatchKind, string> = { add: "추가", chan
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.1.122", date: "2026-12-20",
+    items: [{ kind: "change", text: "작은 화면(아이폰 SE 1세대)에서 맨 위 제목 · 가용 예산 · 예상 저축액이 한 줄에 들어가게 정리했어요" }],
+  },
+  {
     version: "3.1.121", date: "2026-12-20",
     items: [{ kind: "change", text: "오래된 달의 기록을 지우면 그 달 그래프 · 비교 · 연간 결산에도 바로 반영돼요" }],
   },

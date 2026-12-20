@@ -67,7 +67,7 @@ export function SavingsCard({ s, period, onEditBudget, onOpenVariable }: {
         </button>
       )}
 
-      <div className="flex items-center gap-4">
+      <div className="flex items-center gap-4 max-[359px]:gap-3">
         <Donut s={s} />
         <div className="flex-1 min-w-0">
           <div className="flex items-start justify-between gap-2">
@@ -77,7 +77,7 @@ export function SavingsCard({ s, period, onEditBudget, onOpenVariable }: {
               예산 설정
             </button>
           </div>
-          <p onClick={cycleUnit} className={`text-2xl font-bold num mt-0.5 truncate select-none cursor-default ${s.projectedSavings >= 0 ? "text-toss-blue" : "text-toss-red"}`}>
+          <p onClick={cycleUnit} className={`text-2xl max-[359px]:text-xl font-bold num mt-0.5 truncate select-none cursor-default ${s.projectedSavings >= 0 ? "text-toss-blue" : "text-toss-red"}`}>
             {unit < 0 || s.projectedSavings <= 0 ? formatKRW(s.projectedSavings) : inUnits(s.projectedSavings, unit)}
           </p>
           {gap.text && <p className={`text-xs mt-1 leading-snug ${gap.cls}`}>{gap.text}</p>}

@@ -71,7 +71,7 @@ export function Segmented<T extends string>({ options, value, onChange, size = "
       )}
       {options.map(([v, label]) => (
         <button key={v} type="button" data-seg onClick={() => onChange(v)} aria-pressed={v === value}
-          className={`relative ${size === "md" ? "px-3 py-1.5 text-sm" : "px-2.5 py-1 text-xs"} rounded-lg font-bold transition-colors ${v === value ? `text-toss-text ${pill ? "" : "bg-white shadow-sm"}` : "text-toss-sub"}`}>
+          className={`relative ${size === "md" ? "px-3 py-1.5 text-sm" : "px-2.5 max-[359px]:px-2 py-1 text-xs"} whitespace-nowrap rounded-lg font-bold transition-colors ${v === value ? `text-toss-text ${pill ? "" : "bg-white shadow-sm"}` : "text-toss-sub"}`}>
           {label}
         </button>
       ))}
