@@ -263,7 +263,7 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
         label: "되돌리기",
         onClick: () => {
           if (offlineBlocked()) return;
-          localFirst(deleteExpense(newId))
+          localFirst(deleteExpense({ id: newId, date: day }))
             .then(() => toast("환불을 취소했어요"))
             .catch(() => toast("되돌리지 못했어요. 다시 시도해 주세요"));
         }
@@ -332,7 +332,7 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
     if (!(await confirm({ title: "이 기록을 지울까요?", message: "지우면 둘 다 볼 수 없어요.", okText: "지우기" }))) return;
     try {
       quietNoSpendRecord();
-      const saved = await localFirst(deleteExpense(tx.id));
+      const saved = await localFirst(deleteExpense(tx));
       onClose();
       toast(saved === "queued" ? "지웠어요 (연결되면 반영돼요)" : "지웠어요", undoAction([tx]));
     } catch {

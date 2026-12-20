@@ -89,7 +89,8 @@ export function updateExpense(id: string, input: ExpenseInput, prev?: Pick<Trans
   batch.update(refs.transaction(id), { ...clean(rest), ...link, yearMonth: input.date.slice(0, 7), updatedAt: Date.now() });
   return batch.commit();
 }
-export const deleteExpense = (id: string) => deleteDoc(refs.transaction(id));
+/** 한 건 지우기도 '오래된 달 요약 낡음' 표시와 한 묶음으로 (따로 지우면 오래된 달 그래프 · 결산에 지운 금액이 남았어요 · v3.1.121) */
+export const deleteExpense = (t: Pick<Transaction, "id" | "date">) => deleteExpenses([t]);
 /** 지운 기록 되살리기 (같은 id · 같은 내용으로 다시 저장) */
 export function restoreExpenses(txs: Transaction[]) {
   const batch = writeBatch(db);
