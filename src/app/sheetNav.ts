@@ -13,6 +13,7 @@ export type SheetKind =
   | { type: "recurring" }
   | { type: "lottery" }
   | { type: "coupons" }
+  | { type: "patchNotes" }
   | { type: "feed"; lastSeen: number }
   | { type: "goal"; goalId: string | null; mode: "deposit" | "edit"; prefill?: number }
   /** 골라 본 내역: 항목(categories) 또는 하루(date) */

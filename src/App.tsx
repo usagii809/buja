@@ -359,7 +359,7 @@ function Dashboard({ user }: { user: User }) {
       {tab === "me" ? (
         <div className="pt-2">
           <SettingsSheet page uid={user.uid} me={me} toVersion={updateReady} nameLocked={!!emailName} email={user.email} ym={ym} txs={month.txs} defaultBudget={month.defaultBudget} rules={shared.recurring}
-            onOpenRecurring={openRecurring} onOpenCategories={() => setSheet({ type: "categories" })} onClose={() => setTab("home")} quick={quick} />
+            onOpenRecurring={openRecurring} onOpenCategories={() => setSheet({ type: "categories" })} onOpenPatchNotes={() => setSheet({ type: "patchNotes" })} onClose={() => setTab("home")} quick={quick} />
         </div>
       ) : (
       <div ref={monthRef}>

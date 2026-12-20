@@ -151,6 +151,16 @@ async def run(width, scheme):
             still = await pg.locator(".settings-page").count()==1
             return ("카테고리" in t1 and still) or f"{t1} still={still}"
         await step(f"[{tag}] 나 → 카테고리 관리 열고 닫기", cat_open())
+        async def patch_notes():
+            await tab("me")
+            await pg.click("#openPatchNotesBtn"); await pg.wait_for_timeout(400)
+            t1 = await pg.locator("[role=dialog] h3").first.inner_text()
+            n = await pg.locator("[role=dialog] .patch-notes section").count()
+            await pg.screenshot(path=os.path.join(OUT, f"{tag}_patchnotes.png"))
+            await close_all()
+            still = await pg.locator(".settings-page").count()==1
+            return ("업데이트 내역" in t1 and n > 0 and still) or f"{t1} n={n} still={still}"
+        await step(f"[{tag}] 나 → 업데이트 내역 열고 닫기", patch_notes())
         async def rec_back():
             await tab("me")
             await pg.locator("[data-quick=budget]").click(); await pg.wait_for_timeout(400)

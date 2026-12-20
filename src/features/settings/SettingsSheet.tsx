@@ -43,6 +43,8 @@ interface Props {
   rules: RecurringRule[];
   onOpenRecurring: () => void;
   onOpenCategories: () => void;
+  /** 📋 업데이트 내역 */
+  onOpenPatchNotes?: () => void;
   onClose: () => void;
   /** 🚀 바로 가기: 홈에서 스크롤해야 하던 일을 여기서 바로 */
   quick?: QuickAction[];
@@ -55,7 +57,7 @@ export interface QuickAction {
   run: () => void;
 }
 
-export function SettingsSheet({ uid, me, nameLocked, email, ym, txs, defaultBudget, rules, onOpenRecurring, onOpenCategories, onClose, toVersion, quick = [], page }: Props) {
+export function SettingsSheet({ uid, me, nameLocked, email, ym, txs, defaultBudget, rules, onOpenRecurring, onOpenCategories, onOpenPatchNotes, onClose, toVersion, quick = [], page }: Props) {
   // 🔴 빨간 점을 보고 들어왔으면 맨 아래 '지금 업데이트'로 바로 내려가요
   useEffect(() => {
     if (!toVersion) return;
@@ -235,6 +237,15 @@ export function SettingsSheet({ uid, me, nameLocked, email, ym, txs, defaultBudg
         </button>
         <input ref={fileRef} type="file" accept=".json,application/json" className="hidden"
           onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) importJson(f); }} />
+        {onOpenPatchNotes && (
+          <button type="button" id="openPatchNotesBtn" onClick={onOpenPatchNotes} className={item}>
+            <div>
+              <p className="text-sm font-bold text-toss-text">📋 업데이트 내역</p>
+              <p className="text-xs text-toss-sub">버전마다 추가 · 변경 · 삭제된 것</p>
+            </div>
+            <span className="text-sm font-bold text-toss-blue">→</span>
+          </button>
+        )}
         <VersionRow />
       </div>
   );

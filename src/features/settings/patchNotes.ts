@@ -1,0 +1,133 @@
+// 📋 업데이트 내역 (앱 '나' 탭 › 업데이트 내역 · v3.1.116)
+// README의 업데이트 내역은 개발 기록이라 자세해요. 여기엔 앱을 쓰는 사람이 보기 쉽게
+// "무엇이 추가 · 변경 · 삭제됐는지"만 짧게 적어요. 수치 · 코드 이름 · 내부 정리는 적지 않아요.
+// 버전을 올릴 때 화면에서 달라진 게 있으면 맨 위에 한 덩어리를 추가해요 (화면이 그대로면 안 적어도 돼요).
+
+export type PatchKind = "add" | "change" | "remove";
+
+export interface PatchNote {
+  /** package.json 버전 그대로 (예: "3.1.116") */
+  version: string;
+  /** "2026-12-20" */
+  date: string;
+  /** 한 줄 제목 (선택) */
+  title?: string;
+  items: { kind: PatchKind; text: string }[];
+}
+
+export const PATCH_KIND_LABEL: Record<PatchKind, string> = { add: "추가", change: "변경", remove: "삭제" };
+
+export const PATCH_NOTES: PatchNote[] = [
+  {
+    version: "3.1.116", date: "2026-12-20", title: "📋 업데이트 내역",
+    items: [{ kind: "add", text: "나 탭에서 버전마다 바뀐 점을 볼 수 있어요" }],
+  },
+  {
+    version: "3.1.115", date: "2026-12-20", title: "🎰 복권 확률 조정",
+    items: [
+      { kind: "change", text: "당첨 확률이 조금 낮아졌어요" },
+      { kind: "change", text: "💣 폭탄이 덜 나와요" },
+    ],
+  },
+  {
+    version: "3.1.114", date: "2026-12-16", title: "↩️ 같은 날 환불은 한 줄로",
+    items: [{ kind: "change", text: "같은 날 환불한 결제는 내역에서 한 줄로 보여요 (취소선 · 환불됨)" }],
+  },
+  {
+    version: "3.1.113", date: "2026-12-16",
+    items: [{ kind: "change", text: "새 기록 창 탭 이름을 '환불 기록'으로" }],
+  },
+  {
+    version: "3.1.112", date: "2026-12-16",
+    items: [{ kind: "change", text: "알림 메시지가 조금 더 오래 떠 있어요" }],
+  },
+  {
+    version: "3.1.111", date: "2026-12-16", title: "↩️ 환불 되돌리기",
+    items: [
+      { kind: "add", text: "환불 직후 알림에서 되돌리기" },
+      { kind: "add", text: "환불된 결제를 열면 '환불 취소' 버튼" },
+    ],
+  },
+  {
+    version: "3.1.110", date: "2026-12-16", title: "↩️ 환불은 결제에서",
+    items: [
+      { kind: "add", text: "결제 기록을 열면 '환불하기' 버튼 (전액 · 일부)" },
+      { kind: "add", text: "새 기록 창 위에 지출 기록 | 환불 기록" },
+      { kind: "remove", text: "기록 창의 '환불 · 취소로 돌려받은 돈이에요' 스위치" },
+    ],
+  },
+  {
+    version: "3.1.108", date: "2026-12-15",
+    items: [
+      { kind: "change", text: "화면 맨 아래 빈칸을 줄였어요" },
+      { kind: "change", text: "뒤로가기로 창을 닫을 때 앱이 꺼지던 문제 고침" },
+    ],
+  },
+  {
+    version: "3.1.107", date: "2026-12-15", title: "↕️ 묶음 넘어 옮기기",
+    items: [
+      { kind: "add", text: "카테고리 관리에서 항목을 다른 묶음으로 끌어서 옮겨요" },
+      { kind: "add", text: "묶음 순서도 끌어서 바꿔요" },
+    ],
+  },
+  {
+    version: "3.1.106", date: "2026-12-15", title: "✂️ 설명 줄이기",
+    items: [
+      { kind: "change", text: "화면엔 숫자 · 상태만, 설명은 ? 버튼 안으로" },
+      { kind: "remove", text: "'기록만' · '직접 추가' · '숨김' 꼬리표" },
+    ],
+  },
+  {
+    version: "3.1.104", date: "2026-12-15",
+    items: [
+      { kind: "add", text: "카테고리마다 '예산 없이 정기 결제만' 설정" },
+      { kind: "change", text: "홈 첫 칸 이름을 '💸 지출'로" },
+    ],
+  },
+  {
+    version: "3.1.103", date: "2026-12-15", title: "📦 묶음 예산",
+    items: [{ kind: "add", text: "묶음 단위로 예산을 잡고, 그 안 항목엔 세부 예산을 따로" }],
+  },
+  {
+    version: "3.0.102", date: "2026-12-15",
+    items: [{ kind: "add", text: "카테고리 관리에서도 끌어서 순서 바꾸기" }],
+  },
+  {
+    version: "3.0.100", date: "2026-12-15", title: "💪🍺 운동 · 금주 기록",
+    items: [
+      { kind: "change", text: "운동 · 금주는 날짜를 눌러 골라서 기록해요" },
+      { kind: "remove", text: "'오늘부터 시작' · 시작일 · 연속 며칠" },
+    ],
+  },
+  {
+    version: "3.0.96", date: "2026-12-15",
+    items: [{ kind: "add", text: "카테고리 색을 직접 골라요" }],
+  },
+  {
+    version: "3.0.95", date: "2026-12-15",
+    items: [{ kind: "add", text: "홈에 운동 · 금주 탭" }],
+  },
+  {
+    version: "3.0.93", date: "2026-12-14",
+    items: [{ kind: "add", text: "날짜가 지난 정기 결제를 추가할 때 이번 달 것도 바로 기록" }],
+  },
+  {
+    version: "3.0.92", date: "2026-12-14",
+    items: [{ kind: "add", text: "기본 예산 설정 (매달 따라가는 예산)" }],
+  },
+  {
+    version: "3.0.91", date: "2026-12-14",
+    items: [{ kind: "change", text: "경조사비는 경조사가 있는 달에만 예산을 적어요" }],
+  },
+  {
+    version: "3.0.89", date: "2026-12-14",
+    items: [{ kind: "add", text: "금액 · 항목을 누르면 어디서든 쓴 내역이 나와요" }],
+  },
+  {
+    version: "3.0.86", date: "2026-12-14", title: "🧭 아래 탭",
+    items: [
+      { kind: "add", text: "아래 탭 5칸: 홈 · 내역 · ＋ · 분석 · 나" },
+      { kind: "change", text: "긴 한 페이지 화면을 탭으로 나눴어요" },
+    ],
+  },
+];
