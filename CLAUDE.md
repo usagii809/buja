@@ -96,7 +96,7 @@
 ## 외부 설정 (레포 밖)
 
 - **Firebase 프로젝트:** `keth-buza-gogo`. 무료 요금제로 보고 읽기 양을 아껴요 (README "기록 읽기").
-  - 보안 규칙은 Firebase 콘솔에만 있어요. 새 컬렉션(`pushSubs`, `feedReactions`, `monthSummaries`, `inflows`(v3.2.123))이 허용되는지 **아직 확인 안 됐어요**.
+  - 보안 규칙은 Firebase 콘솔에만 있어요. `ledgers/shared_household/{document=**}`를 두 계정 uid에만 허용해서 새 컬렉션(`pushSubs`, `feedReactions`, `monthSummaries`, `inflows` …)도 저절로 허용돼요 (12/20 확인, v3.2.127). 그 밖의 경로는 막혀 있어요.
 - **알림 서버:** Cloudflare Worker `https://buja-push.wooth809.workers.dev` (코드: `worker/push-worker.js`, 대시보드에 붙여넣어 배포).
   - 설정값 이름은 README "알림 서버"에 있어요.
   - **VAPID 비밀키는 Cloudflare Secret에만 있어요. 레포에 넣지 마세요.** 공개키는 `src/lib/pushConfig.ts`에 있어요.
@@ -121,7 +121,7 @@ python3 e2e/scripts/monkey.py     # 🐒 마구 누르기 4×600번 (약 15분) 
 rm -rf e2e/dist                   # 끝나면 지우기 (커밋하지 않아요)
 ```
 
-가짜 DB 주소 옵션: `?bulk=150`(18개월치 기록 넣기), `?slow=2500`(처음 받는 데 2.5초). 그리고 `window.__store`, `window.__fire()`, `window.__reads`(읽은 수), `window.__offline`(서버 답 없음 흉내)을 쓸 수 있어요.
+가짜 DB 주소 옵션: `?bulk=150`(18개월치 기록 넣기), `?slow=2500`(처음 받는 데 2.5초). 그리고 `window.__store`, `window.__fire()`, `window.__reads`(읽은 수), `window.__offline`(서버 답 없음 흉내), `window.__pushes`(보낼 뻔한 알림 목록, 진짜 알림 서버는 안 불러요 · v3.2.128)를 쓸 수 있어요.
 
 ## 남은 일 · 아이디어 (급하지 않음)
 

@@ -157,6 +157,12 @@ export const pushSender = () => senderName || "상대";
  * 내 다른 기기에는 안 가요 · 상대가 그 종류를 꺼뒀으면 안 가요
  */
 export async function notifyPartner(msg: PushMessage) {
+  // 화면 점검(가짜 DB 빌드)에선 진짜 알림 서버를 부르지 않고 보낼 뻔한 알림만 모아둬요 (window.__pushes)
+  if (import.meta.env.MODE === "e2e") {
+    const w = window as unknown as { __pushes?: PushMessage[] };
+    (w.__pushes ||= []).push(msg);
+    return;
+  }
   if (!PUSH_WORKER_URL || !navigator.onLine) return;
   try {
     const token = await auth.currentUser?.getIdToken();
