@@ -2,10 +2,11 @@ import { useEffect, useMemo, useState } from "react";
 import { loadYearData } from "../../data/db";
 import { CATEGORY_MAP, GROUPS, normalizeCategory, normalizeSpender, type Budget } from "../../lib/categories";
 import { compactKRW, formatKRW, formatShort } from "../../lib/format";
-import { isGift, isHousehold, isVariable, type LotteryTicket, type Transaction } from "../../lib/types";
+import { isGift, isHousehold, isVariable, type Inflow, type LotteryTicket, type Transaction } from "../../lib/types";
 import { useFeedback } from "../../ui/feedback";
 import { Sheet } from "../../ui/Sheet";
 import { buildYearReport, type YearReport } from "./calc";
+import { inflowTotal } from "../inflow/calc";
 import { LoadingDots, Skeleton } from "../../ui/Loading";
 
 interface Props {
@@ -23,7 +24,7 @@ interface Props {
   onOpenTx?: (tx: Transaction) => void;
 }
 
-type Loaded = { year: number; txs: Transaction[]; months: Record<string, Budget>; tickets: LotteryTicket[] };
+type Loaded = { year: number; txs: Transaction[]; months: Record<string, Budget>; tickets: LotteryTicket[]; inflows?: Inflow[] };
 
 export function YearSheet({ initialYear, now, defaultBudget, noSpendStart, firstYear, onOpenMonth, onClose, onOpenList, onOpenTx }: Props) {
   const { toast } = useFeedback();
@@ -45,7 +46,9 @@ export function YearSheet({ initialYear, now, defaultBudget, noSpendStart, first
     if (!data || data.year !== year) return null;
     // 월 예산이 따로 없으면 기본 예산 (앱 화면과 같은 규칙)
     const budgetOf = (ym: string) => (data.months[ym] ? { ...defaultBudget, ...data.months[ym] } : defaultBudget);
-    return buildYearReport(year, data.txs, budgetOf, now, noSpendStart, data.tickets);
+    // 💵 달마다 들어온 돈 (모은 돈 · 저축률 기준에 더해요)
+    const inflowOf = (ym: string) => inflowTotal((data.inflows || []).filter((x) => x.yearMonth === ym));
+    return buildYearReport(year, data.txs, budgetOf, now, noSpendStart, data.tickets, inflowOf);
   }, [data, year, defaultBudget, now, noSpendStart]);
 
   const share = async () => {

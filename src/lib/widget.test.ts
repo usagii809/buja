@@ -28,13 +28,16 @@ const def = { v29: true, income: 4000000, fixedLoan: 500000, fixedMaintenance: 2
 // v3.1 전에 저장한 그 달 예산 (항목은 다 있고 grp_ 없음)
 const oldMonth = { v29: true, income: 4000000, fixedLoan: 500000, fixedMaintenance: 200000, fixedEvents: 0, foodIngredients: 450000, foodDining: 300000, foodCafe: 100000, livingTelecom: 0, livingTransport: 150000, livingOther: 200000, livingEvents: 0, livingReserve: 0, essentialConsumables: 0, essentialClothing: 0 };
 
-const cases: { name: string; cfg: CategoryConfig; month: Record<string, number | boolean> | null; txs: Transaction[] }[] = [
+const cases: { name: string; cfg: CategoryConfig; month: Record<string, number | boolean> | null; txs: Transaction[]; inflows?: number[] }[] = [
   { name: "묶음 예산 안 (교통비 넘침 · 예비비 8만)", cfg, month: null, txs: [T("a", 2, "foodIngredients", 152000), T("b", 3, "livingTransport", 180000), T("c", 4, "livingOther", 60000), T("d", 5, "livingTelecom", 12000), T("e", 6, "c_hosp1", 50000), T("f", 7, "c_soc01", 30000)] },
   { name: "묶음 넘침 · 경조사비 · 정기 결제 · 회사 돈 · 상품권 · 환불", cfg, month: { ...def, livingEvents: 300000, grp_LIVING: 400000 },
     txs: [T("b", 3, "livingTransport", 300000), T("c", 4, "livingOther", 250000), T("g", 8, "livingEvents", 500000), T("e", 6, "c_hosp1", 150000), T("r", 1, "livingTelecom", 27500, { auto: true }),
       T("s", 9, "c_sub01", 13500, { auto: true }), T("h", 10, "foodDining", 12000, { company: true }), T("i", 11, "foodCafe", 6000, { gift: true }), T("j", 12, "foodDining", 28000), T("k", 12, "foodDining", -8000)] },
   { name: "v3.1 전에 저장한 그 달 예산 (기본 예산의 묶음 예산이 안 새요)", cfg: {}, month: oldMonth, txs: [T("b", 3, "livingTransport", 180000), T("c", 4, "livingOther", 60000)] },
-  { name: "묶음 예산 없이 (예전 방식)", cfg: {}, month: null, txs: [T("a", 2, "foodIngredients", 500000), T("b", 3, "livingOther", 10000)] }
+  { name: "묶음 예산 없이 (예전 방식)", cfg: {}, month: null, txs: [T("a", 2, "foodIngredients", 500000), T("b", 3, "livingOther", 10000)] },
+  // 💵 들어온 돈 (v3.2.123): 가용 예산에 더하고, 넘친 만큼 먼저 메워요
+  { name: "💵 들어온 돈 · 예산 안", cfg, month: null, txs: [T("a", 2, "foodIngredients", 152000)], inflows: [500000, 300000] },
+  { name: "💵 들어온 돈 · 넘친 만큼 메우기", cfg, month: { ...def, grp_LIVING: 400000 }, txs: [T("b", 3, "livingTransport", 600000), T("c", 4, "foodDining", 500000)], inflows: [200000] }
 ];
 
 describe("📱 위젯 ↔ 앱 같은 숫자", () => {
@@ -44,8 +47,9 @@ describe("📱 위젯 ↔ 앱 같은 숫자", () => {
     const base = c.name.includes("예전 방식") ? { ...def, grp_LIVING: 0, grp_EXTRA: 0 } : def;
     const dflt = asDefaultBudget(normalizeBudget(base));
     const budget = c.month ? { ...dflt, ...normalizeBudget(c.month) } : dflt;
-    const app = computeSummary(budget, c.txs.filter(isHousehold), getPeriodInfo(ym, now), 0);
-    const w = summarize({ defaultBudget: base, monthBudget: c.month, catConfig: c.cfg, txs: c.txs, goals: [], rules: [] }, now);
+    const inflows = (c.inflows || []).map((amount, i) => ({ id: `in${i}`, date: `${ym}-10`, yearMonth: ym, amount, who: "태형" }));
+    const app = computeSummary(budget, c.txs.filter(isHousehold), getPeriodInfo(ym, now), 0, inflows.reduce((s, x) => s + x.amount, 0));
+    const w = summarize({ defaultBudget: base, monthBudget: c.month, catConfig: c.cfg, txs: c.txs, goals: [], rules: [], inflows }, now);
     expect({ 예산: w.varBudget, 쓴돈: w.spent, 계획저축: w.plannedSavings, 예상저축: w.projectedSavings })
       .toEqual({ 예산: app.paceBudget, 쓴돈: app.paceSpent, 계획저축: app.plannedSavings, 예상저축: app.projectedSavings });
   });

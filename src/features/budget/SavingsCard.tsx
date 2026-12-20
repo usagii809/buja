@@ -7,12 +7,12 @@ import type { Summary } from "./calc";
 
 const CIRC = 2 * Math.PI * 38;
 
-/** 도넛: 저축 + 변동지출 + 고정지출 = 월수입 */
+/** 도넛: 저축 + 변동지출 + 고정지출 = 월수입 (+ 💵 들어온 돈) */
 function Donut({ s }: { s: Summary }) {
   const sav = Math.max(0, s.projectedSavings);
   const liv = Math.max(0, s.projectedVariable);
   const fix = Math.max(0, s.fixedTotal);
-  const base = Math.max(s.income, sav + liv + fix);
+  const base = Math.max(s.totalIncome, sav + liv + fix);
   const len = (v: number) => (base > 0 ? (v / base) * CIRC : 0);
   const segs = [
     { color: "#3182F6", len: len(sav), offset: 0 },
@@ -48,8 +48,10 @@ function gapMessage(s: Summary, period: PeriodInfo): { text: string; cls: string
   return { text: period.state === "past" ? "계획한 만큼 딱 모았어요 👏" : "계획대로 가는 중 · 아낀 만큼 더 쌓여요", cls: "font-medium text-toss-sub" };
 }
 
-export function SavingsCard({ s, period, onEditBudget, onOpenVariable }: {
+export function SavingsCard({ s, period, onEditBudget, onOpenVariable, onOpenInflows }: {
   s: Summary; period: PeriodInfo; onEditBudget: () => void;
+  /** 💵 들어온 돈 줄 → 그 달 들어온 돈 목록 */
+  onOpenInflows?: () => void;
   /** 🧾 변동지출 줄 → 이 달 변동지출 내역 (고정지출 줄은 예산 설정에서 대출금 · 관리비 · 정기 결제를 봐요) */
   onOpenVariable?: () => void;
 }) {
@@ -93,6 +95,12 @@ export function SavingsCard({ s, period, onEditBudget, onOpenVariable }: {
           <span className="text-toss-sub font-medium">월수입 (세후)</span>
           <span className="font-semibold text-toss-sub num">{formatKRW(s.income)}</span>
         </div>
+        {s.inflow > 0 && (
+          <button type="button" onClick={onOpenInflows} className="savings-inflow w-full flex items-center justify-between text-xs text-left rounded-lg -mx-1 px-1 active:bg-toss-bg transition">
+            <span className="text-toss-sub font-medium">💵 들어온 돈</span>
+            <span className="font-semibold text-toss-green num">+{formatKRW(s.inflow)}{onOpenInflows && <span className="text-toss-sub"> ›</span>}</span>
+          </button>
+        )}
       </div>
     </Card>
   );

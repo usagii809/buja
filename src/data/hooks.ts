@@ -4,9 +4,9 @@ import { useEffect, useMemo, useState } from "react";
 import { auth } from "../lib/firebase";
 import { applyCategoryConfig, getCategoryVersion, asDefaultBudget, normalizeBudget, ZERO_BUDGET, type Budget } from "../lib/categories";
 import { shiftMonth } from "../lib/dates";
-import type { Goal, LotteryTicket, Profile, Reaction, RecurringRule, Settlement, Transaction } from "../lib/types";
+import type { Goal, Inflow, LotteryTicket, Profile, Reaction, RecurringRule, Settlement, Transaction } from "../lib/types";
 import type { StreakRecord } from "../features/noSpend/calc";
-import { couponQuery, FEED_DAYS, historyQuery, historyStart, loadFirstRecordDate, loadMonthTransactions, loadOldMonth, lotteryQuery, monthQuery, refs, saveMonthSummary, withId } from "./db";
+import { couponQuery, FEED_DAYS, inflowMonthQuery, historyQuery, historyStart, loadFirstRecordDate, loadMonthTransactions, loadOldMonth, lotteryQuery, monthQuery, refs, saveMonthSummary, withId } from "./db";
 
 /** undefined = 확인 중, null = 로그아웃 */
 export function useAuthUser() {
@@ -255,4 +255,23 @@ export function useSettlement(ym: string) {
     return () => { u1(); u2(); };
   }, [ym]);
   return { settlement, loaded, override };
+}
+
+/**
+ * 💵 그 달 들어온 돈 (보너스 · 성과급 · v3.2.123). 달마다 몇 건이라 실시간으로 받아요
+ * 못 읽으면(규칙 · 인터넷) 빈 목록 그대로 · 예산 계산은 들어온 돈 없이
+ */
+export function useInflows(ym: string) {
+  const [list, setList] = useState<Inflow[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    setList([]);
+    setLoaded(false);
+    return onSnapshot(inflowMonthQuery(ym), (snap) => {
+      setList(snap.docs.map((d) => withId<Inflow>(d.id, d.data()))
+        .sort((a, b) => (a.date !== b.date ? b.date.localeCompare(a.date) : (b.createdAt || 0) - (a.createdAt || 0))));
+      setLoaded(true);
+    }, (err) => { console.warn("들어온 돈 구독 참고:", err); setLoaded(true); });
+  }, [ym]);
+  return { list, loaded };
 }

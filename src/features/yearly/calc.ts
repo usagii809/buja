@@ -58,7 +58,9 @@ export function buildYearReport(
   budgetOfMonth: (ym: string) => Budget,
   now = new Date(),
   noSpendStart: string | null = null,
-  tickets: LotteryTicket[] = []
+  tickets: LotteryTicket[] = [],
+  /** 💵 달 → 그 달 들어온 돈 (보너스 · 성과급) */
+  inflowOf: (ym: string) => number = () => 0
 ): YearReport {
   const y = String(year);
   const inYear = txs.filter((t) => String(t.date || "").startsWith(y + "-"));
@@ -70,7 +72,7 @@ export function buildYearReport(
     const ym = `${y}-${String(i + 1).padStart(2, "0")}`;
     const list = household.filter((t) => t.date.startsWith(ym));
     const period = getPeriodInfo(ym, now);
-    const s = computeSummary(budgetOfMonth(ym), list, period);
+    const s = computeSummary(budgetOfMonth(ym), list, period, 0, inflowOf(ym));
     const done = period.state === "past";
     return {
       ym,

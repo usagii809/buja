@@ -43,7 +43,12 @@ export function getStatus(spent: number, budget: number, period: PeriodInfo, pac
 }
 
 export interface Summary {
+  /** 기본 수입 (예산 설정의 한 달 수입 · 세후) */
   income: number;
+  /** 💵 그 달 들어온 돈 (보너스 · 성과급 · v3.2.123): 가용 예산(💸 지출 칸)에 더해요 */
+  inflow: number;
+  /** 기본 수입 + 들어온 돈 (예상 저축액 · 저축률 기준) */
+  totalIncome: number;
   /** 고정지출 = 예산 설정의 고정지출 + 🔁 정기 결제 */
   fixedTotal: number;
   /** 예산 설정에 적은 고정지출 (대출금 · 관리비 …) */
@@ -53,7 +58,7 @@ export interface Summary {
   usage: Usage;
   totalVariableBudget: number;
   totalVariableSpent: number;
-  /** ✉️ 가용 예산 · 한마디용: 변동지출에서 경조사비를 뺀 예산 · 쓴 돈 */
+  /** ✉️ 가용 예산 · 한마디용: 변동지출에서 경조사비를 뺀 예산(+ 💵 들어온 돈) · 쓴 돈 */
   paceBudget: number;
   paceSpent: number;
   /** 진행 중인 달: 항목마다 max(예산, 실제) / 끝난 달: 실제 지출 */
@@ -73,10 +78,13 @@ export interface Summary {
 /**
  * @param txs 그 달 가계부 기록 (정기 결제 포함 · 2026년 12월부터 정기 결제는 고정지출로 따로 셈)
  * @param pendingRecurring 이번 달 아직 안 나간 정기 결제 합계 (진행 중인 달 · 다음 달 화면에서만)
+ * @param inflow 💵 그 달 들어온 돈 합계 (보너스 · 성과급): 가용 예산에 더하고, 저축률은 기본 수입 + 들어온 돈 기준
  */
-export function computeSummary(budget: Budget, txs: Transaction[], period: PeriodInfo, pendingRecurring = 0): Summary {
+export function computeSummary(budget: Budget, txs: Transaction[], period: PeriodInfo, pendingRecurring = 0, inflow = 0): Summary {
   const usage = sumByCategory(txs);
   const income = budget.income;
+  const extra = Math.max(0, Number(inflow) || 0);
+  const totalIncome = income + extra;
   const fixedBudget = fixedTotalOf(budget);
   const posted = txs.filter(isFixedRecurring).reduce((s, t) => s + (Number(t.amount) || 0), 0);
   const recurring = posted + (recurringIsFixed(period.key) && period.state !== "past" ? pendingRecurring : 0);
@@ -90,15 +98,26 @@ export function computeSummary(budget: Budget, txs: Transaction[], period: Perio
   // 📦 묶음 예산이 있는 묶음은 묶음 단위로: 한 항목이 넘쳐도 묶음 안에서 메워져요
   const plans = groupPlansOf(budget);
   const inPlan = new Set(plans.flatMap((p) => p.units));
-  const projectedVariable = period.state === "past"
-    ? CATEGORIES.reduce((s, c) => s + usage[c.key], 0)
-    : plans.reduce((s, p) => s + Math.max(p.budget, groupSpentOf(usage, p)), 0)
-      + CATEGORIES.reduce((s, c) => {
-        if (isReserveMember(c.key) || inPlan.has(c.key)) return s;
-        return s + Math.max(budgetOf(budget, c.key), pooledSpent(usage, c.key));
-      }, 0);
+  // 진행 중인 달: 묶음 · 항목마다 max(예산, 쓴 돈), 예산을 넘은 만큼(over)은 💵 들어온 돈이 먼저 메워줘요.
+  // 들어온 돈은 가용 예산에 더했으니 다 쓸 거라고 보고(계획 저축은 그대로), 남은 만큼은 달이 끝나면 저축으로 잡혀요
+  let projectedVariable: number;
+  if (period.state === "past") {
+    projectedVariable = CATEGORIES.reduce((s, c) => s + usage[c.key], 0);
+  } else {
+    let unitBudget = 0;
+    let unitMax = 0;
+    plans.forEach((p) => { unitBudget += p.budget; unitMax += Math.max(p.budget, groupSpentOf(usage, p)); });
+    CATEGORIES.forEach((c) => {
+      if (isReserveMember(c.key) || inPlan.has(c.key)) return;
+      const b = budgetOf(budget, c.key);
+      unitBudget += b;
+      unitMax += Math.max(b, pooledSpent(usage, c.key));
+    });
+    const over = unitMax - unitBudget;
+    projectedVariable = unitMax + Math.max(0, extra - over);
+  }
   const plannedSavings = income - fixedTotal - totalVariableBudget;
-  const projectedSavings = income - fixedTotal - projectedVariable;
+  const projectedSavings = totalIncome - fixedTotal - projectedVariable;
 
   // 오늘 위치 비교('빨라요')는 '조금씩 자주' 항목만. 📦 묶음 나머지를 쓰는 항목은 가끔 쓰는 항목과 섞여서 빼요
   const onRemainder = new Set(plans.flatMap((p) => p.remainderKeys));
@@ -107,24 +126,26 @@ export function computeSummary(budget: Budget, txs: Transaction[], period: Perio
   const pacedSpent = paced.reduce((s, c) => s + usage[c.key], 0);
 
   let livingHex = "#00B37E";
-  if (totalVariableBudget > 0 && totalVariableSpent > totalVariableBudget) livingHex = STATUS.over.hex;
+  if (totalVariableBudget + extra > 0 && totalVariableSpent > totalVariableBudget + extra) livingHex = STATUS.over.hex;
   else if (getStatus(pacedSpent, pacedBudget, period, true) === STATUS.fast) livingHex = STATUS.fast.hex;
 
   return {
     income,
+    inflow: extra,
+    totalIncome,
     fixedTotal,
     fixedBudget,
     recurring,
     usage,
     totalVariableBudget,
     totalVariableSpent,
-    paceBudget: totalVariableBudget - outsideBudget,
+    paceBudget: totalVariableBudget - outsideBudget + extra,
     paceSpent: totalVariableSpent - outsideSpent,
     projectedVariable,
     plannedSavings,
     projectedSavings,
     gap: projectedSavings - plannedSavings,
-    savingsRate: income > 0 ? (projectedSavings / income) * 100 : 0,
+    savingsRate: totalIncome > 0 ? (projectedSavings / totalIncome) * 100 : 0,
     pacedBudget,
     pacedSpent,
     livingHex

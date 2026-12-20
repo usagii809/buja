@@ -229,7 +229,7 @@ function weekSpent(all, now) {
 /** 무지출 일수에 맞는 성장 단계 이모지 (0일 = 💸) */
 const stageEmoji = (n) => (n > 0 ? STAGES[Math.min(n, STAGES.length) - 1][0] : "💸");
 
-function summarize({ defaultBudget, monthBudget, catConfig, txs, prevTxs = [], firstRecord = null, best = null, goals, me = null, uid = null, rules = [] }, now = new Date()) {
+function summarize({ defaultBudget, monthBudget, catConfig, txs, prevTxs = [], firstRecord = null, best = null, goals, me = null, uid = null, rules = [], inflows = [] }, now = new Date()) {
   const ym = `${now.getFullYear()}-${pad(now.getMonth() + 1)}`;
   const today = `${ym}-${pad(now.getDate())}`;
   const dim = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
@@ -312,14 +312,20 @@ function summarize({ defaultBudget, monthBudget, catConfig, txs, prevTxs = [], f
 
   const remainders = plans.reduce((s, p) => s + p.remainder, 0);
   const varBudgetAll = cats.reduce((s, c) => s + bud(c.key), 0) + remainders;
+  // 💵 들어온 돈 (보너스 · 성과급 · 앱 v3.2.123): 가용 예산(남은 돈)에 더하고, 저축은 기본 수입 + 들어온 돈 기준
+  const inflow = (inflows || []).reduce((s, x) => s + Math.max(0, num(x.amount)), 0);
   // 남은 돈 · 사용률은 경조사비를 빼고 (앱의 가용 예산 · 한마디와 같은 기준)
-  const varBudget = cats.filter((c) => !OUTSIDE_ALLOWANCE.includes(c.key)).reduce((s, c) => s + bud(c.key), 0) + remainders;
+  const varBudget = cats.filter((c) => !OUTSIDE_ALLOWANCE.includes(c.key)).reduce((s, c) => s + bud(c.key), 0) + remainders + inflow;
   const fixed = FIXED_KEYS.reduce((s, k) => s + num(budget[k]), 0) + recurringPosted + recurringPending;
   const income = num(budget.income);
-  const projectedVariable = plans.reduce((s, p) => s + Math.max(p.budget, p.units.reduce((t, k) => t + pooled(k), 0)), 0)
+  const unitBudget = plans.reduce((s, p) => s + p.budget, 0)
+    + cats.reduce((s, c) => (reserveFrom.has(c.key) || inPlan.has(c.key) ? s : s + bud(c.key)), 0);
+  const unitMax = plans.reduce((s, p) => s + Math.max(p.budget, p.units.reduce((t, k) => t + pooled(k), 0)), 0)
     + cats.reduce((s, c) => (reserveFrom.has(c.key) || inPlan.has(c.key) ? s : s + Math.max(bud(c.key), pooled(c.key))), 0);
+  // 예산을 넘은 만큼은 들어온 돈이 먼저 메워요 (앱 computeSummary와 같게)
+  const projectedVariable = unitMax + Math.max(0, inflow - (unitMax - unitBudget));
   const plannedSavings = income - fixed - varBudgetAll;
-  const projectedSavings = income - fixed - projectedVariable;
+  const projectedSavings = income + inflow - fixed - projectedVariable;
 
   const paced = cats.filter((c) => c.paced && !onRemainder.has(c.key));
   const pacedSpent = paced.reduce((s, c) => s + usage[c.key], 0);
@@ -760,7 +766,7 @@ async function main() {
     const ym = `${now.getFullYear()}-${pad(now.getMonth() + 1)}`;
     const p = new Date(now.getFullYear(), now.getMonth() - 1, 1);
     const prevYm = `${p.getFullYear()}-${pad(p.getMonth() + 1)}`;
-    const [defaultBudget, monthBudget, catConfig, txs, prevTxs, goals, best, profile, firstRecord, rules] = await Promise.all([
+    const [defaultBudget, monthBudget, catConfig, txs, prevTxs, goals, best, profile, firstRecord, rules, inflows] = await Promise.all([
       getDoc(token, "config/defaultBudget"),
       getDoc(token, `months/${ym}`),
       getDoc(token, "config/categories").catch(() => null),
@@ -770,10 +776,11 @@ async function main() {
       getDoc(token, "config/noSpendBest").catch(() => null),
       getDoc(token, `profiles/${uid}`).catch(() => null),
       firstRecordDate(token).catch(() => null),
-      runQuery(token, { from: [{ collectionId: "recurring" }] }).catch(() => [])
+      runQuery(token, { from: [{ collectionId: "recurring" }] }).catch(() => []),
+      runQuery(token, { from: [{ collectionId: "inflows" }], where: { fieldFilter: { field: { fieldPath: "yearMonth" }, op: "EQUAL", value: { stringValue: ym } } } }).catch(() => [])
     ]);
     const me = profile && (profile.name === "태형" || profile.name === "경은") ? profile.name : null;
-    const s = summarize({ defaultBudget, monthBudget, catConfig, txs, prevTxs, firstRecord, best, goals, me, uid, rules }, now);
+    const s = summarize({ defaultBudget, monthBudget, catConfig, txs, prevTxs, firstRecord, best, goals, me, uid, rules, inflows }, now);
     widget = family === "large" || family === "extraLarge" ? large(s) : family === "small" ? small(s, mode) : medium(s, mode);
   } catch (e) {
     widget = errorWidget(String(e.message || e));

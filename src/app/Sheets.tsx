@@ -8,6 +8,7 @@ import { TxListSheet } from "../features/expenses/TxListSheet";
 import { FeedSheet } from "../features/feed/FeedSheet";
 import type { buildFeed } from "../features/feed/calc";
 import { GoalSheet } from "../features/goals/GoalSheet";
+import { InflowListSheet, InflowSheet } from "../features/inflow/InflowForm";
 import { CouponSheet } from "../features/lottery/CouponSheet";
 import { LotterySheet } from "../features/lottery/LotterySheet";
 import type { diningBanDays } from "../features/lottery/ticket";
@@ -19,7 +20,7 @@ import { PatchNotesSheet } from "../features/settings/PatchNotesSheet";
 import { YearSheet } from "../features/yearly/YearSheet";
 import { normalizeCategory, normalizeSpender, type CategoryKey } from "../lib/categories";
 import type { PeriodInfo } from "../lib/dates";
-import { isHousehold, isVariable, type Profile, type Transaction } from "../lib/types";
+import { isHousehold, isVariable, type Inflow, type Profile, type Transaction } from "../lib/types";
 import { SheetExitContext, SheetNavContext } from "../ui/Sheet";
 import type { OpenSheet, SheetKind, useSheetNav } from "./sheetNav";
 
@@ -40,9 +41,11 @@ export interface SheetsProps {
   feed: ReturnType<typeof buildFeed>; feedLoaded: boolean; markFeedSeen: () => void;
   /** 저축 목표 예상에 쓰는 이번 달 계획 저축액 */
   planned: number;
+  /** 💵 보고 있는 달 들어온 돈 */
+  inflows: Inflow[];
 }
 
-export function Sheets({ nav, user, me, now, today, ym, setYm, period, month, shared, recMonth, history, refundIndex, bans, nameOf, budgetAlertFor, pinIfNeeded, noSpendStart, coupons, feed, feedLoaded, markFeedSeen, planned }: SheetsProps) {
+export function Sheets({ nav, user, me, now, today, ym, setYm, period, month, shared, recMonth, history, refundIndex, bans, nameOf, budgetAlertFor, pinIfNeeded, noSpendStart, coupons, feed, feedLoaded, markFeedSeen, planned, inflows }: SheetsProps) {
   const { sheet, view, setSheet, closeSheet, openOver, sheetNav } = nav;
   const goal = view?.type === "goal" && view.goalId ? shared.goals.find((g) => g.id === view.goalId) ?? null : null;
   return (
@@ -99,6 +102,16 @@ export function Sheets({ nav, user, me, now, today, ym, setYm, period, month, sh
   {view?.type === "coupons" && <CouponSheet uid={user.uid} coupons={coupons} profiles={shared.profiles} onClose={closeSheet} />}
   {view?.type === "feed" && <FeedSheet loading={!feedLoaded} uid={user.uid} items={feed} profiles={shared.profiles} lastSeen={view.lastSeen} onClose={() => { markFeedSeen(); closeSheet(); }}
     onOpenTx={(tx) => openOver({ type: "expense", tx })} />}
+  {view?.type === "inflows" && (() => {
+    const v = view;
+    return (
+      <InflowListSheet ym={v.ym} list={v.ym === ym ? inflows : []} onClose={closeSheet}
+        onEdit={(item) => setSheet({ type: "inflow", item, back: v })} onAdd={() => openOver({ type: "inflow" })} />
+    );
+  })()}
+  {view?.type === "inflow" && (
+    <InflowSheet key={view.item?.id ?? "new"} item={view.item} viewedYm={ym} uid={user.uid} myName={me?.name} onMovedMonth={setYm} onClose={closeSheet} />
+  )}
   {view?.type === "goal" && (
     <GoalSheet key={view.goalId ?? "new"} goal={goal} mode={view.mode} prefill={view.prefill} planned={planned} now={now} onClose={closeSheet} />
   )}

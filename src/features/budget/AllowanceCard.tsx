@@ -2,17 +2,21 @@
 import { useEffect, useState } from "react";
 import { CATEGORIES, CATEGORY_MAP, OUTSIDE_ALLOWANCE, foodGroupLabel, groupBudgetTotal, inAllowance, normalizeCategory, type Budget } from "../../lib/categories";
 import type { PeriodInfo } from "../../lib/dates";
-import { formatKRW } from "../../lib/format";
+import { formatKRW, formatShort } from "../../lib/format";
 import { josa } from "../../lib/josa";
 import { setPref, usePref } from "../../lib/prefs";
-import type { Transaction } from "../../lib/types";
+import type { Inflow, Transaction } from "../../lib/types";
+import { inflowByPerson } from "../inflow/calc";
 import { Card, ProgressBar, Segmented } from "../../ui/controls";
 import { computeAllowance, type Allowance, type AvailableMode, type Summary } from "./calc";
 
 const TITLES: Record<AvailableMode, string> = { day: "하루 가용 예산", week: "이번 주 가용 예산", month: "이번 달 가용 예산" };
 
-export function AllowanceCard({ budget, s, period, txs, onOpenCategory, onOpenAllowance, onEditDefault }: {
+export function AllowanceCard({ budget, s, period, txs, inflows = [], onOpenInflows, onOpenCategory, onOpenAllowance, onEditDefault }: {
   budget: Budget; s: Summary; period: PeriodInfo; txs: Transaction[];
+  /** 💵 그 달 들어온 돈 (💸 지출 칸 예산에 더해져 있어요) · 줄을 누르면 목록 */
+  inflows?: Inflow[];
+  onOpenInflows?: () => void;
   /** ✉️ 경조사비 줄을 누르면 그 기록 */
   onOpenCategory?: (keys: string[], title: string) => void;
   /** 지출 · 식비 칸을 누르면 그 기간(하루 · 이번 주 · 이번 달)에 쓴 내역 */
@@ -56,6 +60,18 @@ export function AllowanceCard({ budget, s, period, txs, onOpenCategory, onOpenAl
           onOpen={onOpenAllowance && (() => onOpenAllowance("food", { from: food.from, to: food.to }, `${scopeWord(effective, period)} ${plainName(foodGroupLabel())}`, rangeLabel(food, period)))} />
       </div>
 
+      {/* 💵 이 달 들어온 돈 (보너스 · 성과급): 💸 지출 칸 예산에 더했어요 (v3.2.123) */}
+      {s.inflow > 0 && (
+        <button type="button" onClick={onOpenInflows}
+          className="inflow-line w-full mt-3 flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-green-50 text-left active:opacity-70">
+          <span className="min-w-0">
+            <span className="block text-sm font-semibold text-toss-text">💵 {period.m}월 들어온 돈 <span className="num text-toss-green">+{formatKRW(s.inflow)}</span></span>
+            <span className="block text-xs text-toss-sub num leading-snug">{inflowByPerson(inflows).map((p) => `${p.who} ${formatShort(p.total)}`).join(" · ")}</span>
+          </span>
+          <span className="text-sm font-bold text-toss-blue shrink-0">›</span>
+        </button>
+      )}
+
       {/* ✉️ 이 달 경조사비: 가용 예산과 따로 (예상 저축액 · 항목별 예산엔 그대로) */}
       {outsideSpent !== 0 && (
         <button type="button" onClick={() => onOpenCategory?.([...OUTSIDE_ALLOWANCE], "경조사비")}
@@ -68,7 +84,7 @@ export function AllowanceCard({ budget, s, period, txs, onOpenCategory, onOpenAl
         </button>
       )}
 
-      {help && <CalcHelp kind={help} a={help === "food" ? food : all} mode={effective} period={period} onClose={() => setHelp(null)} />}
+      {help && <CalcHelp kind={help} a={help === "food" ? food : all} inflow={help === "variable" ? s.inflow : 0} mode={effective} period={period} onClose={() => setHelp(null)} />}
 
       {/* 🏠 홈에선 기본 예산 설정 (이 달 예산에도 적용할 수 있어요) */}
       {onEditDefault && (
@@ -143,7 +159,7 @@ function AllowanceBox({ title, a, mode, period, help, onHelp, blue, onOpen }: {
 }
 
 /** ? 를 누르면 나오는 계산식 */
-function CalcHelp({ kind, a, mode, period, onClose }: { kind: "variable" | "food"; a: Allowance; mode: AvailableMode; period: PeriodInfo; onClose: () => void }) {
+function CalcHelp({ kind, a, inflow = 0, mode, period, onClose }: { kind: "variable" | "food"; a: Allowance; inflow?: number; mode: AvailableMode; period: PeriodInfo; onClose: () => void }) {
   const past = period.state !== "current";
   const name = kind === "food" ? plainName(foodGroupLabel()) : "지출";
   const foodCats = CATEGORIES.filter((c) => c.group === "FOOD").map((c) => c.short).join(" + ");
@@ -157,7 +173,10 @@ function CalcHelp({ kind, a, mode, period, onClose }: { kind: "variable" | "food
         <p className="font-bold text-toss-text">{kind === "food" ? josa(foodGroupLabel(), "은", "는") : "지출은"} 이렇게 계산해요</p>
         <button type="button" onClick={onClose} aria-label="닫기" className="text-toss-sub px-1">✕</button>
       </div>
-      {line(`이번 달 ${name} 예산${kind === "variable" ? " (경조사비 빼고)" : ""}`, formatKRW(a.monthBudget))}
+      {inflow > 0 ? <>
+        {line(`이번 달 ${name} 예산 (경조사비 빼고)`, formatKRW(a.monthBudget - inflow))}
+        {line("+ 💵 들어온 돈", formatKRW(inflow))}
+      </> : line(`이번 달 ${name} 예산${kind === "variable" ? " (경조사비 빼고)" : ""}`, formatKRW(a.monthBudget))}
       {line(`÷ ${period.m}월 일수`, `${period.dim}일`)}
       {line("= 하루 기준 (한 달 내내 같아요)", formatKRW(a.daily), true)}
       <div className="pt-1.5 mt-1 border-t border-toss-border space-y-1">

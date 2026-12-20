@@ -19,6 +19,14 @@ export const PATCH_KIND_LABEL: Record<PatchKind, string> = { add: "추가", chan
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.2.123", date: "2026-12-20", title: "💵 들어온 돈",
+    items: [
+      { kind: "add", text: "보너스처럼 따로 들어온 돈을 기록할 수 있어요 (＋ › 들어온 돈 · 누가 받았는지 태형/경은)" },
+      { kind: "add", text: "들어온 돈은 그 달 💸 지출 가용 예산에 더해지고, 가용 예산 카드에 한 줄로 보여요 · 누르면 고치거나 지울 수 있어요" },
+      { kind: "change", text: "예상 저축액 · 성적표 저축률은 기본 수입 + 들어온 돈으로 계산해요" },
+    ],
+  },
+  {
     version: "3.1.122", date: "2026-12-20",
     items: [{ kind: "change", text: "작은 화면(아이폰 SE 1세대)에서 맨 위 제목 · 가용 예산 · 예상 저축액이 한 줄에 들어가게 정리했어요" }],
   },

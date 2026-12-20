@@ -17,6 +17,7 @@ import type { DiningBan } from "../lottery/ticket";
 import { refundCandidates, refundableOf, type RefundIndex } from "./refunds";
 import { notify } from "../feed/notify";
 import { offlineBlocked } from "../../lib/online";
+import { useInflowForm } from "../inflow/InflowForm";
 
 interface Props {
   /** 있으면 수정, 없으면 새 기록 */
@@ -76,8 +77,11 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
     () => (refund && !refundFor && refundIndex ? refundCandidates(memo, refundIndex.byId.values(), refundIndex, 5, tx?.id).filter((c) => c.tx.id !== tx?.id) : []),
     [refund, refundFor, refundIndex, memo, tx?.id]
   );
-  // 새 기록이면 위에서 '지출 기록 | 환불 기록' 탭을 골라요 (고치는 중엔 바꿀 수 없어요)
+  // 새 기록이면 위에서 '지출 기록 | 환불 기록 | 들어온 돈' 탭을 골라요 (고치는 중엔 바꿀 수 없어요)
   const canSwitch = !tx && !refundFor && !copyFrom;
+  // 💵 들어온 돈 (보너스 · 성과급 · v3.2.123): 지출이 아니라 따로 저장해요 (inflows)
+  const [inflowMode, setInflowMode] = useState(false);
+  const inflowForm = useInflowForm({ viewedYm, uid, myName, onMovedMonth, onClose });
   // 이 결제에 연결된 환불들 (결제를 지우거나 금액을 줄일 때 경고)
   const linkedRefunds = tx && !isRefund(tx) ? refundIndex?.refunds.get(tx.id) || [] : [];
   // 이 결제에서 아직 환불 안 된 금액 (↩️ 환불하기 버튼)
@@ -342,13 +346,17 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
 
   const chip = (on: boolean) => `py-2 rounded-xl text-sm font-semibold transition active:scale-95 ${on ? "bg-toss-blue text-white" : "bg-toss-bg text-toss-sub hover:bg-gray-200"}`;
 
+  const tabs = (
+    <span className="expense-tabs inline-flex">
+      <Segmented size="md" options={[["spend", "지출 기록"], ["refund", "환불 기록"], ["inflow", "들어온 돈"]]} value={inflowMode ? "inflow" : refund ? "refund" : "spend"}
+        onChange={(v) => { setInflowMode(v === "inflow"); setRefund(v === "refund"); if (v !== "refund") setLink(null); }} />
+    </span>
+  );
+  // 💵 들어온 돈 탭: 같은 창(Sheet) 그대로 내용 · 아래 버튼만 바꿔요
+  if (canSwitch && inflowMode) return <Sheet title={tabs} onClose={onClose} footer={inflowForm.footer}>{inflowForm.form}</Sheet>;
+
   return (
-    <Sheet title={canSwitch ? (
-        <span className="expense-tabs inline-flex">
-          <Segmented size="md" options={[["spend", "지출 기록"], ["refund", "환불 기록"]]} value={refund ? "refund" : "spend"}
-            onChange={(v) => { setRefund(v === "refund"); if (v !== "refund") setLink(null); }} />
-        </span>
-      ) : refund ? (tx ? "환불 기록 수정" : "↩️ 환불 · 취소 기록") : tx ? "기록 수정" : "지출 기록"}
+    <Sheet title={canSwitch ? tabs : refund ? (tx ? "환불 기록 수정" : "↩️ 환불 · 취소 기록") : tx ? "기록 수정" : "지출 기록"}
       subtitle={original ? `${original.date.slice(5).replace("-", "/")} ${[original.memo, original.items].filter(Boolean).join(" ") || CATEGORY_MAP[normalizeCategory(original.category)].label} · ${formatKRW(Math.abs(Number(original.amount) || 0))} 결제`
         : copyFrom ? `${copyFrom.date.slice(5).replace("-", "/")} 기록을 그대로 가져왔어요 · 날짜만 확인하세요` : undefined}
       onClose={onClose}

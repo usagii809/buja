@@ -152,3 +152,25 @@ export interface ListTarget {
   /** 고른 기록을 그대로 (연간 결산처럼 보고 있는 달 밖의 기록) */
   txs?: Transaction[];
 }
+
+/** 💵 들어온 돈 받은 사람 (보너스 · 성과급처럼 각자 받는 돈이라 '공동'은 없어요 · v3.2.123) */
+export type InflowPerson = "태형" | "경은";
+export const INFLOW_PEOPLE: InflowPerson[] = ["태형", "경은"];
+
+/**
+ * 💵 들어온 돈 (inflows/{id}): 보너스 · 성과급처럼 기본 수입 말고 그 달에 더 들어온 돈 (12/20 태형)
+ * - 그 달 가용 예산(💸 지출 칸)에 더해요
+ * - 예상 저축액 · 성적표 저축률은 '기본 수입 + 들어온 돈' 기준
+ */
+export interface Inflow {
+  id: string;
+  date: string; // YYYY-MM-DD
+  yearMonth: string; // YYYY-MM
+  amount: number;
+  who: InflowPerson;
+  /** 무슨 돈 (예: 연말 보너스) */
+  memo?: string;
+  createdAt?: number;
+  updatedAt?: number;
+  createdBy?: string;
+}

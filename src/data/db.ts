@@ -6,7 +6,7 @@ import {
 import { auth, db } from "../lib/firebase";
 import { asDefaultBudget, MONTH_ONLY, applyCategoryConfig, CATEGORY_MAP, DEFAULT_NO_BUDGET, isCustomKey, BUDGET_KEYS, normalizeBudget, normalizeCategory, normalizeSpender, type Budget, type CategoryConfig } from "../lib/categories";
 import { dueDateInMonth, todayStr, todayYm } from "../lib/dates";
-import type { Goal, LotteryTicket, Profile, RecurringRule, Settlement, Transaction } from "../lib/types";
+import type { Goal, Inflow, LotteryTicket, Profile, RecurringRule, Settlement, Transaction } from "../lib/types";
 
 const BASE = "ledgers/shared_household";
 
@@ -41,7 +41,10 @@ export const refs = {
   // 📦 오래된 달의 요약 (그래프 · 비교용. 진짜 기록에서 언제든 다시 만들 수 있어요)
   monthSummary: (ym: string) => doc(db, `${BASE}/monthSummaries/${ym}`),
   // 예산 문서(months)와 섞이지 않게 따로 둬요
-  settlement: (ym: string) => doc(db, `${BASE}/settlements/${ym}`)
+  settlement: (ym: string) => doc(db, `${BASE}/settlements/${ym}`),
+  /** 💵 들어온 돈 (보너스 · 성과급 · v3.2.123) */
+  inflows: () => collection(db, `${BASE}/inflows`),
+  inflow: (id: string) => doc(db, `${BASE}/inflows/${id}`)
 };
 
 export const monthQuery = (ym: string) => query(refs.transactions(), where("yearMonth", "==", ym));
@@ -105,6 +108,20 @@ export function deleteExpenses(txs: Pick<Transaction, "id" | "date">[]) {
   txs.forEach((t) => batch.delete(refs.transaction(t.id)));
   return batch.commit();
 }
+
+// ── 💵 들어온 돈 (보너스 · 성과급 · v3.2.123) ──
+// 지출 기록(transactions)과 따로 둬요: 지출 합계 · 무지출 · 내역 · 그래프 · 알림이 지출만 보게
+export type InflowInput = Pick<Inflow, "date" | "amount" | "who" | "memo">;
+export const inflowMonthQuery = (ym: string) => query(refs.inflows(), where("yearMonth", "==", ym));
+export function addInflow(input: InflowInput, uid: string) {
+  return setDoc(doc(refs.inflows()), { ...clean(input), yearMonth: input.date.slice(0, 7), createdBy: uid, createdAt: Date.now() });
+}
+export function updateInflow(id: string, input: InflowInput) {
+  return updateDoc(refs.inflow(id), { ...clean(input), yearMonth: input.date.slice(0, 7), updatedAt: Date.now() });
+}
+export const deleteInflow = (id: string) => deleteDoc(refs.inflow(id));
+/** 지운 들어온 돈 되살리기 (같은 id · 같은 내용) */
+export const restoreInflow = ({ id, ...data }: Inflow) => setDoc(refs.inflow(id), clean(data as Record<string, unknown>));
 
 // ── 📦 기록 읽기 줄이기 ──
 // - 최근 몇 달(오늘로부터 120일 전이 속한 달의 1일부터 · 앞으로 날짜 포함)은 실시간 구독 하나로 받아서
@@ -218,17 +235,22 @@ export async function loadAllTransactions(): Promise<Transaction[]> {
 /** 연간 결산용: 그 해 기록 · 달별 예산 · 복권 */
 export async function loadYearData(year: number) {
   const y = String(year);
-  const [txSnap, monthSnap, lotterySnap] = await Promise.all([
+  const [txSnap, monthSnap, lotterySnap, inflowList] = await Promise.all([
     getDocs(query(refs.transactions(), where("date", ">=", `${y}-01-01`), where("date", "<=", `${y}-12-31`))),
     getDocs(refs.months()),
-    getDocs(query(refs.lotteries(), where("date", ">=", `${y}-01-01`), where("date", "<=", `${y}-12-31`)))
+    getDocs(query(refs.lotteries(), where("date", ">=", `${y}-01-01`), where("date", "<=", `${y}-12-31`))),
+    // 💵 들어온 돈 (못 읽어도 결산은 보여요)
+    getDocs(query(refs.inflows(), where("date", ">=", `${y}-01-01`), where("date", "<=", `${y}-12-31`)))
+      .then((snap) => snap.docs.map((d) => withId<Inflow>(d.id, d.data())))
+      .catch((err) => { console.warn("들어온 돈 조회 참고:", err); return [] as Inflow[]; })
   ]);
   const months: Record<string, Budget> = {};
   monthSnap.docs.forEach((d) => { if (d.id.startsWith(y)) months[d.id] = normalizeBudget(d.data()); });
   return {
     txs: txSnap.docs.map((d) => withId<Transaction>(d.id, d.data())),
     months,
-    tickets: lotterySnap.docs.map((d) => withId<LotteryTicket>(d.id, d.data()))
+    tickets: lotterySnap.docs.map((d) => withId<LotteryTicket>(d.id, d.data())),
+    inflows: inflowList
   };
 }
 

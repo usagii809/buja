@@ -1,7 +1,7 @@
 // 🪟 창(시트) 열고 닫기: 한 단계 뒤로 · 닫힐 때 스르륵 · 휴대폰 '뒤로가기'로 한 단계씩 (App.tsx에서 옮겨옴 · v3.1.105)
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { SearchState } from "../features/search/SearchSheet";
-import type { ListTarget, Transaction } from "../lib/types";
+import type { Inflow, ListTarget, Transaction } from "../lib/types";
 import { SHEET_EXIT_MS } from "../ui/Sheet";
 import { backLayerBusy, consumeBackLayerPop } from "./backLayer";
 
@@ -17,6 +17,9 @@ export type SheetKind =
   | { type: "patchNotes" }
   | { type: "feed"; lastSeen: number }
   | { type: "goal"; goalId: string | null; mode: "deposit" | "edit"; prefill?: number }
+  /** 💵 그 달 들어온 돈 목록 · 하나 고치기(없으면 새로) */
+  | { type: "inflows"; ym: string }
+  | { type: "inflow"; item?: Inflow }
   /** 골라 본 내역: 항목(categories) 또는 하루(date) */
   | ({ type: "txlist"; ym: string } & ListTarget);
 /** back: 닫으면(‹ 뒤로) 돌아갈 창 (예: 설정 → 카테고리 관리, 검색 → 기록) */

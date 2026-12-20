@@ -30,6 +30,7 @@ export function buildReport(period: PeriodInfo, s: Summary, txs: Transaction[], 
   const gap = s.gap;
 
   let emoji: string, title: string, sub = "";
+  // 💵 저축률 · 모은 돈은 기본 수입 + 들어온 돈 기준 (computeSummary) · 기본 수입을 안 적은 달은 예전처럼 쓴 돈만
   if (s.income === 0) { emoji = "📒"; title = `${m}월에 ${formatShort(spentTotal)} 썼어요`; }
   else if (gap >= 0) { emoji = "🥇"; title = `계획 달성! ${formatShort(actual)} 모았어요`; sub = gap > 0 ? `계획보다 ${formatShort(gap)} 더 모았어요` : "계획한 만큼 딱 모았어요"; }
   else if (actual > 0) { emoji = "🥈"; title = `${formatShort(actual)} 모았어요`; sub = `계획보다 ${formatShort(-gap)} 모자랐어요. 다음 달엔 채워봐요`; }

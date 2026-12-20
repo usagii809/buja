@@ -1,7 +1,8 @@
 import type { User } from "firebase/auth";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { migrateBudgetsV29, pinMonthBudget, runRecurring, saveProfile } from "./data/db";
-import { useAuthUser, useCoupons, useLottery, useMonthData, useNow, useRecentMonths, useSettlement, useSharedData } from "./data/hooks";
+import { useAuthUser, useCoupons, useInflows, useLottery, useMonthData, useNow, useRecentMonths, useSettlement, useSharedData } from "./data/hooks";
+import { inflowTotal } from "./features/inflow/calc";
 import { setPushSender, syncPushDevice } from "./lib/push";
 import { offlineBlocked, reportFromCache, setOfflineToaster, useOffline } from "./lib/online";
 import { getPrefs, setPref, syncPrefs } from "./lib/prefs";
@@ -209,7 +210,11 @@ function Dashboard({ user }: { user: User }) {
   // 🔁 정기 결제는 고정지출 (2026년 12월부터): 이미 나간 것 + 이번 달 아직 안 나간 것
   const recMonth = useMemo(() => recurringForMonth(period, shared.recurring, txs), [period, shared.recurring, txs]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const summary = useMemo(() => computeSummary(month.budget, txs, period, recMonth.pending), [month.budget, txs, period, recMonth.pending, cv]);
+  // 💵 그 달 들어온 돈 (보너스 · 성과급): 가용 예산에 더하고 저축률은 기본 수입 + 들어온 돈 기준
+  const inflows = useInflows(ym);
+  const inflowSum = useMemo(() => inflowTotal(inflows.list), [inflows.list]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const summary = useMemo(() => computeSummary(month.budget, txs, period, recMonth.pending, inflowSum), [month.budget, txs, period, recMonth.pending, inflowSum, cv]);
   /** 보고 있는 달에 기록하면: 이 금액으로 항목 예산 80% · 100%를 처음 넘는지 */
   const budgetAlertFor = useCallback((category: CategoryKey, date: string, added: number) =>
     date.slice(0, 7) === ym ? alertFor(month.budget, summary.usage, category, added) : null, [ym, month.budget, summary]);
@@ -220,9 +225,11 @@ function Dashboard({ user }: { user: User }) {
   const viewedSettle = useSettlement(ym);
   const prevYm = shiftMonth(ym, -1);
   const prevSettle = useSettlement(prevYm);
-  const prevSummary = useMemo(() => computeSummary({ ...month.defaultBudget, ...(prevSettle.override || {}) }, prevTxs, getPeriodInfo(prevYm, now)),
+  const prevInflows = useInflows(prevYm);
+  const prevInflowSum = useMemo(() => inflowTotal(prevInflows.list), [prevInflows.list]);
+  const prevSummary = useMemo(() => computeSummary({ ...month.defaultBudget, ...(prevSettle.override || {}) }, prevTxs, getPeriodInfo(prevYm, now), 0, prevInflowSum),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [month.defaultBudget, prevSettle.override, prevTxs, prevYm, now, cv]);
+    [month.defaultBudget, prevSettle.override, prevTxs, prevYm, now, prevInflowSum, cv]);
   const prevOptions = settleOptions(prevSummary);
   const showPrevSettle = period.state === "current" && prevSettle.loaded && !prevSettle.settlement && canSettle(prevOptions, prevTxs.length > 0);
   const newGoal = () => setSheet({ type: "goal", goalId: null, mode: "edit" });
@@ -292,7 +299,8 @@ function Dashboard({ user }: { user: User }) {
   const prevSettleEl = showPrevSettle && (
     <SettlePanel key={`prev_${prevYm}`} ym={prevYm} options={prevOptions} settlement={null} goals={shared.goals} myName={me?.name} standalone onNewGoal={newGoal} />
   );
-  const savingsEl = <SavingsCard s={summary} period={period} onEditBudget={() => setSheet({ type: "budget" })} onOpenVariable={monthVariable} />;
+  const openInflows = () => setSheet({ type: "inflows", ym });
+  const savingsEl = <SavingsCard s={summary} period={period} onEditBudget={() => setSheet({ type: "budget" })} onOpenVariable={monthVariable} onOpenInflows={openInflows} />;
   const openRecurring = () => setSheet({ type: "recurring" });
 
   // 🚀 '나' 탭의 바로 가기 (탭으로 한 번에 가는 건 빼고, 창을 여는 것만)
@@ -307,11 +315,11 @@ function Dashboard({ user }: { user: User }) {
   const goalsForPlan = goalsAsOfTs ? goalsAsOf(shared.goals, goalsAsOfTs) : shared.goals;
   const goalsEl = (
     <GoalsCard goals={shared.goals} asOf={goalsAsOfTs} planned={planned} now={now}
-      plan={period.state === "future" ? null : monthlyPlan(goalsForPlan, summary.income, summary.fixedTotal, summary.totalVariableBudget, summary.totalVariableSpent, period.state === "current" ? period.daysLeft : null)} onOpen={(g) => openGoal(g)}
+      plan={period.state === "future" ? null : monthlyPlan(goalsForPlan, summary.income > 0 ? summary.totalIncome : 0, summary.fixedTotal, summary.totalVariableBudget + summary.inflow, summary.totalVariableSpent, period.state === "current" ? period.daysLeft : null)} onOpen={(g) => openGoal(g)}
       onNew={() => setSheet({ type: "goal", goalId: null, mode: "edit" })} />
   );
   // 홈 탭: 가용 예산 두 칸 / 분석 탭: 항목별 예산 (하루 · 이번 주 · 이번 달은 계정에 저장돼서 둘이 같이 움직여요)
-  const budgetProps = { budget: month.budget, s: summary, period, txs, prevTxs,
+  const budgetProps = { budget: month.budget, s: summary, period, txs, prevTxs, inflows: inflows.list, onOpenInflows: openInflows,
     onOpenCategory: (categories: string[], title: string) => setSheet({ type: "txlist", title, ym, categories }),
     onEditBudget: () => setSheet({ type: "budget" }), recurring: recMonth, onOpenRecurring: openRecurring,
     // 🏠 홈 가용 예산의 '예산 설정' = 기본 예산 (+ 이 달 예산에도 적용)
@@ -441,7 +449,7 @@ function Dashboard({ user }: { user: User }) {
 
       <Sheets nav={nav} user={user} me={me} now={now} today={today} ym={ym} setYm={setYm} period={period} month={month} shared={shared} recMonth={recMonth}
         history={history} refundIndex={refundIndex} bans={bans} nameOf={nameOf} budgetAlertFor={budgetAlertFor} pinIfNeeded={pinIfNeeded}
-        noSpendStart={noSpendStart} coupons={coupons} feed={feed} feedLoaded={feedLoaded} markFeedSeen={markFeedSeen} planned={planned} />
+        noSpendStart={noSpendStart} coupons={coupons} feed={feed} feedLoaded={feedLoaded} markFeedSeen={markFeedSeen} planned={planned} inflows={inflows.list} />
     </div>
     </>
   );
