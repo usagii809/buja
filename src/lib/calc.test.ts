@@ -334,8 +334,8 @@ describe("오늘의 복권", () => {
     for (const r of PRIZE_TABLE) { if (r.symbol === symbol) return acc + 0.0001; acc += r.chance; }
     throw new Error(symbol);
   };
-  it("당첨표: 1등 🎰🎰🎰 5%, 2~5등, 그림이 다 달라요", () => {
-    expect(PRIZE_TABLE[0]).toMatchObject({ symbol: "🎰", rank: 1, chance: 0.05 });
+  it("당첨표: 1등 🎰🎰🎰 4%, 2~5등, 그림이 다 달라요", () => {
+    expect(PRIZE_TABLE[0]).toMatchObject({ symbol: "🎰", rank: 1, chance: 0.04 });
     expect(PRIZE_TABLE.filter((r) => r.tier === "prize").map((r) => r.rank)).toEqual([2, 3, 4, 5]);
     expect(PRIZE_TABLE.find((r) => r.symbol === "🍒")?.prize).toContain("심부름 1회");
     expect(PRIZE_TABLE.find((r) => r.symbol === "🍀")?.prize).toContain("로또 한 장");
@@ -370,7 +370,7 @@ describe("오늘의 복권", () => {
     expect(t.symbols).toEqual(["💎", "🐷", "🍀"]);
     expect(t.prize).toBe(LOSE_MESSAGE);
   });
-  it("확률: 1등 약 5%, 하트 약 6%, 꽝(아깝다 포함) 57%, 하트는 꼭 세 개로만 나와요", () => {
+  it("확률: 1등 약 4%, 하트 약 6%, 꽝(아깝다 포함) 68%, 하트는 꼭 세 개로만 나와요", () => {
     let jackpot = 0, love = 0, lose = 0, loseAllDiff = 0, almost = 0;
     for (let i = 0; i < 30000; i++) {
       const t = drawTicket();
@@ -380,15 +380,15 @@ describe("오늘의 복권", () => {
       if (t.tier === "almost") { almost++; expect(new Set(t.symbols).size).toBe(2); }
       if (t.tier === "lose") { lose++; if (new Set(t.symbols).size === 3) loseAllDiff++; }
     }
-    expect(jackpot / 30000).toBeGreaterThan(0.04);
-    expect(jackpot / 30000).toBeLessThan(0.06);
+    expect(jackpot / 30000).toBeGreaterThan(0.03);
+    expect(jackpot / 30000).toBeLessThan(0.05);
     expect(love / 30000).toBeGreaterThan(0.05);
     expect(love / 30000).toBeLessThan(0.07);
-    expect(PRIZE_TABLE.reduce((t, r) => t + r.chance, 0)).toBeCloseTo(0.43);
+    expect(PRIZE_TABLE.reduce((t, r) => t + r.chance, 0)).toBeCloseTo(0.32);
     expect(loseAllDiff).toBe(lose); // 꽝은 셋 다 다른 그림
-    // 꽝 57% 중 70%가 '아깝다' → 전체의 약 40%
-    expect(almost / 30000).toBeGreaterThan(0.37);
-    expect(almost / 30000).toBeLessThan(0.43);
+    // 꽝 68% 중 70%가 '아깝다' → 전체의 약 47.6%
+    expect(almost / 30000).toBeGreaterThan(0.45);
+    expect(almost / 30000).toBeLessThan(0.51);
   });
   it("💣 폭탄 → 다음 주 월~일 외식 금지 (달을 넘어가도)", () => {
     const t = (date: string, tier: LotteryTicket["tier"], revealed = true, extra: Partial<LotteryTicket> = {}): LotteryTicket =>

@@ -22,16 +22,16 @@ export interface PrizeRow {
 /**
  * 당첨표. 확률을 바꾸고 싶으면 chance만 고치면 돼요.
  * 🤫 ❤️❤️❤️은 숨겨진 이스터 에그라서 화면의 당첨표(?)에는 안 보여요.
- * 합계 43%가 당첨/폭탄, 나머지 57%는 꽝 (그중 70%는 두 개가 같은 '아깝다')
+ * 합계 32%가 당첨/폭탄, 나머지 68%는 꽝 (그중 70%는 두 개가 같은 '아깝다')
  */
 export const PRIZE_TABLE: PrizeRow[] = [
-  { symbol: JACKPOT_SYMBOL, tier: "jackpot", rank: 1, chance: 0.05, prize: "🍗🍺 치맥 당첨! 오늘은 묻지도 따지지도 않고 치맥 GO!" },
-  { symbol: "💎", tier: "prize", rank: 2, chance: 0.05, prize: "💆 어깨 안마 10분 이용권" },
-  { symbol: "🐷", tier: "prize", rank: 3, chance: 0.06, prize: "🧽 설거지 면제권" },
-  { symbol: "🍀", tier: "prize", rank: 4, chance: 0.07, prize: "🎫 로또 한 장 사주기" },
-  { symbol: "🍒", tier: "prize", rank: 5, chance: 0.08, prize: "🏃 심부름 1회 이용권" },
+  { symbol: JACKPOT_SYMBOL, tier: "jackpot", rank: 1, chance: 0.04, prize: "🍗🍺 치맥 당첨! 오늘은 묻지도 따지지도 않고 치맥 GO!" },
+  { symbol: "💎", tier: "prize", rank: 2, chance: 0.04, prize: "💆 어깨 안마 10분 이용권" },
+  { symbol: "🐷", tier: "prize", rank: 3, chance: 0.05, prize: "🧽 설거지 면제권" },
+  { symbol: "🍀", tier: "prize", rank: 4, chance: 0.05, prize: "🎫 로또 한 장 사주기" },
+  { symbol: "🍒", tier: "prize", rank: 5, chance: 0.05, prize: "🏃 심부름 1회 이용권" },
   { symbol: LOVE_SYMBOL, tier: "love", rank: 0, chance: 0.06, prize: "💋 뽀뽀 해주기" },
-  { symbol: "💣", tier: "bomb", rank: 0, chance: 0.06, prize: "다음 주 일주일간 외식·배달 봉인 🔒" }
+  { symbol: "💣", tier: "bomb", rank: 0, chance: 0.03, prize: "다음 주 일주일간 외식·배달 봉인 🔒" }
 ];
 
 /**
