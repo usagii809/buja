@@ -50,6 +50,7 @@ v2.0.1부터는 배포 번호(#)가 셋째 자리예요. v1은 React로 옮기�
 
 | 버전 | 날짜 | 내용 |
 |---|---|---|
+| v3.2.127 | 12/20 | 📝 CLAUDE.md: Firestore 보안 규칙 확인 끝 (공유 장부 아래 전부 두 계정만 허용 · 새 컬렉션은 규칙 안 고쳐도 돼요) |
 | v3.2.126 | 12/20 | 🔗 **파비콘 · 공유 미리보기도 새 아이콘**: 브라우저 탭 `favicon.svg`(모서리 둥근 판) · 카톡 · 문자 링크 미리보기 `og-image.png`(1200×630, og:image 등 메타 태그). 원본 `design/favicon.svg` · `design/og-image.svg`, 둘 다 `design/make-icons.sh`로 |
 | v3.2.125 | 12/20 | 📝 CLAUDE.md 할 일: 앱 아이콘 수정 끝 표시 · 아이콘 원본 · PNG 만드는 법 적어둠 (화면 그대로) |
 | v3.2.124 | 12/20 | 🌱 **앱 아이콘 다듬기**: 새싹은 줄기 살짝 휘고 잎맥 한 줄씩 · 동전은 광택(윗면 빛 번짐 · 옆면 그라데이션 · 하이라이트) · ₩는 가는 가로줄 두 개. 원본 `design/app-icon.svg` → `design/make-icons.sh`로 PNG · 안드로이드 maskable 아이콘 따로 (`icon-maskable-512.png`) |
