@@ -97,15 +97,19 @@ export interface RankPoint {
 }
 
 /**
- * 날짜별 꺾은선 점. span = 최근 며칠 (null이면 첫 기록부터 오늘까지)
- * 기록이 없는 날은 그 전 값을 이어가요. 너무 짧으면 일주일로 늘려요
+ * 그래프 첫날: span = 최근 며칠 (null이면 두 사람 중 더 먼저 시작한 기록부터)
+ * 너무 짧으면 일주일로 늘려요
  */
-export function buildRankSeries(log: RankLog, today: string, span: number | null): RankPoint[] {
-  const dates = Object.keys(log).sort();
-  const first = dates[0];
-  let from = span ? addDays(today, -(span - 1)) : first ?? addDays(today, -6);
+export function rankRangeStart(logs: RankLog[], today: string, span: number | null): string {
+  const firsts = logs.flatMap((l) => Object.keys(l)).sort();
+  let from = span ? addDays(today, -(span - 1)) : firsts[0] ?? addDays(today, -6);
   if (from > today) from = today;
   if (from > addDays(today, -6)) from = addDays(today, -6);
+  return from;
+}
+
+/** from ~ today 날짜별 점. 기록이 없는 날은 그 전 값을 이어가요 */
+export function seriesFrom(log: RankLog, from: string, today: string): RankPoint[] {
   const out: RankPoint[] = [];
   let prev = valueOn(log, addDays(from, -1));
   for (let d = from; d <= today; d = addDays(d, 1)) {
@@ -115,3 +119,7 @@ export function buildRankSeries(log: RankLog, today: string, span: number | null
   }
   return out;
 }
+
+/** 한 사람만 볼 때 (첫날도 그 사람 기록 기준) */
+export const buildRankSeries = (log: RankLog, today: string, span: number | null): RankPoint[] =>
+  seriesFrom(log, rankRangeStart([log], today, span), today);

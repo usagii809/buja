@@ -61,7 +61,7 @@ jobs:
         run: |
           python3 e2e/scripts/inflow.py 2>&1 | tee inflow.log
           ! grep -q "❌" inflow.log
-      - name: rank.py · 🏆 우리 등수 올리기 · 내리기 · 꺾은선 그래프
+      - name: rank.py · 🏆 우리 등수 한 줄 · 올리기 · 내리기 · 두 사람 꺾은선
         if: ${{ !cancelled() }}
         run: |
           python3 e2e/scripts/rank.py 2>&1 | tee rank.log

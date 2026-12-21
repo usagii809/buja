@@ -13,6 +13,7 @@ import { CouponSheet } from "../features/lottery/CouponSheet";
 import { LotterySheet } from "../features/lottery/LotterySheet";
 import type { diningBanDays } from "../features/lottery/ticket";
 import type { RecurringMonth } from "../features/recurring/calc";
+import { RankSheet } from "../features/rank/RankCard";
 import { RecurringSheet } from "../features/recurring/RecurringSheet";
 import { SearchSheet } from "../features/search/SearchSheet";
 import { CategorySheet } from "../features/settings/CategorySheet";
@@ -99,6 +100,7 @@ export function Sheets({ nav, user, me, now, today, ym, setYm, period, month, sh
   {view?.type === "recurring" && <RecurringSheet rules={shared.recurring} monthTxs={period.state === "current" ? month.txs : undefined} onClose={closeSheet} />}
   {view?.type === "lottery" && <LotterySheet uid={user.uid} myName={me?.name} today={today} onClose={closeSheet} onOpenCoupons={() => openOver({ type: "coupons" })} />}
   {view?.type === "patchNotes" && <PatchNotesSheet onClose={closeSheet} />}
+  {view?.type === "ranks" && <RankSheet ranks={shared.ranks} loaded={shared.ranksLoaded} today={today} onClose={closeSheet} />}
   {view?.type === "coupons" && <CouponSheet uid={user.uid} coupons={coupons} profiles={shared.profiles} onClose={closeSheet} />}
   {view?.type === "feed" && <FeedSheet loading={!feedLoaded} uid={user.uid} items={feed} profiles={shared.profiles} lastSeen={view.lastSeen} onClose={() => { markFeedSeen(); closeSheet(); }}
     onOpenTx={(tx) => openOver({ type: "expense", tx })} />}

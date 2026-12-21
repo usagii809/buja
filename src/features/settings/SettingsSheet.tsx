@@ -10,6 +10,8 @@ import { toAvatarDataUrl } from "../../lib/image";
 import type { Profile, RecurringRule, Transaction } from "../../lib/types";
 import { Avatar } from "../../ui/Avatar";
 import { useFeedback } from "../../ui/feedback";
+import { rankLine } from "../rank/RankCard";
+import type { Ranks } from "../rank/calc";
 import { getThemePref, setThemePref, type ThemePref } from "../../lib/theme";
 import { APP_BUILT_AT, APP_SHA, APP_VERSION, builtAtLabel, fetchServerVersion, isNewer, updateToLatest, type ServerVersion } from "../../lib/version";
 import { Sheet } from "../../ui/Sheet";
@@ -45,6 +47,11 @@ interface Props {
   onOpenCategories: () => void;
   /** 📋 업데이트 내역 */
   onOpenPatchNotes?: () => void;
+  /** 🏆 우리 등수 (알림과 화면 모드 사이 한 줄) */
+  ranks?: Ranks;
+  ranksLoaded?: boolean;
+  today?: string;
+  onOpenRanks?: () => void;
   onClose: () => void;
   /** 🚀 바로 가기: 홈에서 스크롤해야 하던 일을 여기서 바로 */
   quick?: QuickAction[];
@@ -57,7 +64,7 @@ export interface QuickAction {
   run: () => void;
 }
 
-export function SettingsSheet({ uid, me, nameLocked, email, ym, txs, defaultBudget, rules, onOpenRecurring, onOpenCategories, onOpenPatchNotes, onClose, toVersion, quick = [], page }: Props) {
+export function SettingsSheet({ uid, me, nameLocked, email, ym, txs, defaultBudget, rules, onOpenRecurring, onOpenCategories, onOpenPatchNotes, ranks, ranksLoaded, today, onOpenRanks, onClose, toVersion, quick = [], page }: Props) {
   // 🔴 빨간 점을 보고 들어왔으면 맨 아래 '지금 업데이트'로 바로 내려가요
   useEffect(() => {
     if (!toVersion) return;
@@ -206,6 +213,17 @@ export function SettingsSheet({ uid, me, nameLocked, email, ym, txs, defaultBudg
           <span className="text-sm font-bold text-toss-blue">→</span>
         </button>
         <NotifyRow uid={uid} />
+        {onOpenRanks && ranks && today && (
+          <button type="button" id="openRanksBtn" onClick={onOpenRanks} className={item}>
+            <div className="text-left">
+              <p className="text-sm font-bold text-toss-text">🏆 우리 등수</p>
+              {ranksLoaded && (
+                <p className="rank-line text-xs text-toss-sub num">{rankLine("groom", ranks, today)}<span className="mx-1.5 text-toss-muted">|</span>{rankLine("wife", ranks, today)}</p>
+              )}
+            </div>
+            <span className="text-sm font-bold text-toss-blue">→</span>
+          </button>
+        )}
         <ThemeRow />
         <button type="button" id="openCategoriesBtn" onClick={onOpenCategories} className={item}>
           <div>

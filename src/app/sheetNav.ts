@@ -15,6 +15,8 @@ export type SheetKind =
   | { type: "lottery" }
   | { type: "coupons" }
   | { type: "patchNotes" }
+  /** 🏆 우리 등수 (나 탭 › 알림과 화면 모드 사이) */
+  | { type: "ranks" }
   | { type: "feed"; lastSeen: number }
   | { type: "goal"; goalId: string | null; mode: "deposit" | "edit"; prefill?: number }
   /** 💵 그 달 들어온 돈 목록 · 하나 고치기(없으면 새로) */

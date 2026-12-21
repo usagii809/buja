@@ -6,7 +6,7 @@ vi.mock("./firebase", () => ({ db: {}, auth: {}, app: {} }));
 
 import { parseBackup } from "../data/db";
 import {
-  addDays, buildRankSeries, currentRank, hasRanks, levelChange, levelOf, normalizeRankLog, normalizeRanks, RANK_WHO, stepRank, valueOn
+  addDays, buildRankSeries, rankRangeStart, seriesFrom, currentRank, hasRanks, levelChange, levelOf, normalizeRankLog, normalizeRanks, RANK_WHO, stepRank, valueOn
 } from "../features/rank/calc";
 
 describe("처음 값 · 지금 값", () => {
@@ -87,6 +87,17 @@ describe("날짜별 꺾은선", () => {
     expect(one).toHaveLength(7);
     expect(one[6]).toEqual({ date: "2026-12-20", value: 7, changed: true });
     expect(one[5].value).toBeNull();
+  });
+  it("같이 볼 땐 두 사람 중 먼저 시작한 날부터 같은 날짜로 맞춰요", () => {
+    const groom = { "2026-12-05": 8 };
+    const wife = { "2026-12-10": 2 };
+    const from = rankRangeStart([groom, wife], "2026-12-20", null);
+    expect(from).toBe("2026-12-05");
+    const g = seriesFrom(groom, from, "2026-12-20"), w = seriesFrom(wife, from, "2026-12-20");
+    expect(g).toHaveLength(16);
+    expect(w).toHaveLength(16);
+    expect(w[0].value).toBeNull();
+    expect(w[5]).toEqual({ date: "2026-12-10", value: 2, changed: true });
   });
   it("날짜 더하기 (달 · 해 넘김)", () => {
     expect(addDays("2026-12-31", 1)).toBe("2027-01-01");
