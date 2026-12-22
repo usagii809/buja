@@ -19,15 +19,16 @@ SEED = """()=>{const S=window.__store,B='ledgers/shared_household/';
   S.set(B+'goals/g1',{name:'신혼여행',emoji:'✈️',target:3000000,saved:500000,history:[],createdAt:1});
   window.__fire();}"""
 
-async def run(width, scheme):
+async def run(width, scheme, home_app=False):
     async with async_playwright() as p:
         b = await p.chromium.launch(**LAUNCH)
         ctx = await b.new_context(viewport={"width": width, "height": 844}, device_scale_factor=2, color_scheme=scheme, has_touch=True, is_mobile=True)
+        if home_app: await ctx.add_init_script("Object.defineProperty(navigator,'standalone',{get:()=>true})")  # 아이폰 홈 화면 앱인 척
         pg = await ctx.new_page(); pg.set_default_timeout(5000)
         errs = []
         pg.on("pageerror", lambda e: errs.append("PAGEERR " + str(e)))
         pg.on("console", lambda m: errs.append("CONSOLE " + m.text) if m.type == "error" and "Failed to load resource" not in m.text else None)
-        tag = f"{width}-{scheme}"
+        tag = f"{width}-{scheme}" + ("-홈앱" if home_app else "")
         await pg.goto(URL); await pg.wait_for_timeout(1800)
         await pg.evaluate(SEED); await pg.wait_for_timeout(600)
         cdp = await ctx.new_cdp_session(pg)
@@ -182,7 +183,9 @@ async def run(width, scheme):
             await drag(5, 15 + W / 2, y=60 + 700)
             under = await pg.locator("[role=dialog] h3").first.inner_text(); n = await dialogs(); s1 = await pg.evaluate(body); await shot("half_nested")
             await drop(); t2 = await title(); n2 = await dialogs(); s2 = await pg.evaluate(body)
-            await pg.go_back(); await pg.wait_for_timeout(500); n3 = await dialogs()
+            if home_app: await swipe(5, W - 20, y=760)
+            else: await pg.go_back(); await pg.wait_for_timeout(500)
+            n3 = await dialogs()
             return (t1 == "기록 수정" and under == t0 and n == 2 and t2 == t0 and n2 == 1 and s0 == s1 == s2 and s0 > 0 and n3 == 0 and pg.url.startswith(URL)) or f"{t0}|{t1}|{under}|{t2} n={n},{n2},{n3} s={s0},{s1},{s2}"
         await check("창 안의 창: 뒤에 앞 창(보던 자리 그대로) → 앞 창으로 → 뒤로가기 한 번에 닫힘", nested)
         async def nested_cancel():
@@ -248,12 +251,24 @@ async def run(width, scheme):
             await tab("home"); await pg.click("[data-pane=cur] [aria-label='다음 달']"); await pg.wait_for_timeout(500)
             return (a == c and d != c and at == "analysis/report") or f"{a} {c} {d} {at}"
         await check("성적표가 살짝 보이기만 하면 '열어봤어요' 저장 안 함 · 넘어가면 저장", report_seen)
+        if home_app:
+            async def no_history():
+                # 📱 12/22 태형 화면: 방문 기록이 남으면 화면 끝에서 밀 때 아이폰이 '앞으로 가기'를 해요 → 창 · 확인 창을 열고 닫아도 0개
+                n0 = await pg.evaluate("history.length"); await tab("list")
+                await pg.locator(".tx-row").first.click(); await pg.wait_for_timeout(450); a = await pg.evaluate("history.length")
+                await pg.locator("[role=dialog] button", has_text="지우기").first.click(); await pg.wait_for_timeout(400)
+                al = await pg.locator("[role=alertdialog]").count(); c = await pg.evaluate("history.length")
+                await pg.locator("[role=alertdialog] button", has_text="취소").click(); await pg.wait_for_timeout(400); n1 = await dialogs()
+                await swipe(5, W - 20, y=760); n2 = await dialogs()
+                await tab("analysis", "report"); await swipe(W - 3, W - 13 - W * 0.45, y=700); h = await here()
+                return (n0 == a == c and al == 1 and n1 == 1 and n2 == 0 and h == "me") or f"기록 {n0},{a},{c} 확인창={al} 창={n1},{n2} {h}"
+            await check("홈 화면 앱: 방문 기록 안 쌓임 · 확인 창 취소 · 결산 맨 끝에서 밀면 나 탭", no_history)
         w = await pg.evaluate("document.documentElement.scrollWidth - window.innerWidth")
         log(f"[{tag}] 가로 넘침 없음", w <= 1, f"{w}px")
         log(f"[{tag}] 콘솔 · 페이지 오류", not errs, " | ".join(errs[:4]))
         await b.close()
 
 async def main():
-    for w, s in [(430, "light"), (390, "dark")]: await run(w, s)
+    for w, s, h in [(430, "light", False), (390, "dark", False), (430, "light", True)]: await run(w, s, h)
     print("\nFAILED:", [r[0] + " " + r[2] for r in results if not r[1]])
 asyncio.run(main())

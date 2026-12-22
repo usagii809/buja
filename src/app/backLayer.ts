@@ -3,12 +3,15 @@
 // 버튼으로 닫으면 쌓은 기록을 되돌리고, 그 '뒤로'는 창 쪽(sheetNav)에서 무시해요.
 // 방문 기록 이벤트는 sheetNav의 popstate 한 곳에서 받아요 (순서가 꼬이지 않게).
 
+import { isIosHomeApp } from "../lib/homeApp";
+
 let open = false;
 let onBack: (() => void) | null = null;
 let skip = 0;
 
 /** 확인 창이 뜰 때 불러요. 돌려받은 함수는 버튼으로 닫을 때 불러요 (이미 '뒤로'로 닫혔으면 아무것도 안 해요) */
 export function openBackLayer(handler: () => void): () => void {
+  if (isIosHomeApp()) return () => { /* 아이폰 홈 화면 앱은 방문 기록을 안 써요 */ };
   window.history.pushState({ layer: true }, "");
   open = true;
   onBack = handler;

@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { SearchState } from "../features/search/SearchSheet";
 import type { Inflow, ListTarget, Transaction } from "../lib/types";
+import { isIosHomeApp } from "../lib/homeApp";
 import { SHEET_EXIT_MS } from "../ui/Sheet";
 import { backLayerBusy, consumeBackLayerPop } from "./backLayer";
 
@@ -60,6 +61,7 @@ export function useSheetNav() {
   // 방문 기록을 창 깊이에 맞춰요. 되돌리는 중(history.go는 조금 늦게 끝나요)이면 끝난 뒤에 맞춰요:
   // 창을 닫자마자 새 창을 열면 되돌리기보다 새 기록이 먼저 쌓여서, 다음 '뒤로'에 앱 밖으로 나갔어요 (v3.1.108)
   const sync = useCallback(() => {
+    if (isIosHomeApp()) return; // 아이폰 홈 화면 앱에선 기록을 안 쌓아요 (화면 끝에서 밀기를 아이폰이 뺏어가서)
     // 확인 창이 떠 있거나 그 기록을 되돌리는 중이면 끝난 뒤에 맞춰요 (backLayer.ts)
     if (ignorePops.current > 0 || backLayerBusy()) return;
     const depth = want.current;

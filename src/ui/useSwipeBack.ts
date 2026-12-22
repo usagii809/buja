@@ -1,10 +1,11 @@
 import { useEffect, useRef, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import { axisOf, lands, speedMeter } from "../lib/swipe";
+import { isIosHomeApp } from "../lib/homeApp";
 import { calmMotion, noSwipe } from "./noSwipe";
 
 const EDGE = 32; // 왼쪽 끝에서 이만큼 안에서 시작해야 해요
-const BEZEL = 12; // 이 안은 아이폰이 스스로 '뒤로'를 하는 자리라 먼저 막아요 (안 막으면 두 번 뒤로 가요)
+const BEZEL = 12; // 사파리 탭에선 아이폰이 스스로 '뒤로'를 하는 자리라 먼저 막아요 (안 막으면 두 번 뒤로 가요 · 홈 화면 앱은 방문 기록이 없어서 괜찮아요)
 const MS = 200;
 
 /**
@@ -58,7 +59,7 @@ export function useSwipeBack(box: RefObject<HTMLElement>, panel: RefObject<HTMLE
       const { clientX, clientY } = e.touches[0];
       from = null;
       if (clientX > EDGE || noSwipe(e.target as Element, root)) return;
-      if (clientX <= BEZEL && e.cancelable) e.preventDefault();
+      if (clientX <= BEZEL && e.cancelable && !isIosHomeApp()) e.preventDefault();
       from = { x: clientX, y: clientY };
       dx = 0;
       speed = speedMeter();
