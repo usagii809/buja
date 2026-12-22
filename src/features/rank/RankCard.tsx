@@ -20,12 +20,6 @@ type Span = "7" | "30" | "all";
 // 겹쳐도 구분되게: 태형 파랑 실선 · 동그라미 / 경은 분홍 점선 · 네모 (12/21 태형)
 const LINE: Record<RankWho, string> = { groom: "rgb(var(--toss-blue))", wife: "#ec4899" };
 
-/** 나 탭 한 줄: "태형 · 9등 신랑감" · "경은 · 주부 1단" */
-export function rankLine(who: RankWho, ranks: Ranks, today: string) {
-  const info = RANK_WHO[who];
-  return `${info.person} · ${info.full(currentRank(who, ranks[who], today))}`;
-}
-
 /** 나 탭 › 🏆 우리 등수: 태형 몇 등 신랑감 · 경은 주부 몇 단 + 두 사람 같이 보는 꺾은선 그래프 */
 export function RankSheet({ ranks, loaded, today, onClose }: Props & { onClose: () => void }) {
   return (

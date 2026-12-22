@@ -19,6 +19,13 @@ export const PATCH_KIND_LABEL: Record<PatchKind, string> = { add: "추가", chan
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.2.143", date: "2026-12-23", title: "🏆 내 등수는 프로필에",
+    items: [
+      { kind: "change", text: "나 탭 프로필 이름 옆에 내 등수가 보여요" },
+      { kind: "change", text: "우리 등수 줄에는 이름만 남겼어요 (누르면 둘 다 보여요)" }
+    ]
+  },
+  {
     version: "3.2.142", date: "2026-12-23", title: "👆 어디서나 옆으로 밀기",
     items: [
       { kind: "change", text: "회색 바탕이나 그래프 위에서 밀어도 옆 탭으로 넘어가요" },

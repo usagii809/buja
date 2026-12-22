@@ -1,6 +1,6 @@
 import asyncio, os, re, sys
 from playwright.async_api import async_playwright
-# 🏆 우리 등수 (v3.2.135): 나 탭 알림 · 화면 모드 사이 한 줄("태형 · 9등 신랑감") → 창 · ▲▼ · 두 사람 같이 보는 꺾은선 · 겹칠 때 구분(실선/점선 · 동그라미/네모)
+# 🏆 우리 등수 (v3.2.135): 나 탭 프로필 "태형 · 9등 신랑감" · "우리 등수" 줄 → 창 · ▲▼ · 두 사람 같이 보는 꺾은선 · 겹칠 때 구분(실선/점선 · 동그라미/네모)
 URL = os.environ.get("BUJA_URL", "http://localhost:4173/")
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "out")
 os.makedirs(OUT, exist_ok=True)
@@ -40,8 +40,10 @@ async def run(width, scheme):
             log(f"[{tag}] 나 탭 위에 카드 없음 (한 줄만)", await pg.locator(".rank-card").count() == 0)
             order = await pg.evaluate("""()=>{const ids=['notifyRow','openRanksBtn','themeRow'];return ids.map(i=>{const e=document.getElementById(i);return e?e.getBoundingClientRect().top:null})}""")
             log(f"[{tag}] 알림 · 우리 등수 · 화면 모드 순서", None not in order and order[0] < order[1] < order[2], str(order))
-            line = await pg.locator("#openRanksBtn .rank-line").inner_text()
-            log(f"[{tag}] 한 줄: 태형 · 9등 신랑감 | 경은 · 주부 1단", "태형 · 9등 신랑감" in line and "경은 · 주부 1단" in line, line)
+            line = await pg.locator("#openRanksBtn").inner_text()
+            log(f"[{tag}] 줄에는 '우리 등수'만", "우리 등수" in line and "신랑감" not in line and "주부" not in line, line)
+            prof = await pg.locator(".profile-name").inner_text()
+            log(f"[{tag}] 프로필: 태형 · 9등 신랑감", prof == "태형 · 9등 신랑감", prof)
             await pg.locator("#openRanksBtn").screenshot(path=os.path.join(OUT, f"{tag}_rank_row.png"))
 
             await open_sheet()
@@ -111,8 +113,9 @@ async def run(width, scheme):
             await pg.locator(".rank-card").screenshot(path=os.path.join(OUT, f"{tag}_rank_card.png"))
 
             await close_sheet()
-            line = await pg.locator("#openRanksBtn .rank-line").inner_text()
-            log(f"[{tag}] 닫으면 한 줄도 바뀐 값", "태형 · 3등 신랑감" in line and "경은 · 주부 6단" in line, line)
+            prof = await pg.locator(".profile-name").inner_text()
+            log(f"[{tag}] 닫으면 프로필도 바뀐 값", prof == "태형 · 3등 신랑감", prof)
+            await pg.locator(".profile-name").locator("xpath=../..").screenshot(path=os.path.join(OUT, f"{tag}_rank_profile.png"))
         except Exception as e:
             log(f"[{tag}] 예외", False, str(e).split("\n")[0][:200])
             await pg.screenshot(path=os.path.join(OUT, f"FAIL_{tag}_rank.png"), full_page=True)

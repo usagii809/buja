@@ -10,8 +10,7 @@ import { toAvatarDataUrl } from "../../lib/image";
 import type { Profile, RecurringRule, Transaction } from "../../lib/types";
 import { Avatar } from "../../ui/Avatar";
 import { useFeedback } from "../../ui/feedback";
-import { rankLine } from "../rank/RankCard";
-import type { Ranks } from "../rank/calc";
+import { currentRank, RANK_WHO, RANK_WHOS, type Ranks } from "../rank/calc";
 import { getThemePref, setThemePref, type ThemePref } from "../../lib/theme";
 import { APP_BUILT_AT, APP_SHA, APP_VERSION, builtAtLabel, fetchServerVersion, isNewer, updateToLatest, type ServerVersion } from "../../lib/version";
 import { Sheet } from "../../ui/Sheet";
@@ -162,6 +161,12 @@ export function SettingsSheet({ uid, me, nameLocked, email, ym, txs, defaultBudg
 
   const item = "w-full py-3 px-4 rounded-2xl bg-toss-bg hover:bg-gray-200/70 text-left flex items-center justify-between transition";
   const logoutBtn = <button type="button" onClick={logout} className="w-full py-3 rounded-2xl bg-red-50 hover:bg-red-100 text-toss-red text-sm font-bold transition">로그아웃</button>;
+  // 🏆 내 등수는 프로필 이름 옆에 (태형 · 3등 신랑감 / 경은 · 주부 7단)
+  const myRankWho = RANK_WHOS.find((w) => RANK_WHO[w].person === me?.name);
+  const myRank = myRankWho && ranks && ranksLoaded && today
+    ? RANK_WHO[myRankWho].full(currentRank(myRankWho, ranks[myRankWho], today))
+    : "";
+
   const body = (
       <div className="space-y-2.5">
         {/* 내 프로필 */}
@@ -173,11 +178,16 @@ export function SettingsSheet({ uid, me, nameLocked, email, ym, txs, defaultBudg
           <div className="min-w-0 flex-1">
             {nameLocked && me?.name ? (
               <>
-                <p className="text-lg font-bold text-toss-text">{me.name}</p>
+                <p className="profile-name text-lg font-bold text-toss-text">
+                  {me.name}
+                  {myRank && <span className="profile-rank text-sm text-toss-sub num"> · {myRank}</span>}
+                </p>
               </>
             ) : (
               <>
-                <p className="text-xs text-toss-sub">나는 누구?</p>
+                {myRank
+                  ? <p className="profile-name text-sm font-bold text-toss-text num">{me?.name} · {myRank}</p>
+                  : <p className="text-xs text-toss-sub">나는 누구?</p>}
                 <div className="flex gap-1.5 mt-1">
                   {(["태형", "경은"] as const).map((n) => (
                     <button key={n} type="button" onClick={() => setName(n)}
@@ -215,12 +225,7 @@ export function SettingsSheet({ uid, me, nameLocked, email, ym, txs, defaultBudg
         <NotifyRow uid={uid} />
         {onOpenRanks && ranks && today && (
           <button type="button" id="openRanksBtn" onClick={onOpenRanks} className={item}>
-            <div className="text-left">
-              <p className="text-sm font-bold text-toss-text">🏆 우리 등수</p>
-              {ranksLoaded && (
-                <p className="rank-line text-xs text-toss-sub num">{rankLine("groom", ranks, today)}<span className="mx-1.5 text-toss-muted">|</span>{rankLine("wife", ranks, today)}</p>
-              )}
-            </div>
+            <p className="text-sm font-bold text-toss-text">🏆 우리 등수</p>
             <span className="text-sm font-bold text-toss-blue">→</span>
           </button>
         )}
