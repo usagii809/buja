@@ -19,6 +19,13 @@ export const PATCH_KIND_LABEL: Record<PatchKind, string> = { add: "추가", chan
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.2.142", date: "2026-12-23", title: "👆 어디서나 옆으로 밀기",
+    items: [
+      { kind: "change", text: "회색 바탕이나 그래프 위에서 밀어도 옆 탭으로 넘어가요" },
+      { kind: "change", text: "조금 비스듬히 밀어도 잘 넘어가요" }
+    ]
+  },
+  {
     version: "3.2.141", date: "2026-12-22", title: "👆 화면 끝에서도 옆으로 밀기",
     items: [{ kind: "change", text: "화면 맨 끝에서 밀어도 옆 탭으로 잘 넘어가요" }]
   },

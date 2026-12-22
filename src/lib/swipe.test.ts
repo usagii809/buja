@@ -23,6 +23,9 @@ describe("👆 옆으로 밀기 (v3.2.138)", () => {
     expect(axisOf(-20, 5)).toBe("h");
     expect(axisOf(20, 18)).toBe("v");
     expect(axisOf(2, 30)).toBe("v");
+    expect(axisOf(-20, 15)).toBe("h"); // 엄지로 비스듬히
+    expect(axisOf(-20, 28)).toBe("v");
+    expect(axisOf(-20, 28, 0.6)).toBe("h"); // 스크롤할 게 없는 화면은 더 너그럽게
   });
   it("40% 넘게 밀거나 튕기면 넘어가고, 되돌리면 제자리", () => {
     expect(lands(156, 0, 390)).toBe(true);

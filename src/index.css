@@ -143,6 +143,7 @@ body {
 /* 좌우로 흔들리지 않게 */
 /* 끝에서 고무줄처럼 당겨지지 않게 (하루살이와 같게): 짧은 화면에서 밀 때 스크롤 막대가 나오면서 밀기를 뺏겼어요 (v3.2.140) */
 html, body { overflow-x: hidden; overflow-x: clip; overscroll-behavior-x: none; }
+html, body { touch-action: pan-y pinch-zoom; } /* 옆으로 미는 손가락을 아이폰이 스크롤로 먼저 가져가지 않게 (위아래 스크롤은 그대로) */
 html { overscroll-behavior: none; } /* body엔 넣지 않아요: 오래된 폰에선 body가 스크롤 칸으로 잡혀서 위아래 스크롤이 막혀요 */
 input[type="date"] { -webkit-appearance: none; min-width: 0; }
 

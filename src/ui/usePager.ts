@@ -8,7 +8,8 @@ import type { AnalysisTab, Tab } from "./TabBar";
  * 👆 옆으로 밀어 탭 넘기기 (v3.2.138 · 12/22 태형, 하루살이 v0.12.74와 같게): 옆 화면이 손가락을 따라 같이 나와요.
  * - 밀기 시작하면 옆 화면(peek)을 같이 그려두고, 놓으면 넘어가거나 제자리로
  * - 아래 탭끼리는 화면 통째로 (data-pane), 분석 안의 작은 탭끼리는 그 아래 내용만 (data-view)
- * - 창은 이 상자 밖에 그려서 창 위에서 민 건 여기로 안 와요. 입력 칸 · 그래프 · 가로 스크롤은 noSwipe
+ * - 손가락은 화면 전체(document)에서 받아요 (v3.2.142): 카드 · 카드 사이 회색 · 빈 곳 · 맨 위 어디서 시작해도 똑같이.
+ *   창 · 아래 탭 · 알림은 이 상자의 안도 바깥 칸도 아니라서 빠져요. 입력 칸 · 가로 스크롤은 noSwipe
  */
 export function usePager(box: RefObject<HTMLElement>, tab: Tab, sub: AnalysisTab, onGo: (s: Stop) => void) {
   const [peek, setPeek] = useState<(Stop & { tapped?: boolean }) | null>(null);
@@ -106,7 +107,10 @@ export function usePager(box: RefObject<HTMLElement>, tab: Tab, sub: AnalysisTab
       }
       flush();
       const target = e.target as Element;
-      if (noSwipe(target, el)) return;
+      if (!el.contains(target) && !target.contains(el)) return;
+      if (noSwipe(target, document.documentElement)) return;
+      // 위아래로 스크롤할 게 없는 화면(결산 · 흐름)은 비스듬히 밀어도, 살짝 위아래로 갔다가 옆으로 가도 받아요
+      const still = document.documentElement.scrollHeight <= window.innerHeight + 1;
       const { clientX: x0, clientY: y0 } = e.touches[0];
       let base: number | null = null; // 옆으로 밀기로 정해진 자리
       const speed = speedMeter(); // 누른 순간부터 재요 (옆 화면을 처음 그리느라 한두 번 놓쳐도 튕긴 걸 알게)
@@ -115,9 +119,9 @@ export function usePager(box: RefObject<HTMLElement>, tab: Tab, sub: AnalysisTab
         const { clientX, clientY } = m.touches[0];
         speed.add(clientX, m.timeStamp);
         if (base === null) {
-          const axis = axisOf(clientX - x0, clientY - y0);
+          const axis = axisOf(clientX - x0, clientY - y0, still ? 0.6 : undefined);
           if (!axis) return;
-          if (axis === "v" || !m.cancelable) return undo?.();
+          if (axis === "v") { if (!still) undo?.(); return; }
           base = clientX > x0 ? x0 + 10 : x0 - 10; // 정해질 때까지 움직인 만큼은 빼서 툭 튀지 않게
         }
         if (m.cancelable) m.preventDefault(); // 미는 동안은 위아래로 안 움직이고, 놓아도 버튼이 안 눌려요
@@ -141,11 +145,15 @@ export function usePager(box: RefObject<HTMLElement>, tab: Tab, sub: AnalysisTab
         target.removeEventListener("touchcancel", end as EventListener);
       };
     };
-    el.addEventListener("touchstart", start, { passive: true });
+    document.addEventListener("touchstart", start, { passive: true });
+    // 아이폰은 손가락을 댄 순간 그 자리에 '막을 수 있는' touchmove가 있는지 보고 움직임을 넘겨줄 방식을 정해요. 누른 뒤에 다는 것만으론 자리마다 달라서 늘 켜둬요
+    const keep = () => { /* 받기만 해요 */ };
+    document.addEventListener("touchmove", keep, { passive: false });
     return () => {
       cancelAnimationFrame(raf);
       undo?.();
-      el.removeEventListener("touchstart", start);
+      document.removeEventListener("touchstart", start);
+      document.removeEventListener("touchmove", keep);
     };
   }, [box]);
 

@@ -188,7 +188,7 @@ function RankChart({ ranks, live, today, span, loaded }: {
 
   return (
     <div className="rank-chart" data-rank-chart="both">
-      <svg data-noswipe viewBox={`0 0 ${W} ${H}`} className="w-full h-auto select-none" role="img" aria-label="태형 신랑감 · 경은 주부 날짜별 변화">
+      <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-auto select-none" role="img" aria-label="태형 신랑감 · 경은 주부 날짜별 변화">
         {Array.from({ length: RANK_MAX }, (_, k) => RANK_MAX - k).map((level) => {
           const y = yOf(level);
           const edge = level === RANK_MAX || level === RANK_MIN;

@@ -20,10 +20,10 @@ export const stopIndex = (tab: Tab, sub?: AnalysisTab) => STOPS.findIndex((s) =>
 /** 지금 자리에서 다음(1) · 이전(-1) 자리. 끝이면 null */
 export const nextStop = (tab: Tab, sub: AnalysisTab, dir: 1 | -1): Stop | null => STOPS[stopIndex(tab, sub) + dir] ?? null;
 
-/** 손가락이 움직인 방향: 옆(h) · 위아래(v) · 아직 모름(null). 조금 비스듬한 스크롤은 위아래로 봐요 */
-export function axisOf(dx: number, dy: number): "h" | "v" | null {
+/** 손가락이 움직인 방향: 옆(h) · 위아래(v) · 아직 모름(null). 엄지는 둥글게 움직여서 40도쯤 비스듬해도 옆으로 봐요 (lean이 작을수록 너그러워요) */
+export function axisOf(dx: number, dy: number, lean = 1.2): "h" | "v" | null {
   if (Math.max(Math.abs(dx), Math.abs(dy)) < 10) return null;
-  return Math.abs(dx) > Math.abs(dy) * 1.5 ? "h" : "v";
+  return Math.abs(dx) > Math.abs(dy) * lean ? "h" : "v";
 }
 
 /** 놓았을 때 넘어갈지: 40% 넘게 밀었거나 그쪽으로 빠르게 튕기면 넘어가고, 되돌리듯 튕기면 제자리 (v는 px/ms · 가려는 쪽이 +) */

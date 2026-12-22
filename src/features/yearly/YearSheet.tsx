@@ -146,7 +146,7 @@ function ReportBody({ r, onOpenMonth, onOpenTx, open }: {
           <h4 className="text-base font-bold text-toss-text">달마다 쓴 돈</h4>
           <span className="text-xs text-toss-sub">막대를 누르면 그 달로 가요</span>
         </div>
-        <div data-noswipe className="relative h-40 flex items-end gap-1">
+        <div className="relative h-40 flex items-end gap-1">
           {r.months.map((m) => {
             const isMax = r.maxMonth?.ym === m.ym, isMin = r.minMonth?.ym === m.ym;
             const over = m.budget > 0 && m.spent > m.budget && !m.open;

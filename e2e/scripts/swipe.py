@@ -1,6 +1,6 @@
 import asyncio, os
 from playwright.async_api import async_playwright
-# 👆 옆으로 밀기 (v3.2.138): 아래 탭 · 분석 작은 탭 · 창 왼쪽 끝에서 뒤로 · 입력 칸 · 그래프 · 가로 스크롤 · 끄는 것과 안 부딪히기
+# 👆 옆으로 밀기 (v3.2.138): 아래 탭 · 분석 작은 탭 · 창 왼쪽 끝에서 뒤로 · 회색 바탕 · 그래프 위에서도 · 입력 칸 · 가로 스크롤 · 끄는 것과 안 부딪히기
 URL = os.environ.get("BUJA_URL", "http://localhost:4173/")
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "out")
 os.makedirs(OUT, exist_ok=True)
@@ -143,13 +143,29 @@ async def run(width, scheme, home_app=False):
             return (low < 690 and over <= 0 and a == "analysis/trend" and c == "me") or f"내용 끝={low} 넘침={over} ←{a} →{c}"
         await check("내용이 짧은 화면: 빈 곳에서 밀어도 넘어감 · 스크롤 없음", empty_area)
         async def chart():
-            await tab("analysis", "trend"); _, y = await center("[data-pane=cur] [data-noswipe]")
-            await swipe(W - 60, 60, y=y); return await here() == "analysis/trend" or await here()
-        await check("막대그래프 위에서는 안 넘어감", chart)
+            # 막대는 누르기만 해서 밀기와 안 부딪혀요: 밀면 넘어가고, 누르면 그 막대를 골라요
+            await tab("analysis", "trend"); bar = pg.locator("[data-pane=cur] .h-36 button").nth(4); await bar.scroll_into_view_if_needed(); await pg.wait_for_timeout(100)
+            r = await bar.bounding_box(); y = r["y"] + r["height"] / 2; t0 = await pg.inner_text("[data-view=cur]")
+            await pg.touchscreen.tap(r["x"] + r["width"] / 2, y); await pg.wait_for_timeout(200); t1 = await pg.inner_text("[data-view=cur]"); a = await here()
+            await swipe(W - 60, 60, y=y); return (t0 != t1 and a == "analysis/trend" and await here() == "analysis/report") or f"고름={t0 != t1} {a} → {await here()}"
+        await check("막대그래프: 누르면 고르고, 밀면 넘어감", chart)
         async def donut():
-            await tab("analysis", "budget"); x, y = await center(".category-donut [data-noswipe]")
-            await swipe(x + 50, 20, y=y); return await here() == "analysis/budget" or await here()
-        await check("도넛 위에서는 안 넘어감", donut)
+            await tab("analysis", "budget"); x, y = await center(".category-donut svg"); n0 = await dialogs()
+            await swipe(x + 50, 20, y=y); return (await here() == "analysis/compare" and n0 == await dialogs()) or await here()
+        await check("도넛 위에서 밀어도 넘어감 (내역 창은 안 열림)", donut)
+        async def anywhere():
+            # 12/23 태형: "흰 카드를 밀어야만 가서 안되는 줄 알았네" → 맨 위부터 아래 탭 바로 위까지 어디서 시작해도, 비스듬해도
+            bad = []
+            for sub in ["trend", "report"]:
+                for y in range(6, 760, 58):
+                    await tab("analysis", sub); up = 1 if y < 400 else -1
+                    await swipe(W - 40, W - 50 - W * 0.45, y=y, y1=y + up * W * 0.4, steps=6, hold=120)
+                    if await here() != {"trend": "analysis/report", "report": "me"}[sub]: bad.append((sub, y, await here()))
+            return not bad or str(bad)
+        if width == 430: await check("흐름 · 결산: 회색 · 빈 곳 · 카드 어디서나, 비스듬히 밀어도 넘어감", anywhere)
+        async def tabbar():
+            await tab("analysis", "report"); await swipe(W - 40, 40, y=815); return await here() == "analysis/report" or await here()
+        await check("아래 탭 위에서 민 건 안 받음", tabbar)
         async def chips():
             await tab("list"); x, y = await center(".filter-chip"); sel = ".filter-chip"
             await swipe(W - 60, 60, y=y)

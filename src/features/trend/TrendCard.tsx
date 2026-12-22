@@ -127,7 +127,7 @@ function SpendChart({ ym, txs, recentTxs, pendingBefore, today, onOpenList, onGo
         <span className="text-sm font-bold text-toss-text">{mode === "month" ? `최근 ${months === 12 ? "1년" : `${months}개월`}` : `${Number(ym.slice(5))}월 ${mode === "day" ? "날짜별" : "주별"}`}</span>
         {avg !== null && <span className="text-xs text-toss-sub num">{unit} 평균 <b className="text-toss-text">{formatShort(avg)}</b></span>}
       </div>
-      <div data-noswipe className="relative h-36">
+      <div className="relative h-36">
         {avg !== null && avg > 0 && (
           <div className="absolute left-0 right-0 border-t-2 border-dashed border-toss-amber/70 z-10 pointer-events-none" style={{ bottom: `calc((100% - 20px) * ${((avg / max) * 0.78).toFixed(4)} + 20px)` }}>
             <span className="absolute -top-2.5 -left-1 text-[11px] font-bold text-toss-amber bg-white px-1 rounded leading-5">평균</span>

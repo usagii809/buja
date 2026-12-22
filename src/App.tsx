@@ -468,8 +468,7 @@ function Dashboard({ user }: { user: User }) {
         </div>
       )}
       {/* 미는 동안엔 옆 탭도 같이 그려요. key가 탭이라 넘어간 뒤에도 그 화면이 그대로 이어져요 */}
-      {/* touchAction: 옆으로 미는 손가락을 아이폰이 스크롤로 먼저 가져가지 않게 (위아래 스크롤은 그대로) */}
-      <main ref={mainRef} className="flex-1" style={{ touchAction: "pan-y pinch-zoom" }}>
+      <main ref={mainRef} className="flex-1">
         {(pager.peek && pager.peek.tab !== tab ? [tab, pager.peek.tab] : [tab]).map((t) => {
           const cur = t === tab;
           return (
