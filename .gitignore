@@ -5,3 +5,4 @@ dev-dist
 .DS_Store
 e2e/dist
 e2e/scripts/out/
+__pycache__/
