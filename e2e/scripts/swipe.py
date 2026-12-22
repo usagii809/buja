@@ -132,6 +132,15 @@ async def run(width, scheme):
         async def center(sel):
             e = pg.locator(sel).first; await e.scroll_into_view_if_needed(); await pg.wait_for_timeout(100)
             r = await e.bounding_box(); return r["x"] + r["width"] / 2, r["y"] + r["height"] / 2
+        async def empty_area():
+            # 📱 12/22 태형 화면: 결산처럼 내용이 짧으면 카드 아래 빈 곳에서도 넘어가야 해요 · 스크롤할 게 없으면 스크롤도 없게
+            await tab("analysis", "report")
+            low = await pg.evaluate("()=>Math.max(...[...document.querySelectorAll('[data-view=cur] section, [data-view=cur] button')].map(e=>e.getBoundingClientRect().bottom))")
+            over = await pg.evaluate("document.documentElement.scrollHeight - window.innerHeight")
+            await swipe(40, 50 + W * 0.45, y=700); a = await here()
+            await tab("analysis", "report"); await swipe(W - 40, W - 50 - W * 0.45, y=700); c = await here()
+            return (low < 690 and over <= 0 and a == "analysis/trend" and c == "me") or f"내용 끝={low} 넘침={over} ←{a} →{c}"
+        await check("내용이 짧은 화면: 빈 곳에서 밀어도 넘어감 · 스크롤 없음", empty_area)
         async def chart():
             await tab("analysis", "trend"); _, y = await center("[data-pane=cur] [data-noswipe]")
             await swipe(W - 60, 60, y=y); return await here() == "analysis/trend" or await here()

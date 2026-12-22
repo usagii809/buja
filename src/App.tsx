@@ -459,14 +459,17 @@ function Dashboard({ user }: { user: User }) {
     {/* ⏳ 오래된 달로 넘겨서 그 달 기록을 받는 중이면 맨 위에 얇은 막대가 왔다 갔다 */}
     <TopProgress show={booted && !month.txsLoaded} />
     {/* 맨 아래 여백 = 아래 탭(4rem) + ＋ 버튼이 튀어나온 만큼 조금 (예전엔 body 여백 96px이 겹쳐서 손가락 두 마디만큼 비었어요 · v3.1.108) */}
-    <div className={`max-w-lg mx-auto pt-3 ${booted ? "animate-app-in" : "opacity-0"}`} style={{ paddingBottom: "calc(5.75rem + env(safe-area-inset-bottom))" }}>
+    {/* 내용이 짧아도 화면 끝까지 채워요: 카드 아래 빈 곳에서 밀어도 옆 탭으로 넘어가게 (v3.2.140) */}
+    <div className={`max-w-lg mx-auto pt-3 flex flex-col ${booted ? "animate-app-in" : "opacity-0"}`}
+      style={{ minHeight: "calc(100dvh - env(safe-area-inset-top))", paddingBottom: "calc(5.75rem + env(safe-area-inset-bottom))" }}>
       {offline && (
         <div role="status" className="offline-banner sticky top-0 z-40 mb-2 px-4 py-2 bg-gray-900 text-white text-xs font-bold text-center" style={{ paddingTop: "max(0.5rem, env(safe-area-inset-top))" }}>
           📴 오프라인 모드 · 보기만 할 수 있어요
         </div>
       )}
       {/* 미는 동안엔 옆 탭도 같이 그려요. key가 탭이라 넘어간 뒤에도 그 화면이 그대로 이어져요 */}
-      <main ref={mainRef}>
+      {/* touchAction: 옆으로 미는 손가락을 아이폰이 스크롤로 먼저 가져가지 않게 (위아래 스크롤은 그대로) */}
+      <main ref={mainRef} className="flex-1" style={{ touchAction: "pan-y pinch-zoom" }}>
         {(pager.peek && pager.peek.tab !== tab ? [tab, pager.peek.tab] : [tab]).map((t) => {
           const cur = t === tab;
           return (

@@ -112,7 +112,7 @@ export function Sheet({ title, subtitle, onClose, children, footer }: SheetProps
   };
 
   return (
-    <div ref={rootRef} {...(peek ? { inert: "", "aria-hidden": true } : {})}
+    <div ref={rootRef} style={{ touchAction: "pan-y pinch-zoom" }} {...(peek ? { inert: "", "aria-hidden": true } : {})}
       className={`fixed inset-0 z-50 bg-black/45 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 overscroll-none ${exiting ? "animate-backdrop-out" : still || !fresh ? "" : "animate-backdrop-in"}`}
       // 닫히는 0.22초 동안은 누른 걸 그냥 삼켜요: 두 번 누르면 두 번째가 뒤 화면 카드를 눌러 다른 창이 열렸어요 (v3.1.108)
       onClick={(e) => { if (!exiting && e.target === e.currentTarget) onClose(); }}
@@ -134,7 +134,7 @@ export function Sheet({ title, subtitle, onClose, children, footer }: SheetProps
               className="w-8 h-8 shrink-0 rounded-full bg-toss-bg flex items-center justify-center text-toss-sub hover:bg-gray-200 transition">✕</button>
           </div>
         </div>
-        <div ref={bodyRef} className="flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-5 py-4">{children}</div>
+        <div ref={bodyRef} style={{ touchAction: "pan-y pinch-zoom" }} className="flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-5 py-4">{children}</div>
         {footer && <div className="shrink-0 flex gap-2 px-5 py-3.5 border-t border-toss-border bg-white">{footer}</div>}
       </div>
     </div>
