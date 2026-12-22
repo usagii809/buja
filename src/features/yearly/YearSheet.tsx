@@ -5,6 +5,7 @@ import { compactKRW, formatKRW, formatShort } from "../../lib/format";
 import { isGift, isHousehold, isVariable, type Inflow, type LotteryTicket, type Transaction } from "../../lib/types";
 import { useFeedback } from "../../ui/feedback";
 import { Sheet } from "../../ui/Sheet";
+import { useSheetPeek } from "../../ui/SheetLayers";
 import { buildYearReport, type YearReport } from "./calc";
 import { inflowTotal } from "../inflow/calc";
 import { LoadingDots, Skeleton } from "../../ui/Loading";
@@ -19,28 +20,32 @@ interface Props {
   onOpenMonth: (ym: string) => void;
   onClose: () => void;
   /** 🧾 항목 · 사람 · 단골 · 환불/회사 돈/상품권을 누르면 올해 그 기록 */
-  onOpenList?: (title: string, subtitle: string, txs: Transaction[]) => void;
+  onOpenList?: (title: string, subtitle: string, txs: Transaction[], year: number) => void;
   /** 가장 큰 지출을 누르면 그 기록 고치기 */
-  onOpenTx?: (tx: Transaction) => void;
+  onOpenTx?: (tx: Transaction, year: number) => void;
 }
 
 type Loaded = { year: number; txs: Transaction[]; months: Record<string, Budget>; tickets: LotteryTicket[]; inflows?: Inflow[] };
+/** 마지막으로 불러온 결산: 밀어서 뒤로 갈 때 뒤에 바로 보여줘요 (돌아오면 새로 불러와요) */
+let lastLoaded: Loaded | null = null;
 
 export function YearSheet({ initialYear, now, defaultBudget, noSpendStart, firstYear, onOpenMonth, onClose, onOpenList, onOpenTx }: Props) {
   const { toast } = useFeedback();
+  const peek = useSheetPeek();
   const [year, setYear] = useState(initialYear);
-  const [data, setData] = useState<Loaded | null>(null);
+  const [data, setData] = useState<Loaded | null>(() => (peek && lastLoaded?.year === initialYear ? lastLoaded : null));
   const [failed, setFailed] = useState(false);
   const thisYear = now.getFullYear();
 
   useEffect(() => {
+    if (peek) return;
     let alive = true;
     setFailed(false);
     loadYearData(year)
-      .then((d) => { if (alive) setData({ year, ...d }); })
+      .then((d) => { if (alive) setData((lastLoaded = { year, ...d })); })
       .catch((err) => { console.warn("연간 결산 조회 참고:", err); if (alive) setFailed(true); });
     return () => { alive = false; };
-  }, [year]);
+  }, [year, peek]);
 
   const report = useMemo(() => {
     if (!data || data.year !== year) return null;
@@ -91,11 +96,11 @@ export function YearSheet({ initialYear, now, defaultBudget, noSpendStart, first
           <p className="text-base font-bold text-toss-text mt-2">{year}년에는 기록이 없어요</p>
         </div>
       )}
-      {report && report.recordCount > 0 && data && <ReportBody r={report} onOpenMonth={onOpenMonth} onOpenTx={onOpenTx}
+      {report && report.recordCount > 0 && data && <ReportBody r={report} onOpenMonth={onOpenMonth} onOpenTx={onOpenTx && ((tx) => onOpenTx(tx, year))}
         open={onOpenList && ((title, pick) => {
           // 결산 계산과 같은 규칙으로 올해 기록을 골라요
           const inYear = data.txs.filter((t) => String(t.date || "").startsWith(`${year}-`));
-          onOpenList(title, `${year}년`, inYear.filter(pick).sort((a, b) => (a.date < b.date ? 1 : -1)));
+          onOpenList(title, `${year}년`, inYear.filter(pick).sort((a, b) => (a.date < b.date ? 1 : -1)), year);
         })} />}
     </Sheet>
   );
@@ -141,7 +146,7 @@ function ReportBody({ r, onOpenMonth, onOpenTx, open }: {
           <h4 className="text-base font-bold text-toss-text">달마다 쓴 돈</h4>
           <span className="text-xs text-toss-sub">막대를 누르면 그 달로 가요</span>
         </div>
-        <div className="relative h-40 flex items-end gap-1">
+        <div data-noswipe className="relative h-40 flex items-end gap-1">
           {r.months.map((m) => {
             const isMax = r.maxMonth?.ym === m.ym, isMin = r.minMonth?.ym === m.ym;
             const over = m.budget > 0 && m.spent > m.budget && !m.open;

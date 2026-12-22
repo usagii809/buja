@@ -19,6 +19,15 @@ export const PATCH_KIND_LABEL: Record<PatchKind, string> = { add: "추가", chan
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.2.138", date: "2026-12-22", title: "👆 옆으로 밀어서 넘기기",
+    items: [
+      { kind: "add", text: "화면을 옆으로 밀면 옆 탭으로 넘어가요 (홈 · 내역 · 분석 · 나 순서)" },
+      { kind: "add", text: "분석에서는 예산 · 비교 · 흐름 · 결산도 밀어서 넘겨요" },
+      { kind: "add", text: "창은 왼쪽 끝에서 오른쪽으로 밀면 뒤로 가요" },
+      { kind: "change", text: "창에서 뒤로 가면 보던 자리부터 이어서 보여요" }
+    ]
+  },
+  {
     version: "3.2.135", date: "2026-12-21", title: "🏆 우리 등수 정리",
     items: [
       { kind: "change", text: "나 탭 맨 위 카드 대신 알림과 화면 모드 사이 한 줄로 (누르면 열려요)" },

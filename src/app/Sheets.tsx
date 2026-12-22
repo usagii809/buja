@@ -23,7 +23,8 @@ import { normalizeCategory, normalizeSpender, type CategoryKey } from "../lib/ca
 import type { PeriodInfo } from "../lib/dates";
 import { isHousehold, isVariable, type Inflow, type Profile, type Transaction } from "../lib/types";
 import { SheetExitContext, SheetNavContext } from "../ui/Sheet";
-import type { OpenSheet, SheetKind, useSheetNav } from "./sheetNav";
+import { SheetLayers } from "../ui/SheetLayers";
+import { sheetDepth, type OpenSheet, type SheetKind, type useSheetNav } from "./sheetNav";
 
 export interface SheetsProps {
   nav: ReturnType<typeof useSheetNav>;
@@ -48,21 +49,19 @@ export interface SheetsProps {
 
 export function Sheets({ nav, user, me, now, today, ym, setYm, period, month, shared, recMonth, history, refundIndex, bans, nameOf, budgetAlertFor, pinIfNeeded, noSpendStart, coupons, feed, feedLoaded, markFeedSeen, planned, inflows }: SheetsProps) {
   const { sheet, view, setSheet, closeSheet, openOver, sheetNav } = nav;
-  const goal = view?.type === "goal" && view.goalId ? shared.goals.find((g) => g.id === view.goalId) ?? null : null;
-  return (
+  /** 창 하나 그리기 (맨 앞 창 · 왼쪽 끝에서 밀 때 뒤에 보이는 바로 앞 창) */
+  const draw = (view: NonNullable<OpenSheet>) => (
     <>
-  <SheetNavContext.Provider value={sheetNav}>
-  <SheetExitContext.Provider value={!sheet && !!view}>
-  {view?.type === "expense" && (
+  {view.type === "expense" && (
     <ExpenseSheet key={view.tx?.id ?? (view.refundFor ? `refund_${view.refundFor.id}` : view.copyFrom ? `copy_${view.copyFrom.id}` : "new")} tx={view.tx} refundFor={view.refundFor} copyFrom={view.copyFrom}
       onDuplicate={(orig) => setSheet({ type: "expense", copyFrom: orig })} nameOf={nameOf} budgetAlertFor={budgetAlertFor}
       onRefund={(orig) => setSheet({ type: "expense", refundFor: orig, back: view.back })} viewedYm={ym} uid={user.uid} history={history} beforeAdd={pinIfNeeded} myName={me?.name} bans={bans}
       refundIndex={refundIndex} onEditOriginal={(orig) => setSheet({ type: "expense", tx: orig })} onMovedMonth={setYm} onClose={closeSheet} />
   )}
-  {view?.type === "budget" && <BudgetSheet key={view.mode ?? "month"} mode={view.mode ?? "month"} period={period} budget={month.budget} defaultBudget={month.defaultBudget} recurring={recMonth}
+  {view.type === "budget" && <BudgetSheet key={view.mode ?? "month"} mode={view.mode ?? "month"} period={period} budget={month.budget} defaultBudget={month.defaultBudget} recurring={recMonth}
     onOpenRecurring={() => openOver({ type: "recurring" })} onClose={closeSheet} />}
-  {view?.type === "categories" && <CategorySheet config={shared.categoryConfig} rules={shared.recurring} onClose={closeSheet} />}
-  {view?.type === "txlist" && (() => {
+  {view.type === "categories" && <CategorySheet config={shared.categoryConfig} rules={shared.recurring} onClose={closeSheet} />}
+  {view.type === "txlist" && (() => {
     const v = view;
     // 그 달 기록에서 골라요 (보고 있는 달이 바뀌면 닫혀요)
     const pool = v.ym === ym ? month.txs : [];
@@ -86,40 +85,47 @@ export function Sheets({ nav, user, me, now, today, ym, setYm, period, month, sh
         onEdit={(tx) => setSheet({ type: "expense", tx, back: v })} onClose={closeSheet} />
     );
   })()}
-  {view?.type === "search" && (
+  {view.type === "search" && (
     <SearchSheet initial={view.state} now={now} onClose={closeSheet}
       onEdit={(tx, state) => setSheet({ type: "expense", tx, back: { type: "search", state } })} />
   )}
-  {view?.type === "year" && (
+  {view.type === "year" && (
     <YearSheet initialYear={view.year} now={now} defaultBudget={month.defaultBudget} noSpendStart={noSpendStart}
       firstYear={noSpendStart ? Number(noSpendStart.slice(0, 4)) : null}
       onOpenMonth={(target) => { setYm(target); setSheet(null); window.scrollTo({ top: 0, behavior: "smooth" }); }} onClose={closeSheet}
-      onOpenList={(title, subtitle, list) => openOver({ type: "txlist", ym, title, subtitle, txs: list })}
-      onOpenTx={(tx) => openOver({ type: "expense", tx })} />
+      onOpenList={(title, subtitle, list, year) => setSheet({ type: "txlist", ym, title, subtitle, txs: list, back: { ...view, year } })}
+      onOpenTx={(tx, year) => setSheet({ type: "expense", tx, back: { ...view, year } })} />
   )}
-  {view?.type === "recurring" && <RecurringSheet rules={shared.recurring} monthTxs={period.state === "current" ? month.txs : undefined} onClose={closeSheet} />}
-  {view?.type === "lottery" && <LotterySheet uid={user.uid} myName={me?.name} today={today} onClose={closeSheet} onOpenCoupons={() => openOver({ type: "coupons" })} />}
-  {view?.type === "patchNotes" && <PatchNotesSheet onClose={closeSheet} />}
-  {view?.type === "ranks" && <RankSheet ranks={shared.ranks} loaded={shared.ranksLoaded} today={today} onClose={closeSheet} />}
-  {view?.type === "coupons" && <CouponSheet uid={user.uid} coupons={coupons} profiles={shared.profiles} onClose={closeSheet} />}
-  {view?.type === "feed" && <FeedSheet loading={!feedLoaded} uid={user.uid} items={feed} profiles={shared.profiles} lastSeen={view.lastSeen} onClose={() => { markFeedSeen(); closeSheet(); }}
+  {view.type === "recurring" && <RecurringSheet rules={shared.recurring} monthTxs={period.state === "current" ? month.txs : undefined} onClose={closeSheet} />}
+  {view.type === "lottery" && <LotterySheet uid={user.uid} myName={me?.name} today={today} onClose={closeSheet} onOpenCoupons={() => openOver({ type: "coupons" })} />}
+  {view.type === "patchNotes" && <PatchNotesSheet onClose={closeSheet} />}
+  {view.type === "ranks" && <RankSheet ranks={shared.ranks} loaded={shared.ranksLoaded} today={today} onClose={closeSheet} />}
+  {view.type === "coupons" && <CouponSheet uid={user.uid} coupons={coupons} profiles={shared.profiles} onClose={closeSheet} />}
+  {view.type === "feed" && <FeedSheet loading={!feedLoaded} uid={user.uid} items={feed} profiles={shared.profiles} lastSeen={view.lastSeen} onClose={() => { markFeedSeen(); closeSheet(); }}
     onOpenTx={(tx) => openOver({ type: "expense", tx })} />}
-  {view?.type === "inflows" && (() => {
+  {view.type === "inflows" && (() => {
     const v = view;
     return (
       <InflowListSheet ym={v.ym} list={v.ym === ym ? inflows : []} onClose={closeSheet}
         onEdit={(item) => setSheet({ type: "inflow", item, back: v })} onAdd={() => openOver({ type: "inflow" })} />
     );
   })()}
-  {view?.type === "inflow" && (
+  {view.type === "inflow" && (
     <InflowSheet key={view.item?.id ?? "new"} item={view.item} viewedYm={ym} uid={user.uid} myName={me?.name} onMovedMonth={setYm} onClose={closeSheet} />
   )}
-  {view?.type === "goal" && (
-    <GoalSheet key={view.goalId ?? "new"} goal={goal} mode={view.mode} prefill={view.prefill} planned={planned} now={now} onClose={closeSheet} />
+  {view.type === "goal" && (
+    <GoalSheet key={view.goalId ?? "new"} goal={view.goalId ? shared.goals.find((g) => g.id === view.goalId) ?? null : null} mode={view.mode} prefill={view.prefill} planned={planned} now={now}
+      onEdit={() => openOver({ type: "goal", goalId: view.goalId, mode: "edit" })} onClose={closeSheet} onDone={sheetNav.closeAll} />
   )}
-        </SheetExitContext.Provider>
-  </SheetNavContext.Provider>
     </>
+  );
+  const back = view?.back;
+  return (
+    <SheetExitContext.Provider value={!sheet && !!view}>
+      <SheetLayers depth={sheetDepth(view)} open={!!sheet}
+        top={view && <SheetNavContext.Provider value={sheetNav}>{draw(view)}</SheetNavContext.Provider>}
+        under={sheet && back ? () => <SheetNavContext.Provider value={{ canGoBack: !!back.back, closeAll: sheetNav.closeAll }}>{draw(back)}</SheetNavContext.Provider> : undefined} />
+    </SheetExitContext.Provider>
   );
 }
 

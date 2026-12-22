@@ -26,7 +26,7 @@ export type SheetKind =
   | ({ type: "txlist"; ym: string } & ListTarget);
 /** back: 닫으면(‹ 뒤로) 돌아갈 창 (예: 설정 → 카테고리 관리, 검색 → 기록) */
 export type OpenSheet = (SheetKind & { back?: OpenSheet }) | null;
-const sheetDepth = (s: OpenSheet): number => (s ? 1 + sheetDepth(s.back ?? null) : 0);
+export const sheetDepth = (s: OpenSheet): number => (s ? 1 + sheetDepth(s.back ?? null) : 0);
 
 export function useSheetNav() {
   const [sheet, setSheet] = useState<OpenSheet>(null);

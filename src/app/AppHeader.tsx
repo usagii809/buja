@@ -3,7 +3,7 @@ import type { RefObject } from "react";
 import type { PeriodInfo } from "../lib/dates";
 
 export function AppHeader({ period, titleRef, onTitleTap, onPrev, onNext, onSearch, onFeed, unseen }: {
-  period: PeriodInfo; titleRef: RefObject<HTMLHeadingElement>; onTitleTap: () => void;
+  period: PeriodInfo; titleRef?: RefObject<HTMLHeadingElement>; onTitleTap: () => void;
   onPrev: () => void; onNext: () => void; onSearch: () => void; onFeed: () => void; unseen: number;
 }) {
   return (

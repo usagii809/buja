@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Profile } from "../lib/types";
+import { useSwipeBack } from "./useSwipeBack";
 
 const BG: Record<string, string> = { 태형: "bg-blue-100 text-toss-blue", 경은: "bg-rose-100 text-rose-600" };
 
@@ -37,6 +38,8 @@ export function Avatar({ profile, size = 40, className = "", zoomable = false }:
 
 /** 사진 크게 보기: 화면 아무 데나 누르거나 ESC로 닫아요 */
 function PhotoViewer({ profile, onClose }: { profile: Profile; onClose: () => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  useSwipeBack(box, box, onClose);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopImmediatePropagation(); onClose(); } };
     window.addEventListener("keydown", onKey, true);
@@ -44,7 +47,7 @@ function PhotoViewer({ profile, onClose }: { profile: Profile; onClose: () => vo
   }, [onClose]);
   // 창(시트) 안에서 열려도 화면 전체를 덮도록 body에 붙여요
   return createPortal(
-    <div role="dialog" aria-label={`${profile.name || "프로필"} 사진`} className="photo-viewer fixed inset-0 z-[80] bg-black/85 flex flex-col items-center justify-center p-6 animate-sheet-up"
+    <div ref={box} role="dialog" aria-label={`${profile.name || "프로필"} 사진`} className="photo-viewer fixed inset-0 z-[80] bg-black/85 flex flex-col items-center justify-center p-6 animate-sheet-up"
       onClick={(e) => { e.stopPropagation(); onClose(); }}>
       <img src={profile.photo} alt={profile.name || "프로필"} className="w-full max-w-sm aspect-square rounded-3xl object-cover shadow-2xl" />
       {profile.name && <p className="mt-4 text-lg font-bold text-white">{profile.name}</p>}

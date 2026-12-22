@@ -3,6 +3,7 @@ import { getOrCreateTicket, revealTicket } from "../../data/db";
 import type { LotteryTicket } from "../../lib/types";
 import { useFeedback } from "../../ui/feedback";
 import { Sheet } from "../../ui/Sheet";
+import { useSheetPeek } from "../../ui/SheetLayers";
 import { confetti, emojiFloat, emojiPop, emojiRain } from "../fun/confetti";
 import { drawTicket, isJackpotSymbol, prizeText, JACKPOT_SYMBOL, LOVE_SYMBOL, LOSE_MESSAGE, symbolsOf, tierTitle, VISIBLE_PRIZES } from "./ticket";
 import { notify } from "../feed/notify";
@@ -17,17 +18,22 @@ interface Props {
   onOpenCoupons?: () => void;
 }
 
+/** 마지막으로 본 복권: 쿠폰함에서 밀어서 뒤로 갈 때 뒤에 바로 보여줘요 */
+let lastTicket: { key: string; t: LotteryTicket } | null = null;
+
 /** 하루 한 장 긁는 복권. 열자마자 결과가 서버에 고정돼서 다시 뽑을 수 없어요 */
 export function LotterySheet({ uid, myName, today, onClose, onOpenCoupons }: Props) {
   const { toast } = useFeedback();
-  const [ticket, setTicket] = useState<LotteryTicket | null>(null);
-  const [revealed, setRevealed] = useState(false);
+  const peek = useSheetPeek();
+  const [ticket, setTicket] = useState<LotteryTicket | null>(() => (peek && lastTicket?.key === `${uid}_${today}` ? lastTicket.t : null));
+  const [revealed, setRevealed] = useState(!!ticket?.revealed);
   const [showTable, setShowTable] = useState(false);
 
   useEffect(() => {
+    if (peek) return;
     let alive = true;
     getOrCreateTicket(uid, today, () => drawTicket(), myName)
-      .then((t) => { if (alive) { setTicket(t); setRevealed(t.revealed); } })
+      .then((t) => { if (alive) { lastTicket = { key: `${uid}_${today}`, t }; setTicket(t); setRevealed(t.revealed); } })
       .catch((err) => {
         console.error("복권 오류:", err);
         toast(isOffline() ? OFFLINE_MSG : "복권을 불러오지 못했어요. 잠시 후 다시 해주세요");
@@ -35,13 +41,14 @@ export function LotterySheet({ uid, myName, today, onClose, onOpenCoupons }: Pro
       });
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [uid, today]);
+  }, [uid, today, peek]);
 
   const cardRef = useRef<HTMLDivElement>(null);
   const onReveal = () => {
     if (offlineBlocked()) return; // 결과가 서버에 고정돼야 해서 오프라인에선 못 긁어요
     if (!ticket || revealed) return;
     setRevealed(true);
+    lastTicket = { key: `${uid}_${today}`, t: { ...ticket, revealed: true } };
     revealTicket(ticket.id).catch((err) => console.warn("복권 저장 참고:", err));
     notify.lottery(ticket); // 🔔
     // 🎉 결과에 맞는 이모지가 복권 칸 한가운데에서 터져요 (긁어서 그림이 다 보이는 순간)

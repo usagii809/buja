@@ -18,13 +18,16 @@ interface Props {
   planned: number;
   now: Date;
   onClose: () => void;
+  /** '수정'을 누르면 (한 단계 안쪽 창으로 열어요) */
+  onEdit: () => void;
+  /** 저장 · 지우기가 끝나면 전부 닫기 */
+  onDone: () => void;
 }
 
-export function GoalSheet({ goal, mode: initialMode, prefill = 0, planned, now, onClose }: Props) {
-  const [mode, setMode] = useState(goal ? initialMode : "edit");
+export function GoalSheet({ goal, mode, prefill = 0, planned, now, onClose, onEdit, onDone }: Props) {
   return mode === "deposit" && goal
-    ? <DepositView goal={goal} prefill={prefill} planned={planned} now={now} onEdit={() => setMode("edit")} onClose={onClose} />
-    : <EditView goal={goal} onClose={onClose} />;
+    ? <DepositView goal={goal} prefill={prefill} planned={planned} now={now} onEdit={onEdit} onClose={onClose} />
+    : <EditView goal={goal} onClose={onClose} onDone={onDone} />;
 }
 
 function DepositView({ goal, prefill, planned, now, onEdit, onClose }:
@@ -110,7 +113,7 @@ function DepositView({ goal, prefill, planned, now, onEdit, onClose }:
   );
 }
 
-function EditView({ goal, onClose }: { goal: Goal | null; onClose: () => void }) {
+function EditView({ goal, onClose, onDone }: { goal: Goal | null; onClose: () => void; onDone: () => void }) {
   const { toast, confirm } = useFeedback();
   const [name, setName] = useState(goal?.name || "");
   const [emoji, setEmoji] = useState(goal?.emoji || GOAL_EMOJIS[0]);
@@ -127,7 +130,7 @@ function EditView({ goal, onClose }: { goal: Goal | null; onClose: () => void })
     try {
       if (goal) { await updateGoal(goal.id, { name: n, emoji, target, saved, monthly }); toast("목표를 수정했어요"); }
       else { await addGoal({ name: n, emoji, target, saved, monthly }); notify.goalNew({ name: n, emoji, target }); toast(`${emoji} ${n} 목표를 만들었어요. 같이 모아봐요!`); }
-      onClose();
+      onDone();
     } catch (err) {
       console.error("목표 저장 오류:", err);
       toast(userMessage(err, "저장하지 못했어요. 다시 시도해 주세요"));
@@ -138,7 +141,7 @@ function EditView({ goal, onClose }: { goal: Goal | null; onClose: () => void })
     if (offlineBlocked()) return;
     if (!goal) return;
     if (!(await confirm({ title: "이 목표를 지울까요?", message: "모은 기록도 함께 사라져요.", okText: "지우기" }))) return;
-    try { await deleteGoal(goal.id); onClose(); toast("목표를 지웠어요"); } catch { toast("지우지 못했어요"); }
+    try { await deleteGoal(goal.id); onDone(); toast("목표를 지웠어요"); } catch { toast("지우지 못했어요"); }
   };
 
   const money = "w-full bg-toss-bg text-toss-text text-lg font-bold num rounded-xl px-3.5 py-2.5 outline-none focus:ring-2 focus:ring-toss-blue";

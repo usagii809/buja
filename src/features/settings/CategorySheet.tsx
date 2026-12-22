@@ -13,6 +13,7 @@ import type { RecurringRule } from "../../lib/types";
 import { inputClass, primaryButton } from "../../ui/controls";
 import { useFeedback } from "../../ui/feedback";
 import { Sheet, useSubmitOnce } from "../../ui/Sheet";
+import { SheetLayers } from "../../ui/SheetLayers";
 import { offlineBlocked } from "../../lib/online";
 
 interface Props {
@@ -233,7 +234,7 @@ export function CategorySheet({ config, rules = [], onClose }: Props) {
   };
 
   // ── 지우기: 옮길 곳 고르기 ──
-  if (removing) {
+  const removeView = (removing: { cat: Category; txs: number; rules: number }) => {
     const { cat, txs, rules } = removing;
     return (
       <Sheet title={`'${cat.short}' 지우기`} onClose={() => setRemoving(null)}
@@ -257,7 +258,7 @@ export function CategorySheet({ config, rules = [], onClose }: Props) {
   }
 
   // ── 묶음 이름 ──
-  if (groupDraft) {
+  const groupView = (groupDraft: GroupDraft) => {
     const orig = groupDraft.key ? builtinGroup(groupDraft.key) : undefined;
     const isExtra = groupDraft.key === "EXTRA";
     return (
@@ -287,7 +288,7 @@ export function CategorySheet({ config, rules = [], onClose }: Props) {
   }
 
   // ── 추가 · 고치기 ──
-  if (draft) {
+  const draftView = (draft: Draft) => {
     const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setDraft((d) => (d ? { ...d, [k]: v } : d));
     // 기본 항목을 고칠 때: 원래 모습과 다른지
     const orig = draft.key ? builtinOriginal(draft.key) : undefined;
@@ -412,7 +413,7 @@ export function CategorySheet({ config, rules = [], onClose }: Props) {
   }
 
   // ── 목록 ──
-  return (
+  const listView = () => (
     <Sheet title="카테고리 관리" subtitle="항목을 추가하거나, 안 쓰는 항목을 숨겨요" onClose={onClose}
       footer={<button type="button" id="addCategoryBtn" onClick={() => setDraft({ ...EMPTY })} className={primaryButton}>+ 새 항목 만들기</button>}>
       <div className="space-y-5">
@@ -486,6 +487,10 @@ export function CategorySheet({ config, rules = [], onClose }: Props) {
       </div>
     </Sheet>
   );
+
+  // 한 단계 들어간 화면(고치기 · 묶음 이름 · 지우기)은 목록 위에: 밀어서 뒤로 갈 때 뒤에 목록이 보여요
+  const inner = removing ? removeView(removing) : groupDraft ? groupView(groupDraft) : draft ? draftView(draft) : null;
+  return <SheetLayers depth={inner ? 2 : 1} open top={inner ?? listView()} under={inner ? listView : undefined} />;
 }
 
 const stripUndefined = <T extends object>(o: T) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T;

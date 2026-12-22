@@ -46,6 +46,7 @@ import { useNoSpendRecord } from "./app/useNoSpendRecord";
 import { AppHeader } from "./app/AppHeader";
 import { MonthSkeleton, TopProgress } from "./ui/Loading";
 import { SubTabs, TABS, TabBar, type AnalysisTab, type Tab } from "./ui/TabBar";
+import { usePager } from "./ui/usePager";
 
 export default function App() {
   const user = useAuthUser();
@@ -72,7 +73,9 @@ function Dashboard({ user }: { user: User }) {
     window.scrollTo(0, 0);
     try { sessionStorage.setItem("buja.tab", t); if (sub) sessionStorage.setItem("buja.atab", sub); } catch { /* 저장 못 해도 괜찮아요 */ }
   }, []);
-  const setATab = (sub: AnalysisTab) => setTab("analysis", sub);
+  // 👆 옆으로 밀어 넘기기 (v3.2.138 · 12/22 태형): 홈 → 내역 → 분석(예산 → 비교 → 흐름 → 결산) → 나
+  const mainRef = useRef<HTMLElement>(null);
+  const pager = usePager(mainRef, tab, aTab, (s) => setTab(s.tab, s.sub));
 
   const nav = useSheetNav();
   const { sheet, setSheet, view } = nav;
@@ -289,8 +292,8 @@ function Dashboard({ user }: { user: User }) {
   const monthVariable = () => openList({ title: `${period.m}월 변동지출`, range: { from: 1, to: 31 },
     subtitle: period.state === "current" ? `${period.m}월 1~${period.day}일` : `${period.m}월` });
 
-  const reportEl = (
-    <ReportSection period={period} s={summary} txs={txs} prevTxs={prevTxs} now={now} noSpendStart={noSpendStart} onOpen={openList}
+  const reportEl = (peek = false) => (
+    <ReportSection peek={peek} period={period} s={summary} txs={txs} prevTxs={prevTxs} now={now} noSpendStart={noSpendStart} onOpen={openList}
       onOpenLastMonth={() => { setYm(shiftMonth(todayYm(now), -1)); setTab("analysis", "report"); }}
       settle={period.state === "past" && viewedSettle.loaded && (viewedSettle.settlement || canSettle(settleOptions(summary), txs.length > 0))
         ? <SettlePanel key={ym} ym={ym} options={settleOptions(summary)} settlement={viewedSettle.settlement} goals={shared.goals} myName={me?.name} onNewGoal={newGoal} />
@@ -330,7 +333,8 @@ function Dashboard({ user }: { user: User }) {
         categories: CATEGORIES.filter((c) => (kind === "variable" ? inAllowance(c.key) : c.group === "FOOD")).map((c) => c.key) }) };
   const allowanceEl = <AllowanceCard {...budgetProps} />;
   const categoriesEl = <CategoryBudgetCard {...budgetProps} />;
-  const trendEl = <div ref={trendRef}><TrendCard period={period} spentSoFar={summary.totalVariableSpent} prevTxs={prevTxs} ym={ym} txs={txs} recentTxs={recentHousehold} pendingBefore={olderPending} today={toDateStr(now)}
+  // 살짝 보이는 중엔 오래된 달 요약을 안 읽어요 (넘어간 뒤에)
+  const trendEl = (peek: boolean) => <div ref={peek ? undefined : trendRef}><TrendCard period={period} spentSoFar={summary.totalVariableSpent} prevTxs={prevTxs} ym={ym} txs={txs} recentTxs={recentHousehold} pendingBefore={olderPending} today={toDateStr(now)}
     onOpenList={openList} onGoMonth={goMonthList} /></div>;
   const yearEl = (
     <button type="button" id="openYearBtn" onClick={() => setSheet({ type: "year", year: period.y })}
@@ -345,33 +349,50 @@ function Dashboard({ user }: { user: User }) {
   // 🌱 무지출 · 💪 운동 · 🍺 금주 챌린지 (탭으로)
   const noSpendEl = <ChallengeCard uid={user.uid} profiles={shared.profiles} period={period} txs={txs} prevTxs={prevTxs} now={now} start={noSpendStart} best={best}
     onOpenDay={(date) => setSheet({ type: "txlist", title: `${Number(date.slice(5, 7))}월 ${Number(date.slice(8))}일`, ym, date })} />;
-  return (
+  /** 분석 안의 작은 탭 하나 (peek = 옆으로 미는 동안 살짝 보이는 쪽) */
+  const analysisView = (sub: AnalysisTab, peek: boolean) => (
     <>
-    {/* 🌱 이 달 기록 · 예산을 처음 받을 때까지 로딩 화면, 받으면 스르륵 걷혀요 */}
-    <Splash done={booted} />
-    {/* ⏳ 오래된 달로 넘겨서 그 달 기록을 받는 중이면 맨 위에 얇은 막대가 왔다 갔다 */}
-    <TopProgress show={booted && !month.txsLoaded} />
-    {/* 맨 아래 여백 = 아래 탭(4rem) + ＋ 버튼이 튀어나온 만큼 조금 (예전엔 body 여백 96px이 겹쳐서 손가락 두 마디만큼 비었어요 · v3.1.108) */}
-    <div className={`max-w-lg mx-auto px-4 pt-3 ${booted ? "animate-app-in" : "opacity-0"}`} style={{ paddingBottom: "calc(5.75rem + env(safe-area-inset-bottom))" }}>
-      {offline && (
-        <div role="status" className="offline-banner sticky top-0 z-40 -mx-4 mb-2 px-4 py-2 bg-gray-900 text-white text-xs font-bold text-center" style={{ paddingTop: "max(0.5rem, env(safe-area-inset-top))" }}>
-          📴 오프라인 모드 · 보기만 할 수 있어요
+      {sub === "budget" && <>{categoriesEl}{savingsEl}</>}
+      {sub === "compare" && (insights ? <InsightCard data={insights} onOpenCategory={openCategory} /> : (
+        <div className="insight-empty mb-4 p-5 rounded-3xl bg-white text-sm text-toss-sub leading-relaxed">
+          {period.state === "future" ? "다음 달은 아직 비교할 게 없어요" : "비교할 지난 달 기록이 아직 없어요. 한 달 쓰고 나면 여기서 같이 봐요"}
         </div>
-      )}
-      {tab !== "me" && (
-        <AppHeader period={period} titleRef={titleRef} onTitleTap={onTitleTap} unseen={unseen} onFeed={openFeed}
+      ))}
+      {sub === "trend" && trendEl(peek)}
+      {sub === "report" && <>
+        {period.state === "past" ? reportEl(peek) : (
+          <button type="button" onClick={() => setYm(shiftMonth(todayYm(now), -1))}
+            className="last-report w-full mb-4 px-5 py-4 rounded-3xl bg-white shadow-sm border border-toss-border/60 flex items-center justify-between active:scale-[0.99] transition">
+            <span className="text-left">
+              <span className="block text-base font-bold text-toss-text">📋 {Number(shiftMonth(todayYm(now), -1).slice(5))}월 성적표 · 정산</span>
+              <span className="block text-xs text-toss-sub mt-0.5">지난달 얼마나 모았는지 · 남은 돈 정산</span>
+            </span>
+            <span className="text-sm font-bold text-toss-blue">보기 →</span>
+          </button>
+        )}
+        {yearEl}
+      </>}
+    </>
+  );
+  /** 아래 탭 하나의 화면 (cur = 지금 탭, 아니면 옆으로 미는 동안 살짝 보이는 쪽) */
+  const tabScreen = (t: Tab, cur: boolean) => {
+    const sub = cur ? aTab : pager.peek?.sub ?? aTab;
+    return (
+    <>
+      {t !== "me" && (
+        <AppHeader period={period} titleRef={cur ? titleRef : undefined} onTitleTap={onTitleTap} unseen={unseen} onFeed={openFeed}
           onPrev={() => setYm(shiftMonth(ym, -1))} onNext={() => setYm(shiftMonth(ym, 1))}
           onSearch={() => setSheet({ type: "search", state: { ...DEFAULT_SEARCH, query: "" } })} />
       )}
 
-      {tab === "me" ? (
+      {t === "me" ? (
         <div className="pt-2">
-          <SettingsSheet page uid={user.uid} me={me} toVersion={updateReady} nameLocked={!!emailName} email={user.email} ym={ym} txs={month.txs} defaultBudget={month.defaultBudget} rules={shared.recurring}
+          <SettingsSheet page uid={user.uid} me={me} toVersion={cur && updateReady} nameLocked={!!emailName} email={user.email} ym={ym} txs={month.txs} defaultBudget={month.defaultBudget} rules={shared.recurring}
             onOpenRecurring={openRecurring} onOpenCategories={() => setSheet({ type: "categories" })} onOpenPatchNotes={() => setSheet({ type: "patchNotes" })}
             ranks={shared.ranks} ranksLoaded={shared.ranksLoaded} today={today} onOpenRanks={() => setSheet({ type: "ranks" })} onClose={() => setTab("home")} quick={quick} />
         </div>
       ) : (
-      <div ref={monthRef}>
+      <div ref={cur ? monthRef : undefined}>
       {offline && month.txsLoaded && txs.length === 0 && (
         <div className="offline-empty mb-4 p-3.5 rounded-2xl bg-toss-bg border border-toss-border text-sm text-toss-sub leading-relaxed">
           📴 이 달 기록은 이 폰에 저장돼 있지 않아요. 인터넷에 연결되면 볼 수 있어요
@@ -379,32 +400,19 @@ function Dashboard({ user }: { user: User }) {
       )}
       {month.error && <div className="mb-4 p-3.5 rounded-2xl bg-red-50 border border-red-200 text-sm text-toss-red font-medium leading-relaxed">{month.error}</div>}
 
-      {tab === "list" ? (
+      {t === "list" ? (
         <TransactionList loading={!month.txsLoaded} txs={month.txs} ym={ym} now={now} refundIndex={refundIndex} onEdit={(tx) => setSheet({ type: "expense", tx })}
           onSearchAll={(query) => setSheet({ type: "search", state: { ...DEFAULT_SEARCH, query } })} />
-      ) : booted && !month.txsLoaded ? <MonthSkeleton /> : tab === "analysis" ? (
+      ) : booted && !month.txsLoaded ? <MonthSkeleton /> : t === "analysis" ? (
         <>
-          <SubTabs value={aTab} onChange={setATab} />
-          {aTab === "budget" && <>{categoriesEl}{savingsEl}</>}
-          {aTab === "compare" && (insights ? <InsightCard data={insights} onOpenCategory={openCategory} /> : (
-            <div className="insight-empty mb-4 p-5 rounded-3xl bg-white text-sm text-toss-sub leading-relaxed">
-              {period.state === "future" ? "다음 달은 아직 비교할 게 없어요" : "비교할 지난 달 기록이 아직 없어요. 한 달 쓰고 나면 여기서 같이 봐요"}
-            </div>
-          ))}
-          {aTab === "trend" && trendEl}
-          {aTab === "report" && <>
-            {period.state === "past" ? reportEl : (
-              <button type="button" onClick={() => setYm(shiftMonth(todayYm(now), -1))}
-                className="last-report w-full mb-4 px-5 py-4 rounded-3xl bg-white shadow-sm border border-toss-border/60 flex items-center justify-between active:scale-[0.99] transition">
-                <span className="text-left">
-                  <span className="block text-base font-bold text-toss-text">📋 {Number(shiftMonth(todayYm(now), -1).slice(5))}월 성적표 · 정산</span>
-                  <span className="block text-xs text-toss-sub mt-0.5">지난달 얼마나 모았는지 · 남은 돈 정산</span>
-                </span>
-                <span className="text-sm font-bold text-toss-blue">보기 →</span>
-              </button>
-            )}
-            {yearEl}
-          </>}
+          <SubTabs value={(cur && pager.peek?.tapped && pager.peek.sub) || sub} onChange={(sub) => pager.go({ tab: "analysis", sub })} />
+          {/* 작은 탭끼리 밀 땐 이 아래만 움직여요 */}
+          <div className="relative">
+            {(cur && pager.peek?.tab === t ? [aTab, pager.peek.sub ?? aTab] : [sub]).map((v) => (
+              <div key={v} data-view={v === sub ? "cur" : "next"} aria-hidden={v !== sub || undefined}
+                className={v === sub ? "" : "pointer-events-none absolute inset-x-0 top-0"}>{analysisView(v, !cur || v !== sub)}</div>
+            ))}
+          </div>
         </>
       ) : (
         <>
@@ -416,7 +424,7 @@ function Dashboard({ user }: { user: User }) {
             <>
               <LotteryCard uid={user.uid} today={today} tickets={tickets} profiles={shared.profiles} ban={todayBan} nextBan={nextBan} banBroken={banBroken} couponCount={myCoupons}
                 onOpen={() => setSheet({ type: "lottery" })} onOpenCoupons={() => setSheet({ type: "coupons" })} />
-              {reportEl /* '지난달 성적표 나왔어요' 알림 (안 본 경우) */}
+              {reportEl() /* '지난달 성적표 나왔어요' 알림 (안 본 경우) */}
               {prevSettleEl}
               {allowanceEl}
               {noSpendEl}
@@ -441,8 +449,35 @@ function Dashboard({ user }: { user: User }) {
       )}
       </div>
       )}
+    </>
+    );
+  };
+  return (
+    <>
+    {/* 🌱 이 달 기록 · 예산을 처음 받을 때까지 로딩 화면, 받으면 스르륵 걷혀요 */}
+    <Splash done={booted} />
+    {/* ⏳ 오래된 달로 넘겨서 그 달 기록을 받는 중이면 맨 위에 얇은 막대가 왔다 갔다 */}
+    <TopProgress show={booted && !month.txsLoaded} />
+    {/* 맨 아래 여백 = 아래 탭(4rem) + ＋ 버튼이 튀어나온 만큼 조금 (예전엔 body 여백 96px이 겹쳐서 손가락 두 마디만큼 비었어요 · v3.1.108) */}
+    <div className={`max-w-lg mx-auto pt-3 ${booted ? "animate-app-in" : "opacity-0"}`} style={{ paddingBottom: "calc(5.75rem + env(safe-area-inset-bottom))" }}>
+      {offline && (
+        <div role="status" className="offline-banner sticky top-0 z-40 mb-2 px-4 py-2 bg-gray-900 text-white text-xs font-bold text-center" style={{ paddingTop: "max(0.5rem, env(safe-area-inset-top))" }}>
+          📴 오프라인 모드 · 보기만 할 수 있어요
+        </div>
+      )}
+      {/* 미는 동안엔 옆 탭도 같이 그려요. key가 탭이라 넘어간 뒤에도 그 화면이 그대로 이어져요 */}
+      <main ref={mainRef}>
+        {(pager.peek && pager.peek.tab !== tab ? [tab, pager.peek.tab] : [tab]).map((t) => {
+          const cur = t === tab;
+          return (
+            <div key={t} aria-hidden={!cur || undefined} className={cur ? "overflow-x-clip" : "pointer-events-none fixed inset-0 z-10 overflow-hidden"}>
+              <div data-pane={cur ? "cur" : "next"} className="max-w-lg mx-auto px-4">{tabScreen(t, cur)}</div>
+            </div>
+          );
+        })}
+      </main>
 
-      <TabBar tab={tab} onTab={(t) => setTab(t)} offline={offline} me={me} dot={updateReady}
+      <TabBar tab={tab} onTab={(t) => { pager.flush(); setTab(t); }} offline={offline} me={me} dot={updateReady}
         onAdd={() => { if (offlineBlocked()) return; setSheet({ type: "expense" }); }} />
 
       <LiveBanner note={sheet?.type === "feed" ? null : liveQueue[0] || null} onOpen={() => { setLiveQueue([]); openFeed(); }}

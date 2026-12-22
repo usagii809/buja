@@ -5,6 +5,7 @@ import { formatDateHeader } from "../../lib/dates";
 import { formatFlow, formatKRW, formatShort, moneyTone } from "../../lib/format";
 import { isGift, isRefund, type Transaction } from "../../lib/types";
 import { Sheet } from "../../ui/Sheet";
+import { useSheetPeek } from "../../ui/SheetLayers";
 import { searchTxs, summarizeSearch, yearsOf, type SearchKind, type SearchOptions, type SearchSpender } from "./calc";
 import { LoadingDots, SkeletonRows } from "../../ui/Loading";
 
@@ -23,21 +24,25 @@ interface Props {
 const SPENDERS: [SearchSpender, string][] = [["ALL", "모두"], ["태형", "태형"], ["경은", "경은"], ["공동", "공동"]];
 const KINDS: [SearchKind, string][] = [["ALL", "전체"], ["HOUSEHOLD", "가계부"], ["COMPANY", "🏢 회사 돈"], ["GIFT", "🎁 상품권"], ["REFUND", "↩️ 환불"]];
 const PAGE = 40;
+/** 마지막으로 불러온 기록: 밀어서 뒤로 갈 때 뒤에 바로 보여줘요 (돌아오면 새로 불러와요) */
+let lastAll: Transaction[] | null = null;
 
 export function SearchSheet({ initial, now, onEdit, onClose }: Props) {
-  const [all, setAll] = useState<Transaction[] | null>(null);
+  const peek = useSheetPeek();
+  const [all, setAll] = useState<Transaction[] | null>(() => (peek ? lastAll : null));
   const [failed, setFailed] = useState(false);
   const [state, setState] = useState<SearchState>(initial);
   const [limit, setLimit] = useState(PAGE);
   const set = <K extends keyof SearchState>(k: K, v: SearchState[K]) => { setState((s) => ({ ...s, [k]: v })); setLimit(PAGE); };
 
   useEffect(() => {
+    if (peek) return;
     let alive = true;
     loadAllTransactions()
-      .then((list) => { if (alive) setAll(list); })
+      .then((list) => { if (alive) setAll((lastAll = list)); })
       .catch((err) => { console.warn("전체 검색 조회 참고:", err); if (alive) setFailed(true); });
     return () => { alive = false; };
-  }, []);
+  }, [peek]);
 
   const years = useMemo(() => yearsOf(all || []), [all]);
   const hasFilter = state.query.trim() || state.year !== "ALL" || state.spender !== "ALL" || state.kind !== "ALL";

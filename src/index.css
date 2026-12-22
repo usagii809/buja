@@ -208,6 +208,9 @@ html.dark [class*="to-yellow-"]:not(.to-yellow-500), html.dark [class*="to-pink-
 .animate-sheet-down {
   animation: sheet-down 0.22s cubic-bezier(0.4, 0, 1, 1) forwards;
 }
+/* 👈 옆으로 밀어서 이미 나간 창은 닫히는 움직임을 다시 안 보여줘요 (ui/useSwipeBack.ts) */
+[data-swiped] { animation: none !important; background: transparent !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+[data-swiped] > .sheet { animation: none !important; visibility: hidden; }
 @media (min-width: 640px) {
   /* 큰 화면에선 가운데 창이라 살짝 작아지며 사라져요 */
   @keyframes sheet-down-center { to { transform: scale(0.96); opacity: 0; } }

@@ -19,12 +19,14 @@ interface Props {
   settle?: ReactNode;
   /** 카테고리 비교 */
   insights?: ReactNode;
+  /** 옆으로 미는 동안 살짝 보이는 중이면 '열어봤어요' 저장 · 꽃가루를 안 해요 */
+  peek?: boolean;
   /** 🧾 줄을 누르면 그 내역 */
   onOpen?: (t: ListTarget) => void;
 }
 
 /** 이번 달 화면: "성적표 도착" 배너 / 지난 달 화면: 결산 카드 */
-export function ReportSection({ period, s, txs, prevTxs, now, noSpendStart, onOpenLastMonth, settle, insights, onOpen }: Props) {
+export function ReportSection({ period, s, txs, prevTxs, now, noSpendStart, onOpenLastMonth, settle, insights, peek, onOpen }: Props) {
   const { toast } = useFeedback();
   const reportSeen = usePref("reportSeen") || [];
   const lastMonth = shiftMonth(todayYm(now), -1);
@@ -34,14 +36,14 @@ export function ReportSection({ period, s, txs, prevTxs, now, noSpendStart, onOp
 
   // 처음 열어볼 때만: 확인 표시 + 계획 달성(🥇)이면 꽃가루
   useEffect(() => {
-    if (!showCard) return;
+    if (!showCard || peek) return;
     // 열어본 성적표는 계정에 저장 → 폰에서 봤으면 웹에서도 '도착' 알림 · 꽃가루가 다시 안 나와요
     const seen = getPrefs().reportSeen || [];
     if (seen.includes(period.key)) return;
     setPref("reportSeen", [...seen, period.key].sort().slice(-36));
     if (r?.emoji === "🥇") confetti();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showCard, period.key]);
+  }, [showCard, period.key, peek]);
 
   if (period.state === "current") {
     const unseen = prevTxs.length > 0 && !reportSeen.includes(lastMonth);

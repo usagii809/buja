@@ -1,4 +1,6 @@
-import { createContext, useCallback, useContext, useEffect, useRef, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import { SheetLayerContext } from "./SheetLayers";
+import { clearSwipe, useSwipeBack } from "./useSwipeBack";
 
 interface SheetProps {
   title: ReactNode;
@@ -42,13 +44,38 @@ export const SHEET_EXIT_MS = 220;
 /** 창 안에서 다른 창을 열었을 때: ‹ 뒤로 = 한 단계, ✕ = 전부 닫기 */
 export const SheetNavContext = createContext<{ canGoBack: boolean; closeAll: () => void } | null>(null);
 
-/** 아래에서 올라오는 시트. 바깥 탭 · ESC · 손잡이를 아래로 끌어서 닫기 (모두 한 단계 뒤로) */
+/** 아래에서 올라오는 시트. 바깥 탭 · ESC · 손잡이를 아래로 끌기 · 왼쪽 끝에서 오른쪽으로 밀기로 닫기 (모두 한 단계 뒤로) */
 export function Sheet({ title, subtitle, onClose, children, footer }: SheetProps) {
+  const rootRef = useRef<HTMLDivElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
   const nav = useContext(SheetNavContext);
   const canGoBack = !!nav?.canGoBack;
   const drag = useRef<{ startY: number; dy: number } | null>(null);
   const exiting = useContext(SheetExitContext);
+  const layer = useContext(SheetLayerContext);
+  const peek = !!layer?.peek;
+  // 뒤에 미리 그려진 창은 올라오는 움직임 없이 (맨 앞이 된 뒤에도)
+  const still = useRef(peek).current;
+  const fresh = useRef(layer ? layer.fresh() : true).current;
+
+  // 👈 왼쪽 끝에서 밀면 뒤로 (v3.2.138): 앞 창이 있으면 그 창이, 없으면 앱 화면이 뒤에 보여요
+  const swiping = useSwipeBack(rootRef, sheetRef, onClose, layer?.reveal, exiting || peek);
+  useLayoutEffect(() => {
+    const root = rootRef.current, panel = sheetRef.current;
+    if (!root || !panel || (exiting && "swiped" in root.dataset)) return;
+    if (!exiting) clearSwipe(root, panel);
+    root.style.animation = panel.style.animation = "";
+  }, [exiting]);
+  // 앞 창으로 돌아오면 보던 자리부터 (창마다 스크롤 위치를 기억해요)
+  useLayoutEffect(() => {
+    const body = bodyRef.current;
+    if (!body || !layer) return;
+    const y = layer.scrollFrom();
+    if (y) body.scrollTop = y;
+    return () => layer.saveScroll(body.scrollTop);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // 뒤 화면 잠금은 열릴 때 한 번만 (onClose가 바뀔 때마다 풀었다 잠그면 화면이 튀어요)
   useEffect(() => {
@@ -56,16 +83,18 @@ export function Sheet({ title, subtitle, onClose, children, footer }: SheetProps
     return unlockScroll;
   }, []);
   useEffect(() => {
+    if (peek) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [onClose, peek]);
 
   const onTouchStart = (e: React.TouchEvent) => {
     drag.current = { startY: e.touches[0].clientY, dy: 0 };
     if (sheetRef.current) sheetRef.current.style.transition = "none";
   };
   const onTouchMove = (e: React.TouchEvent) => {
+    if (swiping.current) { drag.current = null; return; } // 옆으로 미는 중이면 아래로 끌기는 안 해요
     if (!drag.current || !sheetRef.current) return;
     drag.current.dy = Math.max(0, e.touches[0].clientY - drag.current.startY);
     sheetRef.current.style.transform = `translateY(${drag.current.dy}px)`;
@@ -83,13 +112,13 @@ export function Sheet({ title, subtitle, onClose, children, footer }: SheetProps
   };
 
   return (
-    <div
-      className={`fixed inset-0 z-50 bg-black/45 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 overscroll-none ${exiting ? "animate-backdrop-out" : "animate-backdrop-in"}`}
+    <div ref={rootRef} {...(peek ? { inert: "", "aria-hidden": true } : {})}
+      className={`fixed inset-0 z-50 bg-black/45 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 overscroll-none ${exiting ? "animate-backdrop-out" : still || !fresh ? "" : "animate-backdrop-in"}`}
       // 닫히는 0.22초 동안은 누른 걸 그냥 삼켜요: 두 번 누르면 두 번째가 뒤 화면 카드를 눌러 다른 창이 열렸어요 (v3.1.108)
       onClick={(e) => { if (!exiting && e.target === e.currentTarget) onClose(); }}
     >
       <div ref={sheetRef} role="dialog" aria-modal="true" aria-hidden={exiting || undefined}
-        className={`sheet ${exiting ? "animate-sheet-down pointer-events-none" : "animate-sheet-up"} w-full max-w-md bg-white rounded-t-3xl sm:rounded-3xl max-h-[90vh] flex flex-col overflow-hidden shadow-xl`}>
+        className={`sheet ${exiting ? "animate-sheet-down pointer-events-none" : still ? "" : "animate-sheet-up"} w-full max-w-md bg-white rounded-t-3xl sm:rounded-3xl max-h-[90vh] flex flex-col overflow-hidden shadow-xl`}>
         <div className="shrink-0 bg-white border-b border-toss-border" onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd}>
           <div className="flex justify-center pt-2.5 sm:hidden"><span className="w-10 h-1.5 rounded-full bg-toss-border" /></div>
           <div className="flex items-center justify-between gap-3 px-5 pt-3 pb-3.5">
@@ -105,7 +134,7 @@ export function Sheet({ title, subtitle, onClose, children, footer }: SheetProps
               className="w-8 h-8 shrink-0 rounded-full bg-toss-bg flex items-center justify-center text-toss-sub hover:bg-gray-200 transition">✕</button>
           </div>
         </div>
-        <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-5 py-4">{children}</div>
+        <div ref={bodyRef} className="flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-5 py-4">{children}</div>
         {footer && <div className="shrink-0 flex gap-2 px-5 py-3.5 border-t border-toss-border bg-white">{footer}</div>}
       </div>
     </div>
