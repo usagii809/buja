@@ -88,7 +88,8 @@ export function CouponSheet({ uid, coupons, profiles, onClose }: Props) {
   );
 }
 
-function CouponTicket({ t, action, dim }: { t: LotteryTicket; action?: React.ReactNode; dim?: boolean }) {
+/** wrap = 긴 이름을 자르지 않고 다음 줄로 (상대가 쓴 쿠폰 알림 창) */
+export function CouponTicket({ t, action, dim, wrap }: { t: LotteryTicket; action?: React.ReactNode; dim?: boolean; wrap?: boolean }) {
   const style = t.tier === "jackpot" ? "bg-gradient-to-r from-amber-100 to-yellow-50 border-amber-300"
     : t.tier === "love" ? "bg-gradient-to-r from-rose-100 to-pink-50 border-rose-200"
     : "bg-indigo-50 border-indigo-100";
@@ -96,7 +97,7 @@ function CouponTicket({ t, action, dim }: { t: LotteryTicket; action?: React.Rea
     <div className={`coupon relative flex items-center gap-3 p-3.5 rounded-2xl border border-dashed ${style} ${dim ? "opacity-80" : ""}`}>
       <span className="text-lg leading-none tracking-tight shrink-0">{symbolsOf(t).join("")}</span>
       <div className="min-w-0 flex-1">
-        <p className="text-sm font-bold text-toss-text truncate">{couponLabel(t)}</p>
+        <p className={`coupon-name text-sm font-bold text-toss-text ${wrap ? "break-keep" : "truncate"}`}>{couponLabel(t)}</p>
         <p className="text-xs text-toss-sub">{md(t.date)}에 받았어요</p>
       </div>
       {action}

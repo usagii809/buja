@@ -1,6 +1,6 @@
 import asyncio, os, sys
 from playwright.async_api import async_playwright
-# 🎫 상대가 쿠폰을 쓰면 화면 가득 알림 (v3.2.144): [확인]으로만 닫힘 · 한 장씩 · 다른 기기에서 확인하면 닫힘 · 적던 내용 그대로 · 예전 쿠폰은 안 뜸
+# 🎫 상대가 쿠폰을 쓰면 알림 창 (v3.2.145): 흰 창 + 반투명 배경 · 쿠폰함과 같은 쿠폰 · [확인]으로만 닫힘 · 한 장씩 · 다른 기기에서 확인하면 닫힘 · 적던 내용 그대로 · 예전 쿠폰은 안 뜸
 URL = os.environ.get("BUJA_URL", "http://localhost:4173/")
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "out")
 os.makedirs(OUT, exist_ok=True)
@@ -30,9 +30,10 @@ async def run(width, height, scheme):
         seen = lambda id: pg.evaluate("(id) => window.__store.get('ledgers/shared_household/lottery/' + id).usedSeenAt || 0", id)
         shot = lambda name: pg.screenshot(path=os.path.join(OUT, f"{tag}_coupon_{name}.png"))
         async def fits():
-            return await pg.evaluate("""() => { const a = document.querySelector('.coupon-alert'), r = a.getBoundingClientRect(), k = a.querySelector('button').getBoundingClientRect(), h = a.querySelector('h2').getBoundingClientRect();
-              const top = document.elementFromPoint(innerWidth / 2, 4), bot = document.elementFromPoint(innerWidth / 2, innerHeight - 4);
-              return r.left === 0 && r.top === 0 && Math.round(r.width) === innerWidth && Math.round(r.height) === innerHeight && a.contains(top) && a.contains(bot) && k.bottom <= innerHeight && h.top >= 0 && a.scrollWidth <= a.clientWidth && a.scrollHeight <= a.clientHeight; }""")
+            return await pg.evaluate("""() => { const a = document.querySelector('.coupon-alert'), r = a.getBoundingClientRect(), c = a.querySelector('.coupon-alert-card').getBoundingClientRect(), n = a.querySelector('.coupon-name');
+              const full = r.left === 0 && r.top === 0 && Math.round(r.width) === innerWidth && Math.round(r.height) === innerHeight && a.contains(document.elementFromPoint(innerWidth / 2, 4)) && a.contains(document.elementFromPoint(innerWidth / 2, innerHeight - 4));
+              const card = c.left > 0 && c.right < innerWidth && c.top > 0 && c.bottom < innerHeight && c.width <= 320 && Math.abs((c.left + c.right) / 2 - innerWidth / 2) < 2 && Math.abs((c.top + c.bottom) / 2 - innerHeight / 2) < 2;
+              return full && card && n.scrollWidth <= n.clientWidth && !!a.querySelector('.coupon.border-dashed'); }""")
         try:
             await pg.goto(URL); await wait(1800)
             await pg.evaluate("()=>{const S=window.__store,B='ledgers/shared_household/';S.set(B+'profiles/u1',{name:'태형',prefs:{pushMute:['coupon']}});S.set(B+'profiles/u2',{name:'경은'});window.__fire();}")
@@ -53,9 +54,9 @@ async def run(width, height, scheme):
             await wait(500)
             txt = await box.inner_text()
             log(f"[{tag}] 문구", all(s in txt for s in ["경은 님이 쿠폰을 썼어요", "💆 어깨 안마 10분 이용권", "내 차례예요 😇"]), txt.replace("\n", " / "))
-            log(f"[{tag}] 화면 가득 · 넘침 없음", await fits()); await shot("prize")
-            await pg.keyboard.press("Escape"); await pg.keyboard.press("Enter"); await pg.keyboard.type("x"); await wait(300)
-            log(f"[{tag}] ESC · 엔터 · 글자로 안 닫힘", await box.count() == 1 and await pg.locator("[role=dialog]").count() == 1)
+            log(f"[{tag}] 가운데 창 · 이름 안 잘림", await fits()); await shot("prize")
+            await pg.mouse.click(8, 8); await pg.keyboard.press("Escape"); await pg.keyboard.press("Enter"); await pg.keyboard.type("x"); await wait(300)
+            log(f"[{tag}] 바깥 · ESC · 엔터 · 글자로 안 닫힘", await box.count() == 1 and await pg.locator("[role=dialog]").count() == 1)
             await ok.click(); await wait(350)
             log(f"[{tag}] 확인 → 닫힘 · 계정에 저장", await box.count() == 0 and await seen("c1") > 0)
             log(f"[{tag}] 적던 내용 그대로", await memo.input_value() == "적던 내용", await memo.input_value())
@@ -64,9 +65,9 @@ async def run(width, height, scheme):
             # 두 장: 먼저 쓴 것부터 한 장씩
             t = await now()
             await put("c3", {"usedAt": t + 5}); await put("c2", {"usedAt": t}); await wait(900)
-            label = pg.locator(".coupon-alert-label")
+            label = pg.locator(".coupon-alert .coupon-name")
             log(f"[{tag}] 두 장이면 먼저 쓴 것부터", "치맥" in await label.inner_text() and "1장 더 있어요" in await box.inner_text(), await label.inner_text())
-            log(f"[{tag}] 두 장 화면도 넘침 없음", await fits()); await shot("two")
+            log(f"[{tag}] 두 장 창도 넘침 없음", await fits()); await shot("two")
             await ok.dblclick(); await wait(400)
             log(f"[{tag}] 두 번 눌러도 다음 장은 남아요", await box.count() == 1 and "뽀뽀" in await label.inner_text() and not await seen("c3"))
             # 옆으로 밀어도 뒤 탭이 안 넘어가요

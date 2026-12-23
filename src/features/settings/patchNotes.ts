@@ -19,6 +19,12 @@ export const PATCH_KIND_LABEL: Record<PatchKind, string> = { add: "추가", chan
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.2.145", date: "2026-12-23", title: "🎫 쿠폰 알림 창",
+    items: [
+      { kind: "change", text: "상대가 쿠폰을 쓰면 뜨는 알림을 작은 창으로 바꾸고, 쿠폰함과 같은 쿠폰을 보여줘요" }
+    ]
+  },
+  {
     version: "3.2.144", date: "2026-12-23", title: "🎫 쿠폰을 쓰면 화면 가득",
     items: [
       { kind: "add", text: "상대가 쿠폰을 쓰면 화면 가득 알려줘요 (확인을 누를 때까지)" }

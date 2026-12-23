@@ -66,7 +66,7 @@ jobs:
         run: |
           python3 e2e/scripts/rank.py 2>&1 | tee rank.log
           ! grep -q "❌" rank.log
-      - name: coupon_alert.py · 🎫 상대가 쓴 쿠폰 화면 가득 알림
+      - name: coupon_alert.py · 🎫 상대가 쓴 쿠폰 알림 창
         if: ${{ !cancelled() }}
         run: |
           python3 e2e/scripts/coupon_alert.py 2>&1 | tee coupon_alert.log
