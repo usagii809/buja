@@ -65,7 +65,7 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
   const [category, setCategory] = useState<CategoryKey>(normalizeCategory(base ? base.category : getPrefs().lastCategory || "foodIngredients"));
   const [spender, setSpender] = useState<Spender>(normalizeSpender(base ? base.spender : getPrefs().lastSpender || myName || "공동"));
   const [date, setDate] = useState(tx?.date || (refundFor || copyFrom ? todayStr() : defaultDateForMonth(viewedYm)));
-  const [company, setCompany] = useState(!!base?.company);
+  const [company, setCompany] = useState(!!base?.company || (!refundFor && !!base && isSupported(base)));
   // 🎁 쿠폰·상품권으로 샀어요 (선물 받은 거라 내 돈은 안 나갔지만 기록은 남겨요 · 공동도 돼요)
   const [gift, setGift] = useState(!!base?.gift && !base?.company);
   // 📚 자기계발비 (회사 70% 지원 · 태형만): 금액 칸엔 원래 가격, 저장은 내가 내는 30%만
@@ -103,7 +103,8 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
   const frequent = useMemo(() => (!tx && !refundFor && !copyFrom ? frequentExpenses(history) : []), [tx, refundFor, copyFrom, history]);
   const fillFrequent = (f: { memo: string; amount: number; category: CategoryKey; spender: string; fullPrice?: number }) => {
     setMemo(f.memo); setAmount(paidPrice(f)); setSupport(isSupported(f));
-    if (isSupported(f)) { setCompany(false); setGift(false); }
+    setCompany(isSupported(f));
+    if (isSupported(f)) setGift(false);
     setCategory(f.category); setSpender(normalizeSpender(f.spender));
   };
   const suggestions = useMemo(() => suggestMemos(memoIndex, memo), [memoIndex, memo]);
@@ -360,7 +361,7 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
   const tabs = (
     <span className="expense-tabs inline-flex">
       <Segmented size="md" options={[["spend", "지출 기록"], ["refund", "환불 기록"], ["inflow", "들어온 돈"]]} value={inflowMode ? "inflow" : refund ? "refund" : "spend"}
-        onChange={(v) => { setInflowMode(v === "inflow"); setRefund(v === "refund"); if (v !== "refund") setLink(null); }} />
+        onChange={(v) => { if (v === "refund" && support) { setSupport(false); setCompany(false); } setInflowMode(v === "inflow"); setRefund(v === "refund"); if (v !== "refund") setLink(null); }} />
     </span>
   );
   // 💵 들어온 돈 탭: 같은 창(Sheet) 그대로 내용 · 아래 버튼만 바꿔요
@@ -506,7 +507,7 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
             ))}
           </div>
           {spender !== "공동" && (
-            <button type="button" role="switch" aria-checked={company && !supported} onClick={() => { setCompany(!company); setSupport(false); }}
+            <button type="button" role="switch" aria-checked={company} onClick={() => { setCompany(!company); setSupport(false); }}
               className={`mt-2 w-full flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border transition ${company ? "bg-indigo-50 border-indigo-300" : "bg-white border-toss-border"}`}>
               <span className="text-left text-sm font-bold text-toss-text">🏢 회사 돈으로 썼어요</span>
               <span className={`relative w-11 h-6 shrink-0 rounded-full transition ${company ? "bg-indigo-500" : "bg-gray-300"}`}>
@@ -514,8 +515,8 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
               </span>
             </button>
           )}
-          {spender === "태형" && !refund && !company && (
-            <button type="button" role="switch" aria-checked={support} onClick={() => { setSupport(!support); setGift(false); }}
+          {spender === "태형" && !refund && company && (
+            <button type="button" role="switch" aria-checked={support} onClick={() => setSupport(!support)}
               className={`support-switch mt-2 w-full flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border transition ${support ? "bg-violet-50 border-violet-300" : "bg-white border-toss-border"}`}>
               <span className="text-left text-sm font-bold text-toss-text">📚 자기계발비 ({SUPPORT_PERCENT}% 지원)</span>
               <span className={`relative w-11 h-6 shrink-0 rounded-full transition ${support ? "bg-violet-500" : "bg-gray-300"}`}>
@@ -523,7 +524,7 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
               </span>
             </button>
           )}
-          {!(company && spender !== "공동") && !supported && (
+          {!(company && spender !== "공동") && (
             <button type="button" role="switch" aria-checked={gift} onClick={() => setGift((g) => !g)}
               className={`gift-switch mt-2 w-full flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border transition ${gift ? "bg-pink-50 border-pink-300" : "bg-white border-toss-border"}`}>
               <span className="text-left text-sm font-bold text-toss-text">{refund ? "🎁 쿠폰·상품권으로 돌려받았어요" : "🎁 쿠폰·상품권으로 샀어요"}</span>
