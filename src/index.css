@@ -169,10 +169,11 @@ html.dark .bg-blue-50, html.dark .bg-blue-100, html.dark .bg-sky-50 { background
 /* 연한 색 테두리 → 은은하게 */
 html.dark [class*="border-green-"], html.dark [class*="border-rose-"], html.dark [class*="border-red-"], html.dark [class*="border-amber-"],
 html.dark [class*="border-yellow-"], html.dark [class*="border-orange-"], html.dark [class*="border-sky-"], html.dark [class*="border-indigo-"],
-html.dark [class*="border-blue-"], html.dark [class*="border-pink-"] { border-color: rgb(255 255 255 / 0.12); }
+html.dark [class*="border-blue-"], html.dark [class*="border-pink-"], html.dark [class*="border-violet-"] { border-color: rgb(255 255 255 / 0.12); }
 /* 진한 색 글자 → 어두운 배경에서 읽히게 밝게 */
 html.dark .text-indigo-600, html.dark .text-indigo-700 { color: #a5b4fc; }
 html.dark .text-rose-500, html.dark .text-rose-600 { color: #fb7185; }
+html.dark .text-violet-600 { color: #c4b5fd; }
 html.dark .text-pink-500, html.dark .text-pink-600 { color: #f472b6; }
 html.dark .text-amber-600, html.dark .text-amber-700 { color: #fbbf24; }
 /* 연한 그라데이션 카드 → 어두운 그라데이션 */

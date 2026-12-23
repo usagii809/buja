@@ -1,4 +1,5 @@
 import { normalizeCategory, type CategoryKey } from "../../lib/categories";
+import { isSupported, paidPrice } from "../../lib/support";
 import type { Transaction } from "../../lib/types";
 
 export interface MemoSuggestion {
@@ -110,6 +111,8 @@ export interface FrequentExpense {
   category: CategoryKey;
   spender: string;
   count: number;
+  /** 📚 자기계발비면 원래 가격 */
+  fullPrice?: number;
 }
 
 /** 자주 쓰는 지출: 사용처 · 금액 · 항목 · 사람이 똑같은 기록이 두 번 이상 (회사 돈 · 상품권 · 환불 · 자동 기록 제외) */
@@ -121,8 +124,8 @@ export function frequentExpenses(txs: Iterable<Transaction>, limit = 4): Frequen
     if (amount <= 0 || !memo || t.company || t.gift || t.auto) continue;
     const category = normalizeCategory(t.category);
     const spender = String(t.spender || "공동");
-    const k = `${memo.toLowerCase()}|${amount}|${category}|${spender}`;
-    const e = m.get(k) || { memo, amount, category, spender, count: 0, last: 0 };
+    const k = `${memo.toLowerCase()}|${amount}|${category}|${spender}|${isSupported(t) ? t.fullPrice : ""}`;
+    const e = m.get(k) || { memo, amount, category, spender, count: 0, last: 0, ...(isSupported(t) ? { fullPrice: Number(t.fullPrice) } : {}) };
     e.count++;
     e.last = Math.max(e.last, Number(t.createdAt) || 0);
     m.set(k, e);
@@ -134,12 +137,12 @@ export function frequentExpenses(txs: Iterable<Transaction>, limit = 4): Frequen
     .map(({ last: _last, ...e }) => e);
 }
 
-/** 같은 날 · 같은 금액으로 이미 적힌 기록 (두 사람이 같은 지출을 두 번 적는 걸 막으려고) */
+/** 같은 날 · 같은 금액으로 이미 적힌 기록 (두 사람이 같은 지출을 두 번 적는 걸 막으려고 · 📚 자기계발비는 원래 가격끼리 비교) */
 export function findDuplicate(txs: Iterable<Transaction>, date: string, amount: number, exceptId?: string): Transaction | null {
   if (amount <= 0) return null;
   let best: Transaction | null = null;
   for (const t of txs) {
-    if (t.id === exceptId || t.date !== date || Number(t.amount) !== amount) continue;
+    if (t.id === exceptId || t.date !== date || paidPrice(t) !== amount) continue;
     if (!best || (Number(t.createdAt) || 0) > (Number(best.createdAt) || 0)) best = t;
   }
   return best;

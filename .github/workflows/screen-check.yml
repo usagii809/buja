@@ -61,6 +61,11 @@ jobs:
         run: |
           python3 e2e/scripts/inflow.py 2>&1 | tee inflow.log
           ! grep -q "❌" inflow.log
+      - name: support.py · 📚 자기계발비 내 부담 30%만 저장 · 고치기 · 끄기 · 환불
+        if: ${{ !cancelled() }}
+        run: |
+          python3 e2e/scripts/support.py 2>&1 | tee support.log
+          ! grep -q "❌" support.log
       - name: rank.py · 🏆 우리 등수 한 줄 · 올리기 · 내리기 · 두 사람 꺾은선
         if: ${{ !cancelled() }}
         run: |

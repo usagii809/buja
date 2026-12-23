@@ -55,7 +55,7 @@ export const monthQuery = (ym: string) => query(refs.transactions(), where("year
 export const withId = <T>(id: string, data: DocumentData) => ({ id, ...data }) as T;
 
 // ── 지출 ──
-export type ExpenseInput = Pick<Transaction, "date" | "category" | "spender" | "amount" | "memo" | "items" | "company" | "gift" | "refundOf">;
+export type ExpenseInput = Pick<Transaction, "date" | "category" | "spender" | "amount" | "memo" | "items" | "company" | "gift" | "refundOf" | "fullPrice">;
 
 /** Firestore는 undefined 값을 못 받아서 빼고 보내요 */
 const clean = <T extends object>(o: T) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T;
@@ -86,13 +86,14 @@ export function addExpense(input: ExpenseInput, uid: string, id?: string) {
   });
   return batch.commit();
 }
-/** 고치기. refundOf가 빈 문자열이면 원래 결제와의 연결을 끊어요 */
+/** 고치기. refundOf가 빈 문자열이면 원래 결제와의 연결을 끊고, fullPrice가 0이면 자기계발비 표시를 지워요 */
 export function updateExpense(id: string, input: ExpenseInput, prev?: Pick<Transaction, "date">) {
   const batch = writeBatch(db);
   staleInBatch(batch, [input.date, prev?.date]);
-  const { refundOf, ...rest } = input;
+  const { refundOf, fullPrice, ...rest } = input;
   const link = refundOf ? { refundOf } : refundOf === "" ? { refundOf: deleteField() } : {};
-  batch.update(refs.transaction(id), { ...clean(rest), ...link, yearMonth: input.date.slice(0, 7), updatedAt: Date.now() });
+  const full = fullPrice ? { fullPrice } : fullPrice === 0 ? { fullPrice: deleteField() } : {};
+  batch.update(refs.transaction(id), { ...clean(rest), ...link, ...full, yearMonth: input.date.slice(0, 7), updatedAt: Date.now() });
   return batch.commit();
 }
 /** 한 건 지우기도 '오래된 달 요약 낡음' 표시와 한 묶음으로 (따로 지우면 오래된 달 그래프 · 결산에 지운 금액이 남았어요 · v3.1.121) */
@@ -712,6 +713,7 @@ export async function importBackup(b: ParsedBackup) {
       items: String(item.items || ""),
       ...(item.company ? { company: true } : {}),
       ...(item.gift && !item.company ? { gift: true } : {}),
+      ...(Number(item.fullPrice) > 0 ? { fullPrice: Number(item.fullPrice) } : {}),
       ...(item.auto ? { auto: true, recurringId: String(item.recurringId || "") } : {}),
       ...(item.refundOf ? { refundOf: String(item.refundOf) } : {}),
       ...(item.reactions && typeof item.reactions === "object" ? { reactions: item.reactions } : {}),

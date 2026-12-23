@@ -2,6 +2,7 @@ import { signOut } from "firebase/auth";
 import { useEffect, useRef, useState } from "react";
 import { exportBackup, importBackup, parseBackup, removeProfilePhoto, saveProfile } from "../../data/db";
 import { CATEGORY_MAP, normalizeCategory, normalizeSpender, type Budget } from "../../lib/categories";
+import { isSupported } from "../../lib/support";
 import { downloadCsv } from "../../lib/csv";
 import { todayStr } from "../../lib/dates";
 import { auth } from "../../lib/firebase";
@@ -105,7 +106,7 @@ export function SettingsSheet({ uid, me, nameLocked, email, ym, txs, defaultBudg
       Number(tx.amount) || 0,
       tx.memo || "",
       tx.items || "",
-      [tx.company ? "회사 돈" : tx.gift ? "상품권" : "", (Number(tx.amount) || 0) < 0 ? "환불" : ""].filter(Boolean).join(" · ")
+      [tx.company ? "회사 돈" : tx.gift ? "상품권" : isSupported(tx) ? `자기계발비 (원래 ${tx.fullPrice}원)` : "", (Number(tx.amount) || 0) < 0 ? "환불" : ""].filter(Boolean).join(" · ")
     ]);
     downloadCsv(`태형경은가계부_${ym}.csv`, ["날짜", "지출주체", "카테고리", "금액", "사용처", "품목", "구분"], rows);
     toast("파일을 저장했어요");

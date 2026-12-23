@@ -3,18 +3,19 @@
 import { CATEGORY_MAP, normalizeCategory, normalizeSpender } from "../../lib/categories";
 import { formatKRW } from "../../lib/format";
 import type { PushMessage } from "../../lib/push";
+import { isSupported } from "../../lib/support";
 import type { Goal, LotteryTicket, Transaction } from "../../lib/types";
 import { couponLabel } from "../lottery/coupons";
 import { prizeText, symbolsOf } from "../lottery/ticket";
 import type { ActivityItem, FeedItem } from "./calc";
 
-type TxLike = Pick<Transaction, "amount" | "category" | "memo" | "spender"> & Partial<Pick<Transaction, "company" | "gift">>;
+type TxLike = Pick<Transaction, "amount" | "category" | "memo" | "spender"> & Partial<Pick<Transaction, "company" | "gift" | "fullPrice">>;
 type GoalLike = Pick<Goal, "name" | "emoji"> & Partial<Pick<Goal, "target">>;
 
 const placeOf = (tx: TxLike) => tx.memo || CATEGORY_MAP[normalizeCategory(tx.category)].label;
 const nim = (who: string) => `${who} 님`;
-/** 기록 옆 꼬리표: 🏢 회사 돈 · 🎁 상품권 */
-const tagOf = (tx: TxLike) => (tx.company ? "🏢 회사 돈" : tx.gift ? "🎁 상품권" : "");
+/** 기록 옆 꼬리표: 🏢 회사 돈 · 🎁 상품권 · 📚 자기계발비 */
+const tagOf = (tx: TxLike) => (tx.company ? "🏢 회사 돈" : tx.gift ? "🎁 상품권" : isSupported(tx) ? "📚 자기계발비" : "");
 
 /** 새 기록: "경은 님이 동해식당에서 12,000원 썼어요" / "경은 님이 내 지출을 기록했어요" */
 export function recordMsg(who: string, tx: TxLike): PushMessage {

@@ -21,6 +21,8 @@ export interface Transaction {
   company?: boolean;
   /** 쿠폰·상품권(선물 받은 것)으로 산 내역: 기록만 하고 가계부 계산에서는 빠져요 (내 돈이 안 나가서) */
   gift?: boolean;
+  /** 📚 자기계발비(회사 70% 지원)의 원래 가격. amount엔 내가 내는 30%만 있어요 (lib/support.ts) */
+  fullPrice?: number;
   recurringId?: string;
   /** 환불·부분취소: 원래 결제 기록 id */
   refundOf?: string;

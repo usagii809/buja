@@ -19,6 +19,12 @@ export const PATCH_KIND_LABEL: Record<PatchKind, string> = { add: "추가", chan
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.2.146", date: "2026-12-23", title: "📚 자기계발비",
+    items: [
+      { kind: "add", text: "자기계발비 스위치를 켜면 회사 지원을 뺀 내 부담만 지출로 들어가요 (원래 가격도 같이 보여요)" }
+    ]
+  },
+  {
     version: "3.2.145", date: "2026-12-23", title: "🎫 쿠폰 알림 창",
     items: [
       { kind: "change", text: "상대가 쿠폰을 쓰면 뜨는 알림을 작은 창으로 바꾸고, 쿠폰함과 같은 쿠폰을 보여줘요" }

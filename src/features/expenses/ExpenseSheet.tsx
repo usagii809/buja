@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import { quietNoSpendRecord } from "../noSpend/quiet";
 import { addExpense, deleteExpense, deleteExpenses, localFirst, restoreExpenses, updateExpense } from "../../data/db";
 import { CATEGORY_MAP, GROUPS, SPENDERS, normalizeCategory, normalizeSpender, visibleCategories, type CategoryKey } from "../../lib/categories";
+import { SUPPORT_PERCENT, isSupported, myShare, paidPrice } from "../../lib/support";
 import { defaultDateForMonth, todayStr } from "../../lib/dates";
 import { formatKRW, formatShort } from "../../lib/format";
 import { getPrefs, setPref } from "../../lib/prefs";
@@ -57,7 +58,7 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
   const { toast, confirm, choose } = useFeedback();
   // 환불을 새로 적을 때는 원래 결제 내용을 그대로 가져와요
   const base = tx || refundFor || copyFrom;
-  const [amount, setAmount] = useState(tx ? Math.abs(Number(tx.amount) || 0) : copyFrom ? Math.abs(Number(copyFrom.amount) || 0) : 0);
+  const [amount, setAmount] = useState(tx ? Math.abs(paidPrice(tx)) : copyFrom ? Math.abs(paidPrice(copyFrom)) : 0);
   const [refund, setRefund] = useState(tx ? isRefund(tx) : !!refundFor);
   const [memo, setMemo] = useState(base?.memo || "");
   const [items, setItems] = useState(base?.items || "");
@@ -67,6 +68,8 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
   const [company, setCompany] = useState(!!base?.company);
   // 🎁 쿠폰·상품권으로 샀어요 (선물 받은 거라 내 돈은 안 나갔지만 기록은 남겨요 · 공동도 돼요)
   const [gift, setGift] = useState(!!base?.gift && !base?.company);
+  // 📚 자기계발비 (회사 70% 지원 · 태형만): 금액 칸엔 원래 가격, 저장은 내가 내는 30%만
+  const [support, setSupport] = useState(!refundFor && !!base && isSupported(base));
   // ↩️ 이 환불이 연결된 원래 결제 (환불 · 부분취소 버튼으로 왔으면 고정, 아니면 아래 목록에서 골라요)
   const [link, setLink] = useState<string | null>(tx?.refundOf || refundFor?.id || null);
   const original = refundFor || (link ? refundIndex?.byId.get(link) ?? null : null);
@@ -87,6 +90,9 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
   // 이 결제에서 아직 환불 안 된 금액 (↩️ 환불하기 버튼)
   const txRefundable = tx && !isRefund(tx) ? refundableOf(tx, refundIndex) : 0;
   const linkedTotal = linkedRefunds.reduce((s, r) => s - (Number(r.amount) || 0), 0);
+  const supported = support && spender === "태형" && !refund;
+  // 예산 · 통계에 들어가는 금액
+  const mine = supported ? myShare(amount) : amount;
   // 입력 화면 항목: 숨긴 항목은 빼되, 지금 고르고 있는 항목은 보여요
   const cats = visibleCategories();
   if (!cats.some((c) => c.key === category) && CATEGORY_MAP[category]) cats.push(CATEGORY_MAP[category]);
@@ -95,8 +101,10 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
   const memoIndex = useMemo(() => buildMemoIndex(history), [history]);
   // ⭐ 자주 쓰는 지출 (새 기록일 때만)
   const frequent = useMemo(() => (!tx && !refundFor && !copyFrom ? frequentExpenses(history) : []), [tx, refundFor, copyFrom, history]);
-  const fillFrequent = (f: { memo: string; amount: number; category: CategoryKey; spender: string }) => {
-    setMemo(f.memo); setAmount(f.amount); setCategory(f.category); setSpender(normalizeSpender(f.spender));
+  const fillFrequent = (f: { memo: string; amount: number; category: CategoryKey; spender: string; fullPrice?: number }) => {
+    setMemo(f.memo); setAmount(paidPrice(f)); setSupport(isSupported(f));
+    if (isSupported(f)) { setCompany(false); setGift(false); }
+    setCategory(f.category); setSpender(normalizeSpender(f.spender));
   };
   const suggestions = useMemo(() => suggestMemos(memoIndex, memo), [memoIndex, memo]);
   const itemSuggestions = useMemo(() => suggestItems(history, memo, items), [history, memo, items]);
@@ -115,11 +123,11 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
 
   const save = async (): Promise<boolean> => {
     if (offlineBlocked()) return false;
-    if (amount <= 0) { toast("금액을 입력해 주세요"); return false; }
+    if (mine <= 0) { toast("금액을 입력해 주세요"); return false; }
     // 회사 돈은 태형 · 경은 각자 (공동으로 바꾸면 자동으로 꺼져요)
-    const isCompany = spender !== "공동" && company;
-    const isGift = gift && !isCompany;
-    const signed = refund ? -amount : amount;
+    const isCompany = spender !== "공동" && company && !supported;
+    const isGift = gift && !isCompany && !supported;
+    const signed = refund ? -amount : mine;
     let linkTo = refundOf;
     // ↩️ 남은 금액보다 많이 환불하면 거의 실수예요 (같은 환불을 두 번 적었거나 다른 결제에 연결)
     if (refund && original && amount > refundable) {
@@ -138,7 +146,7 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
       linkTo = null;
     }
     // 환불이 연결된 결제의 금액을 줄이면 → 환불과 함께 두 번 빠질 수 있어요
-    if (tx && !refund && linkedTotal > 0 && amount < Math.abs(Number(tx.amount) || 0)) {
+    if (tx && !refund && linkedTotal > 0 && mine < Math.abs(Number(tx.amount) || 0)) {
       const ok = await confirm({
         title: "환불이 연결된 결제예요",
         message: `이 결제엔 환불 ${formatKRW(linkedTotal)}이 따로 기록돼 있어요.\n금액까지 줄이면 두 번 빠질 수 있어요. 그래도 저장할까요?`,
@@ -149,6 +157,8 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
     }
     const input = {
       date, category, spender, amount: signed, memo: memo.trim(), items: items.trim(), company: isCompany, gift: isGift,
+      // 자기계발비를 끄면 0 (고칠 때 원래 가격 표시를 지워요)
+      ...(supported ? { fullPrice: amount } : tx && isSupported(tx) ? { fullPrice: 0 } : {}),
       // 연결을 끊으면 "" (고칠 때 원래 연결을 지워요)
       ...(refund && linkTo ? { refundOf: linkTo } : tx?.refundOf ? { refundOf: "" } : {})
     };
@@ -161,7 +171,7 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
         const when = dup.createdAt ? timeAgo(Number(dup.createdAt)) : "";
         const ok = await confirm({
           title: "같은 지출이 이미 있어요",
-          message: `${who} 님이 ${when ? `${when} ` : ""}${dup.memo || CATEGORY_MAP[normalizeCategory(dup.category)].label} ${formatKRW(Number(dup.amount))}을 기록했어요.\n그래도 추가할까요?`,
+          message: `${who} 님이 ${when ? `${when} ` : ""}${dup.memo || CATEGORY_MAP[normalizeCategory(dup.category)].label} ${formatKRW(paidPrice(dup))}을 기록했어요.\n그래도 추가할까요?`,
           okText: "그래도 추가",
           danger: false
         });
@@ -180,7 +190,7 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
     }
     // ⚠️ 저장하면 항목 예산 80% · 100%를 넘는지 (저장 전 숫자로 계산해 둬요)
     const alert = !refund && !isCompany && !isGift && budgetAlertFor
-      ? budgetAlertFor(category, date, amount - (tx && !isRefund(tx) && normalizeCategory(tx.category) === category && isHousehold(tx) ? Math.abs(Number(tx.amount) || 0) : 0))
+      ? budgetAlertFor(category, date, mine - (tx && !isRefund(tx) && normalizeCategory(tx.category) === category && isHousehold(tx) ? Math.abs(Number(tx.amount) || 0) : 0))
       : null;
     setBusy(true);
     try {
@@ -205,11 +215,12 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
         toast("📴 인터넷이 약해서 폰에 먼저 저장했어요. 연결되면 알아서 올라가요");
       } else {
         toast(tx ? "수정했어요" : refund ? `↩️ ${formatShort(amount)} 환불을 기록했어요` : isCompany ? `🏢 회사 돈 ${formatShort(amount)} 기록했어요 (가계부엔 안 들어가요)`
+          : supported ? `📚 내 부담 ${formatShort(mine)} 기록했어요`
           : isGift ? `🎁 상품권 ${formatShort(amount)} 기록했어요 (예산엔 안 들어가요)` : `${formatShort(amount)} 기록했어요`);
       }
       if (alert) setTimeout(() => toast(alert), 2600);
       // 🤫 새 기록에 숨은 반응
-      const egg = tx || refund ? null : expenseEgg(amount, input.memo, input.items);
+      const egg = tx || refund ? null : expenseEgg(mine, input.memo, input.items);
       if (egg) setTimeout(() => { toast(egg.text); if (egg.confetti) confetti(); }, alert ? 6000 : 2600);
       return true;
     } catch (err) {
@@ -461,6 +472,9 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
             <button type="button" onClick={() => setAmount(0)} aria-label="금액 비우기" className="text-xs font-semibold text-toss-sub hover:text-toss-text">금액 비우기</button>
           </div>
           <CalcMoneyInput id="expenseAmount" value={amount} onChange={setAmount} />
+          {supported && amount > 0 && (
+            <p className="support-line mt-2 text-sm text-toss-sub num">내 부담 <b className="text-violet-600">{formatKRW(mine)}</b> · 회사 {formatKRW(amount - mine)}</p>
+          )}
           {refund && original ? (
             refundable > 0 ? (
               <button type="button" onClick={() => setAmount(refundable)}
@@ -492,7 +506,7 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
             ))}
           </div>
           {spender !== "공동" && (
-            <button type="button" role="switch" aria-checked={company} onClick={() => setCompany((c) => !c)}
+            <button type="button" role="switch" aria-checked={company && !supported} onClick={() => { setCompany(!company); setSupport(false); }}
               className={`mt-2 w-full flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border transition ${company ? "bg-indigo-50 border-indigo-300" : "bg-white border-toss-border"}`}>
               <span className="text-left text-sm font-bold text-toss-text">🏢 회사 돈으로 썼어요</span>
               <span className={`relative w-11 h-6 shrink-0 rounded-full transition ${company ? "bg-indigo-500" : "bg-gray-300"}`}>
@@ -500,7 +514,16 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
               </span>
             </button>
           )}
-          {!(company && spender !== "공동") && (
+          {spender === "태형" && !refund && !company && (
+            <button type="button" role="switch" aria-checked={support} onClick={() => { setSupport(!support); setGift(false); }}
+              className={`support-switch mt-2 w-full flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border transition ${support ? "bg-violet-50 border-violet-300" : "bg-white border-toss-border"}`}>
+              <span className="text-left text-sm font-bold text-toss-text">📚 자기계발비 ({SUPPORT_PERCENT}% 지원)</span>
+              <span className={`relative w-11 h-6 shrink-0 rounded-full transition ${support ? "bg-violet-500" : "bg-gray-300"}`}>
+                <span className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow transition-all ${support ? "left-[22px]" : "left-0.5"}`} />
+              </span>
+            </button>
+          )}
+          {!(company && spender !== "공동") && !supported && (
             <button type="button" role="switch" aria-checked={gift} onClick={() => setGift((g) => !g)}
               className={`gift-switch mt-2 w-full flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border transition ${gift ? "bg-pink-50 border-pink-300" : "bg-white border-toss-border"}`}>
               <span className="text-left text-sm font-bold text-toss-text">{refund ? "🎁 쿠폰·상품권으로 돌려받았어요" : "🎁 쿠폰·상품권으로 샀어요"}</span>

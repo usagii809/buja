@@ -1,5 +1,6 @@
 import { setActivityReaction, setReaction } from "../../data/db";
 import { CATEGORY_MAP, normalizeCategory, normalizeSpender } from "../../lib/categories";
+import { isSupported } from "../../lib/support";
 import { formatKRW, moneyTone } from "../../lib/format";
 import { couponLabel } from "../lottery/coupons";
 import type { Profile, Reaction, Transaction } from "../../lib/types";
@@ -128,7 +129,7 @@ export function FeedSheet({ uid, items, profiles, lastSeen, onClose, loading = f
                     {it.mine ? myRecordLine(normalizeSpender(tx.spender), me?.name, partnerName, place, tx.amount) : recordLine(it.who, normalizeSpender(tx.spender), me?.name, place, tx.amount)}
                   </p>
                   <p className="text-xs text-toss-sub truncate">
-                    {tx.items ? `${tx.items} · ` : ""}{cat.short}{tx.company ? " · 🏢 회사 돈" : tx.gift ? " · 🎁 상품권" : ""} · {timeAgo(it.at)}{onOpenTx && " ›"}
+                    {tx.items ? `${tx.items} · ` : ""}{cat.short}{tx.company ? " · 🏢 회사 돈" : tx.gift ? " · 🎁 상품권" : isSupported(tx) ? " · 📚 자기계발비" : ""} · {timeAgo(it.at)}{onOpenTx && " ›"}
                   </p>
                 </button>
               </ReactableRow>

@@ -1,4 +1,5 @@
 import { CATEGORY_MAP, normalizeCategory, normalizeSpender } from "../../lib/categories";
+import { isSupported } from "../../lib/support";
 import { isGift, isHousehold, type Transaction } from "../../lib/types";
 import { matchScore } from "../expenses/memo";
 
@@ -29,10 +30,11 @@ export function parseAmountQuery(token: string): number | null {
 /** 검색어 한 낱말이 기록에 맞는지 (사용처 · 품목 · 카테고리 · 사람 · 금액, 초성 ㅋㅍ도 돼요) */
 export function tokenMatches(tx: Transaction, token: string): boolean {
   const amount = parseAmountQuery(token);
-  if (amount !== null && Math.abs(Number(tx.amount) || 0) === amount) return true;
+  if (amount !== null && (Math.abs(Number(tx.amount) || 0) === amount || (isSupported(tx) && Number(tx.fullPrice) === amount))) return true;
   const cat = CATEGORY_MAP[normalizeCategory(tx.category)];
   const fields = [tx.memo || "", tx.items || "", cat.label, cat.short, normalizeSpender(tx.spender)];
   if (tx.company) fields.push("회사 돈", "영업활동비");
+  if (isSupported(tx)) fields.push("자기계발비", "회사 지원");
   if (isGift(tx)) fields.push("상품권", "쿠폰", "기프티콘", "선물");
   if ((Number(tx.amount) || 0) < 0) fields.push("환불", "취소");
   if (tx.auto) fields.push("자동", "정기 결제", "정기결제", "구독");
