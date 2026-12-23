@@ -12,7 +12,7 @@ import type { OpenSheet } from "./sheetNav";
 export function useFeedInbox({ uid, me, shared, hist, tickets, coupons, sheet, setSheet, toast }: {
   uid: string; me: Profile | null; shared: ReturnType<typeof useSharedData>;
   hist: HistoryFeed;
-  tickets: ReturnType<typeof useLottery>; coupons: ReturnType<typeof useCoupons>;
+  tickets: ReturnType<typeof useLottery>; coupons: ReturnType<typeof useCoupons>["list"];
   sheet: OpenSheet; setSheet: (s: OpenSheet) => void; toast: (msg: string) => void;
 }) {
   const user = { uid };
@@ -89,7 +89,8 @@ export function useFeedInbox({ uid, me, shared, hist, tickets, coupons, sheet, s
     let mute: string[] = [];
     mute = getPrefs().pushMute || [];
     const notes = fresh
-      .filter((f) => !f.mine && f.at > Date.now() - 5 * 60000)
+      // 상대가 쓴 쿠폰은 전체 화면(CouponAlert)이 알려줘요
+      .filter((f) => !f.mine && f.kind !== "coupon" && f.at > Date.now() - 5 * 60000)
       .map((f) => ({ f, msg: feedItemMsg(f) }))
       .filter(({ msg }) => !mute.includes(msg.kind))
       .sort((a, b) => a.f.at - b.f.at);

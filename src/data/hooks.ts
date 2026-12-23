@@ -216,13 +216,18 @@ export function useNow() {
   return now;
 }
 
-/** 복권 쿠폰 (1등 · 2~5등 · 하트) 전부 */
+/**
+ * 복권 쿠폰 (1등 · 2~5등 · 하트) 전부
+ * synced = 서버 답을 한 번이라도 받았는지 (폰 사본만 보고 이미 확인한 쿠폰 알림을 또 띄우지 않게)
+ */
 export function useCoupons() {
-  const [coupons, setCoupons] = useState<LotteryTicket[]>([]);
-  useEffect(() => onSnapshot(couponQuery(), (snap) => {
-    setCoupons(snap.docs.map((d) => withId<LotteryTicket>(d.id, d.data())).filter((t) => t.revealed));
+  const [list, setList] = useState<LotteryTicket[]>([]);
+  const [synced, setSynced] = useState(false);
+  useEffect(() => onSnapshot(couponQuery(), { includeMetadataChanges: true }, (snap) => {
+    if (!snap.metadata.fromCache) setSynced(true);
+    setList(snap.docs.map((d) => withId<LotteryTicket>(d.id, d.data())).filter((t) => t.revealed));
   }, (err) => console.warn("쿠폰 구독 참고:", err)), []);
-  return coupons;
+  return { list, synced };
 }
 
 /** 새 소식 피드용: 최근 30일 안에 남긴 기록 (따로 읽지 않고 '최근 기록'에서 꺼내요) */

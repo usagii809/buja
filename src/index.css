@@ -192,6 +192,18 @@ html.dark [class*="to-yellow-"]:not(.to-yellow-500), html.dark [class*="to-pink-
   .animate-live-in { animation: none; }
 }
 
+/* 🎫 상대가 쓴 쿠폰: 화면 가득 */
+@keyframes coupon-alert {
+  from { transform: scale(1.06); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+.animate-coupon-alert {
+  animation: coupon-alert 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-coupon-alert { animation: none; }
+}
+
 /* 🌱 로딩 화면이 걷히면 화면이 살짝 올라오며 나타나요 */
 @keyframes app-in {
   from { transform: translateY(10px); opacity: 0; }

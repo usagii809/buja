@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { goalThisMonth } from "../features/goals/calc";
 import { computeSummary } from "../features/budget/calc";
 import { buildFeed, countUnseen, timeAgo } from "../features/feed/calc";
-import { couponLabel, groupCoupons } from "../features/lottery/coupons";
+import { couponLabel, couponAlerts, groupCoupons } from "../features/lottery/coupons";
 import { buildInsights } from "../features/report/insights";
 import { canSettle, settleOptions } from "../features/settle/calc";
 import { normalizeBudget } from "./categories";
@@ -96,6 +96,15 @@ describe("쿠폰함", () => {
     expect(g.partner.map((x) => x.id)).toEqual(["3"]);
     expect(g.used.map((x) => x.id)).toEqual(["2"]);
     expect(couponLabel(t("9", "me", "jackpot"))).toBe("🍗🍺 치맥 쿠폰");
+  });
+  it("전체 화면 알림: 상대가 쓴 것 중 아직 확인 안 한 것만, 먼저 쓴 것부터", () => {
+    const list = [
+      t("1", "you", "prize", { usedAt: 300 }), t("2", "you", "love", { usedAt: 200 }),
+      t("3", "you", "prize", { usedAt: 250, usedSeenAt: 260 }), // 확인함
+      t("4", "you", "prize", { usedAt: 90 }), // 이 기능 전에 쓴 것
+      t("5", "you", "prize"), t("6", "me", "prize", { usedAt: 400 }) // 안 쓴 것 · 내가 쓴 것
+    ];
+    expect(couponAlerts(list, "me", 100).map((x) => x.id)).toEqual(["2", "1"]);
   });
 });
 

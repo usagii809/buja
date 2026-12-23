@@ -66,6 +66,11 @@ jobs:
         run: |
           python3 e2e/scripts/rank.py 2>&1 | tee rank.log
           ! grep -q "❌" rank.log
+      - name: coupon_alert.py · 🎫 상대가 쓴 쿠폰 화면 가득 알림
+        if: ${{ !cancelled() }}
+        run: |
+          python3 e2e/scripts/coupon_alert.py 2>&1 | tee coupon_alert.log
+          grep -q "FAILED: \[\]" coupon_alert.log
       - name: swipe.py · 👆 옆으로 밀기 · 창 왼쪽 끝에서 뒤로
         if: ${{ !cancelled() }}
         run: |

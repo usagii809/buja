@@ -19,6 +19,12 @@ export const PATCH_KIND_LABEL: Record<PatchKind, string> = { add: "추가", chan
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.2.144", date: "2026-12-23", title: "🎫 쿠폰을 쓰면 화면 가득",
+    items: [
+      { kind: "add", text: "상대가 쿠폰을 쓰면 화면 가득 알려줘요 (확인을 누를 때까지)" }
+    ]
+  },
+  {
     version: "3.2.143", date: "2026-12-23", title: "🏆 내 등수는 프로필에",
     items: [
       { kind: "change", text: "나 탭 프로필 이름 옆에 내 등수가 보여요" },

@@ -39,7 +39,7 @@ export interface SheetsProps {
   budgetAlertFor: (category: CategoryKey, date: string, added: number) => string | null;
   pinIfNeeded: (ym: string) => Promise<void>;
   noSpendStart: string | null;
-  coupons: ReturnType<typeof useCoupons>;
+  coupons: ReturnType<typeof useCoupons>["list"];
   feed: ReturnType<typeof buildFeed>; feedLoaded: boolean; markFeedSeen: () => void;
   /** 저축 목표 예상에 쓰는 이번 달 계획 저축액 */
   planned: number;

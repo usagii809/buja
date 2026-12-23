@@ -123,6 +123,8 @@ export interface LotteryTicket {
   revealedAt?: number;
   /** 쿠폰을 쓴 시각 */
   usedAt?: number;
+  /** 상대가 전체 화면 알림에서 [확인]을 누른 시각 (있으면 다시 안 떠요 · 폰 · 웹 같이) */
+  usedSeenAt?: number;
 }
 
 /** 월말 정산 기록 (months/{ym}.settlement) */

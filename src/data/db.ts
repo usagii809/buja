@@ -581,6 +581,8 @@ export async function markCouponUsed(id: string) {
     tr.update(refs.lottery(id), { usedAt: Date.now() });
   });
 }
+/** 상대가 쓴 쿠폰 알림에서 [확인] */
+export const markCouponSeen = (id: string) => updateDoc(refs.lottery(id), { usedSeenAt: Date.now() });
 
 // ── 월말 정산 ──
 /** 남은 돈을 저축 목표에 넣고, 그 달에 '정산 완료'를 남겨요 (한 번에 저장) */

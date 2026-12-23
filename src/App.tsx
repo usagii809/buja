@@ -1,14 +1,15 @@
 import type { User } from "firebase/auth";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { migrateBudgetsV29, pinMonthBudget, runRecurring, saveProfile } from "./data/db";
+import { markCouponSeen, migrateBudgetsV29, pinMonthBudget, runRecurring, saveProfile } from "./data/db";
 import { useAuthUser, useCoupons, useInflows, useLottery, useMonthData, useNow, useRecentMonths, useSettlement, useSharedData } from "./data/hooks";
 import { inflowTotal } from "./features/inflow/calc";
 import { setPushSender, syncPushDevice } from "./lib/push";
-import { offlineBlocked, reportFromCache, setOfflineToaster, useOffline } from "./lib/online";
+import { isOffline, offlineBlocked, reportFromCache, setOfflineToaster, useOffline } from "./lib/online";
 import { getPrefs, setPref, syncPrefs } from "./lib/prefs";
 import { Splash } from "./ui/Splash";
 import { LiveBanner } from "./features/feed/LiveBanner";
-import { groupCoupons } from "./features/lottery/coupons";
+import { couponAlerts, groupCoupons } from "./features/lottery/coupons";
+import { CouponAlert } from "./features/lottery/CouponAlert";
 import { InsightCard } from "./features/report/InsightCard";
 import { buildInsights } from "./features/report/insights";
 import { canSettle, settleOptions } from "./features/settle/calc";
@@ -164,11 +165,20 @@ function Dashboard({ user }: { user: User }) {
   const nextBan = useMemo(() => upcomingDiningBan(bans, today), [bans, today]);
 
   // 🎫 쿠폰함
-  const coupons = useCoupons();
+  const { list: coupons, synced: couponsSynced } = useCoupons();
   const myCoupons = useMemo(() => groupCoupons(coupons, user.uid).mine.length, [coupons, user.uid]);
 
+  // 🎫 상대가 쿠폰을 쓰면 전체 화면으로 (확인을 누를 때까지 · 여러 장이면 한 장씩)
+  const [couponsOk, setCouponsOk] = useState<string[]>([]);
+  const alerts = useMemo(() => couponsSynced ? couponAlerts(coupons, user.uid).filter((t) => !couponsOk.includes(t.id)) : [], [couponsSynced, coupons, user.uid, couponsOk]);
+  const okCoupon = (id: string) => {
+    setCouponsOk((ids) => [...ids, id]);
+    // 오프라인이면 화면만 닫아요 (저장을 못 했으니 다음에 앱을 열 때 다시 알려줘요)
+    if (!isOffline()) markCouponSeen(id).catch((err) => console.warn("쿠폰 확인 저장 참고:", err));
+  };
+
   // 🔄 새 버전 (창이 열려 있으면 자동으로 안 바꾸고 빨간 점만)
-  const { updateReady } = useAppUpdate(!!view, toast);
+  const { updateReady } = useAppUpdate(!!view || alerts.length > 0, toast);
   // 💌 같이 보기 (소식 · 안 읽은 수 · 앱 안 알림)
   const { feed, feedTxs, feedLoaded, unseen, openFeed, markFeedSeen, liveQueue, setLiveQueue } = useFeedInbox({ uid: user.uid, me, shared, hist, tickets, coupons, sheet, setSheet, toast });
 
@@ -488,6 +498,9 @@ function Dashboard({ user }: { user: User }) {
       <Sheets nav={nav} user={user} me={me} now={now} today={today} ym={ym} setYm={setYm} period={period} month={month} shared={shared} recMonth={recMonth}
         history={history} refundIndex={refundIndex} bans={bans} nameOf={nameOf} budgetAlertFor={budgetAlertFor} pinIfNeeded={pinIfNeeded}
         noSpendStart={noSpendStart} coupons={coupons} feed={feed} feedLoaded={feedLoaded} markFeedSeen={markFeedSeen} planned={planned} inflows={inflows.list} />
+
+      {alerts[0] && <CouponAlert key={alerts[0].id} ticket={alerts[0]} more={alerts.length - 1}
+        who={shared.profiles.find((p) => p.uid === alerts[0].uid)?.name || alerts[0].name || "상대"} onOk={() => okCoupon(alerts[0].id)} />}
     </div>
     </>
   );
