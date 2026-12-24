@@ -137,6 +137,8 @@ export function deleteExpenses(txs: Pick<Transaction, "id" | "date">[]) {
 // 지출 기록(transactions)과 따로 둬요: 지출 합계 · 무지출 · 내역 · 그래프 · 알림이 지출만 보게
 export type InflowInput = Pick<Inflow, "date" | "amount" | "who" | "memo">;
 export const inflowMonthQuery = (ym: string) => query(refs.inflows(), where("yearMonth", "==", ym));
+/** 최근에 적은 들어온 돈 (같이 보기 소식용 · 몇 건이라 실시간으로) */
+export const recentInflowQuery = (since: number) => query(refs.inflows(), where("createdAt", ">=", since));
 export function addInflow(input: InflowInput, uid: string) {
   return setDoc(doc(refs.inflows()), { ...clean(input), yearMonth: input.date.slice(0, 7), createdBy: uid, createdAt: Date.now() });
 }

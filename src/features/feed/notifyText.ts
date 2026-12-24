@@ -4,7 +4,8 @@ import { CATEGORY_MAP, normalizeCategory, normalizeSpender } from "../../lib/cat
 import { formatKRW } from "../../lib/format";
 import type { PushMessage } from "../../lib/push";
 import { isSupported } from "../../lib/support";
-import type { Goal, LotteryTicket, Transaction } from "../../lib/types";
+import type { Goal, Inflow, LotteryTicket, Transaction } from "../../lib/types";
+import { normalizeInflowPerson } from "../inflow/calc";
 import { couponLabel } from "../lottery/coupons";
 import { prizeText, symbolsOf } from "../lottery/ticket";
 import type { ActivityItem, FeedItem } from "./calc";
@@ -51,8 +52,12 @@ export function lotteryShort(t: Pick<LotteryTicket, "tier" | "rank" | "prize" | 
   }
 }
 
-/** 반응 소식에서 부르는 이름: "복권" · "쿠폰" · "저축" · "저축 목표" · "정산" */
+/** 💵 들어온 돈: "연말 보너스 3,000,000원" */
+export const inflowSummary = (x: Pick<Inflow, "amount" | "memo">) => `${x.memo ? `${x.memo} ` : ""}${formatKRW(Number(x.amount) || 0)}`;
+
+/** 반응 소식에서 부르는 이름: "들어온 돈" · "복권" · "쿠폰" · "저축" · "저축 목표" · "정산" */
 export function targetLabel(t: ActivityItem) {
+  if (t.kind === "inflow") return "들어온 돈";
   if (t.kind === "lottery") return "복권";
   if (t.kind === "coupon") return "쿠폰";
   if (t.kind === "goalNew") return "저축 목표";
@@ -61,6 +66,7 @@ export function targetLabel(t: ActivityItem) {
 
 /** 무엇에 반응했는지 짧게 */
 export function targetSummary(t: ActivityItem) {
+  if (t.kind === "inflow") return `💵 ${inflowSummary(t.item)}`;
   if (t.kind === "lottery") { const l = lotteryShort(t.ticket); return `${l.symbols} · ${l.detail}`; }
   if (t.kind === "coupon") return couponLabel(t.ticket);
   const name = `${t.goal.emoji} ${t.goal.name}`;
@@ -71,6 +77,12 @@ export function targetSummary(t: ActivityItem) {
 /** 내 복권 · 쿠폰 · 저축 소식에 반응 */
 export function activityReactionMsg(who: string, emoji: string, t: ActivityItem): PushMessage {
   return { kind: "reaction", title: `${nim(who)}이 내 ${targetLabel(t)}에 ${emoji} 반응했어요`, body: targetSummary(t), tag: "reaction" };
+}
+
+/** 💵 들어온 돈 기록 (알림 종류는 '기록' → Worker는 그대로) */
+export function inflowMsg(who: string, x: Pick<Inflow, "amount" | "memo" | "who">): PushMessage {
+  const own = normalizeInflowPerson(x.who) === who;
+  return { kind: "record", title: `💵 ${nim(who)}이 ${own ? "" : "내 "}들어온 돈을 기록했어요`, body: inflowSummary(x) };
 }
 
 /** 복권 긁기 */
@@ -106,6 +118,7 @@ export function feedItemMsg(it: FeedItem): PushMessage {
     case "record": return recordMsg(it.who, it.tx);
     case "reaction": return reactionMsg(it.who, it.emoji, it.tx);
     case "actReaction": return activityReactionMsg(it.who, it.emoji, it.target);
+    case "inflow": return inflowMsg(it.who, it.item);
     case "lottery": return lotteryMsg(it.who, it.ticket);
     case "coupon": return couponMsg(it.who, it.ticket);
     case "goalNew": return goalNewMsg(it.who, it.goal);

@@ -1,7 +1,7 @@
 // 💌 같이 보기: 소식 목록 · 안 읽은 수 · 알림으로 들어오면 바로 열기 · 앱 안 알림 (App.tsx에서 옮겨옴 · v3.1.105)
 import { useEffect, useMemo, useRef, useState } from "react";
 import { saveProfile } from "../data/db";
-import { useFeedReactions, useFeedTxs, type HistoryFeed, type useCoupons, type useLottery, type useSharedData } from "../data/hooks";
+import { useFeedReactions, useFeedTxs, useRecentInflows, type HistoryFeed, type useCoupons, type useLottery, type useSharedData } from "../data/hooks";
 import { buildFeed, countUnseen } from "../features/feed/calc";
 import type { LiveNote } from "../features/feed/LiveBanner";
 import { feedItemMsg } from "../features/feed/notifyText";
@@ -19,8 +19,9 @@ export function useFeedInbox({ uid, me, shared, hist, tickets, coupons, sheet, s
   // 💌 같이 보기: 상대 기록 + 내 기록에 달린 반응
   const { txs: feedTxs, loaded: feedLoaded } = useFeedTxs(hist);
   const feedReactions = useFeedReactions();
-  const feed = useMemo(() => buildFeed(feedTxs, user.uid, shared.profiles, 60, { tickets, coupons, goals: shared.goals, reactions: feedReactions }),
-    [feedTxs, user.uid, shared.profiles, tickets, coupons, shared.goals, feedReactions]);
+  const inflows = useRecentInflows();
+  const feed = useMemo(() => buildFeed(feedTxs, user.uid, shared.profiles, 60, { tickets, coupons, goals: shared.goals, inflows, reactions: feedReactions }),
+    [feedTxs, user.uid, shared.profiles, tickets, coupons, shared.goals, inflows, feedReactions]);
   // 읽은 시각은 계정(내 프로필 feedSeenAt) 하나만 기준 → 폰 · 웹 어디서 봐도 NEW · 새 소식 수가 같아요
   // (방금 연 시각은 계정에 저장되기 전까지 잠깐 이 화면에서만 들고 있어요)
   const [openedFeedAt, setOpenedFeedAt] = useState(0);

@@ -2,8 +2,9 @@ import { setActivityReaction, setReaction } from "../../data/db";
 import { CATEGORY_MAP, normalizeCategory, normalizeSpender } from "../../lib/categories";
 import { isSupported } from "../../lib/support";
 import { formatKRW, moneyTone } from "../../lib/format";
+import { normalizeInflowPerson } from "../inflow/calc";
 import { couponLabel } from "../lottery/coupons";
-import type { Profile, Reaction, Transaction } from "../../lib/types";
+import type { Inflow, Profile, Reaction, Transaction } from "../../lib/types";
 import { notify } from "./notify";
 import { lotteryShort, targetLabel, targetSummary } from "./notifyText";
 import { Avatar } from "../../ui/Avatar";
@@ -26,12 +27,14 @@ interface Props {
   loading?: boolean;
   /** 🧾 기록 소식을 누르면 그 기록 (고치기 창 · ‹ 뒤로 같이 보기) */
   onOpenTx?: (tx: Transaction) => void;
+  /** 💵 들어온 돈 소식을 누르면 그 기록 */
+  onOpenInflow?: (item: Inflow) => void;
 }
 
 type Tab = "all" | "me" | "partner";
 
 /** 💌 같이 보기: 둘이 한 일을 전체 · 나 · 상대로 나눠 보고, 상대 기록에 반응해요 */
-export function FeedSheet({ uid, items, profiles, lastSeen, onClose, loading = false, onOpenTx }: Props) {
+export function FeedSheet({ uid, items, profiles, lastSeen, onClose, loading = false, onOpenTx, onOpenInflow }: Props) {
   const { toast } = useFeedback();
   const partner = profiles.find((p) => p.uid !== uid) || null;
   const partnerName = partner?.name || "상대";
@@ -97,7 +100,7 @@ export function FeedSheet({ uid, items, profiles, lastSeen, onClose, loading = f
             if (it.kind !== "record" && it.kind !== "reaction") {
               return (
                 <ActivityRow key={it.id} it={it} profile={who} myName={me?.name} isNew={isNew}
-                  {...reactProps} onReact={(cur, e) => react({ activity: it }, cur, e)} />
+                  onOpen={it.kind === "inflow" && onOpenInflow ? () => onOpenInflow(it.item) : undefined} {...reactProps} onReact={(cur, e) => react({ activity: it }, cur, e)} />
               );
             }
             const tx = it.tx;
@@ -215,8 +218,8 @@ function ReactableRow({ className, avatar, children, isNew, mine, reactions, uid
 }
 
 /** 복권 · 쿠폰 · 저축 목표 소식 한 줄 (+ 반응) */
-function ActivityRow({ it, profile, myName, partnerName, isNew, uid, partner, onReact }: {
-  it: ActivityItem; profile: Profile | null; myName?: string; partnerName: string; isNew: boolean; uid: string; partner: Profile | null; onReact: ReactFn;
+function ActivityRow({ it, profile, myName, partnerName, isNew, uid, partner, onReact, onOpen }: {
+  it: ActivityItem; onOpen?: () => void; profile: Profile | null; myName?: string; partnerName: string; isNew: boolean; uid: string; partner: Profile | null; onReact: ReactFn;
 }) {
   const { icon, line, sub, tone } = describeActivity(it, myName, partnerName);
   return (
@@ -228,8 +231,10 @@ function ActivityRow({ it, profile, myName, partnerName, isNew, uid, partner, on
           <span className="absolute -right-1 -bottom-1 text-base leading-none">{icon}</span>
         </span>
       }>
-      <p className="text-sm text-toss-text leading-snug">{line}</p>
-      <p className="text-xs text-toss-sub truncate">{sub ? `${sub} · ` : ""}{timeAgo(it.at)}</p>
+      <button type="button" disabled={!onOpen} onClick={onOpen} className="feed-open block w-full text-left active:opacity-70 disabled:active:opacity-100">
+        <p className="text-sm text-toss-text leading-snug">{line}</p>
+        <p className="text-xs text-toss-sub truncate">{sub ? `${sub} · ` : ""}{timeAgo(it.at)}{onOpen && " ›"}</p>
+      </button>
     </ReactableRow>
   );
 }
@@ -238,6 +243,12 @@ function describeActivity(it: ActivityItem, myName: string | undefined, partnerN
   // 주어: 상대면 "경은 님이 / 경은 님", 나면 "내가 / 내"
   const subj = it.mine ? <b>내가</b> : <><b>{it.who}</b> 님이</>;
   const owner = it.mine ? <b>내</b> : <><b>{it.who}</b> 님</>;
+  if (it.kind === "inflow") {
+    const person = normalizeInflowPerson(it.item.who);
+    const recorder = it.mine ? myName : it.who;
+    const whose = person === recorder ? "" : person === myName ? "내 " : `${person} 님 `;
+    return { icon: "💵", line: <>{subj} {whose}들어온 돈을 기록했어요 · <b className="num text-toss-green">+{formatKRW(Number(it.item.amount) || 0)}</b></>, sub: it.item.memo || person, tone: "bg-emerald-50" };
+  }
   if (it.kind === "lottery") {
     // 한 줄 제목 + 작은 설명 한 줄로 짧게 (그림 · 상품 이름은 아래 줄에만)
     const t = it.ticket;

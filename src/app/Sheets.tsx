@@ -105,7 +105,7 @@ export function Sheets({ nav, user, me, now, today, ym, setYm, period, month, sh
   {view.type === "ranks" && <RankSheet ranks={shared.ranks} loaded={shared.ranksLoaded} today={today} onClose={closeSheet} />}
   {view.type === "coupons" && <CouponSheet uid={user.uid} coupons={coupons} profiles={shared.profiles} onClose={closeSheet} />}
   {view.type === "feed" && <FeedSheet loading={!feedLoaded} uid={user.uid} items={feed} profiles={shared.profiles} lastSeen={view.lastSeen} onClose={() => { markFeedSeen(); closeSheet(); }}
-    onOpenTx={(tx) => openOver({ type: "expense", tx })} />}
+    onOpenTx={(tx) => openOver({ type: "expense", tx })} onOpenInflow={(item) => openOver({ type: "inflow", item })} />}
   {view.type === "inflows" && (() => {
     const v = view;
     return (

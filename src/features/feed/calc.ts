@@ -1,4 +1,4 @@
-import type { Goal, LotteryTicket, Profile, Reaction, Transaction } from "../../lib/types";
+import type { Goal, Inflow, LotteryTicket, Profile, Reaction, Transaction } from "../../lib/types";
 
 /** 반응 이모지: ➕ 눌러서 골라요 (8개씩 5줄) */
 export const REACTIONS = [
@@ -17,6 +17,8 @@ export type ActivityItem = Base & { reactions?: Record<string, Reaction> } & (
   | { kind: "coupon"; ticket: LotteryTicket }
   | { kind: "goalMoney"; goal: Goal; amount: number; settle?: string }
   | { kind: "goalNew"; goal: Goal }
+  /** 💵 들어온 돈 (v3.2.151) */
+  | { kind: "inflow"; item: Inflow }
 );
 export type FeedItem =
   | (Base & { kind: "record"; tx: Transaction })
@@ -32,6 +34,8 @@ export interface FeedExtras {
   /** 쿠폰 (쓴 것 포함) */
   coupons?: LotteryTicket[];
   goals?: Goal[];
+  /** 💵 들어온 돈 */
+  inflows?: Inflow[];
   /** 복권 · 쿠폰 · 저축 소식에 달린 반응 (소식 id → uid → 반응) */
   reactions?: Record<string, Record<string, Reaction>>;
   /** 이 시각 이후 활동만 (기본 30일) */
@@ -44,6 +48,7 @@ export const FEED_EXTRA_DAYS = 30;
  * 같이 보기 피드 (둘이 한 일 전부, 탭에서 전체 · 나 · 상대로 나눠 봐요)
  * - 직접 남긴 기록 (자동 기록은 빼요)
  * - 상대 기록에 남긴 반응 (내 기록에 상대가 · 상대 기록에 내가)
+ * - 💵 들어온 돈
  * - 복권 결과 · 쿠폰 사용 · 저축 목표에 넣고 뺀 돈 · 월말 정산 · 새 저축 목표
  */
 export function buildFeed(txs: Transaction[], uid: string, profiles: Profile[], max = 60, extras: FeedExtras = {}): FeedItem[] {
@@ -87,6 +92,11 @@ export function buildFeed(txs: Transaction[], uid: string, profiles: Profile[], 
     if (t.revealed && revealedAt >= since) pushActivity({ kind: "lottery", id: `l_${t.id}`, at: revealedAt, who: nameOf(t.uid), mine, ticket: t }, t.uid);
     const usedAt = Number(t.usedAt) || 0;
     if (usedAt >= since) pushActivity({ kind: "coupon", id: `c_${t.id}`, at: usedAt, who: nameOf(t.uid), mine, ticket: t }, t.uid);
+  }
+
+  for (const x of extras.inflows || []) {
+    const at = Number(x.createdAt) || 0;
+    if (known(x.createdBy) && at >= since) pushActivity({ kind: "inflow", id: `in_${x.id}`, at, who: nameOf(x.createdBy), mine: x.createdBy === uid, item: x }, x.createdBy!);
   }
 
   for (const g of extras.goals || []) {

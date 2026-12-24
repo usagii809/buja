@@ -19,6 +19,12 @@ export const PATCH_KIND_LABEL: Record<PatchKind, string> = { add: "추가", chan
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.2.151", date: "2026-12-24", title: "💵 들어온 돈 소식",
+    items: [
+      { kind: "add", text: "들어온 돈을 적으면 상대에게 알림이 가고, 같이 보기에도 나와요" }
+    ]
+  },
+  {
     version: "3.2.150", date: "2026-12-24", title: "🔧 버그 고침",
     items: [
       { kind: "change", text: "앱을 켜둔 채 달이 바뀌어도 새 달 화면과 오늘 날짜로 나와요" },

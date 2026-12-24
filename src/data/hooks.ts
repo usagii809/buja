@@ -8,7 +8,7 @@ import type { Goal, Inflow, LotteryTicket, Profile, Reaction, RecurringRule, Set
 import type { StreakRecord } from "../features/noSpend/calc";
 import { buildRefundIndex, type RefundIndex } from "../features/expenses/refunds";
 import { EMPTY_RANKS, normalizeRanks, type Ranks } from "../features/rank/calc";
-import { couponQuery, FEED_DAYS, inflowMonthQuery, historyQuery, historyStart, loadFirstRecordDate, loadMonthTransactions, loadOldMonthCached, loadRefundFamily, getOldMonthVersion, subscribeOldMonths, lotteryQuery, monthQuery, refs, saveMonthSummary, withId } from "./db";
+import { couponQuery, FEED_DAYS, inflowMonthQuery, historyQuery, historyStart, loadFirstRecordDate, loadMonthTransactions, loadOldMonthCached, loadRefundFamily, getOldMonthVersion, subscribeOldMonths, lotteryQuery, monthQuery, recentInflowQuery, refs, saveMonthSummary, withId } from "./db";
 
 /** undefined = 확인 중, null = 로그아웃 */
 export function useAuthUser() {
@@ -264,6 +264,16 @@ export function useFeedTxs(hist: HistoryFeed) {
     return hist.txs.filter((t) => (Number(t.createdAt) || 0) >= since);
   }, [hist.txs]);
   return { txs, loaded: hist.loaded };
+}
+
+/** 💵 새 소식 피드용: 최근 30일 안에 적은 들어온 돈 */
+export function useRecentInflows() {
+  const [list, setList] = useState<Inflow[]>([]);
+  const [since] = useState(() => Date.now() - FEED_DAYS * 86400000);
+  useEffect(() => onSnapshot(recentInflowQuery(since), (snap) => {
+    setList(snap.docs.map((d) => withId<Inflow>(d.id, d.data())));
+  }, (err) => console.warn("들어온 돈 소식 구독 참고:", err)), [since]);
+  return list;
 }
 
 /** 같이 보기: 복권 · 쿠폰 · 저축 소식에 달린 반응 (소식 id → uid → 반응) */

@@ -10,6 +10,7 @@ import { CalcMoneyInput, QuickAddChips, inputClass, primaryButton } from "../../
 import { useFeedback } from "../../ui/feedback";
 import { HelpButton, HelpNote, useHelp } from "../../ui/Help";
 import { Sheet, useOnce, useSubmitOnce } from "../../ui/Sheet";
+import { notify } from "../feed/notify";
 import { inflowByPerson, inflowTotal, normalizeInflowPerson } from "./calc";
 
 interface FormOptions {
@@ -41,6 +42,7 @@ export function useInflowForm({ item, viewedYm, uid, myName, onMovedMonth, onClo
     setBusy(true);
     try {
       const saved = await localFirst(item ? updateInflow(item.id, input) : addInflow(input, uid));
+      if (!item) notify.inflow(input); // 🔔 상대 폰에 알림
       onClose();
       if (ym !== viewedYm) {
         onMovedMonth(ym);
