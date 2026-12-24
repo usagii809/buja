@@ -19,6 +19,12 @@ export const PATCH_KIND_LABEL: Record<PatchKind, string> = { add: "추가", chan
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.2.149", date: "2026-12-24", title: "🏷️ 내역의 항목 칸",
+    items: [
+      { kind: "change", text: "지출 내역의 항목 이름을 색 점이 있는 칸으로 보여줘요" }
+    ]
+  },
+  {
     version: "3.2.148", date: "2026-12-24", title: "🔎 검색어 지우기",
     items: [
       { kind: "add", text: "검색창의 ✕를 누르면 검색어를 한 번에 지워요" }

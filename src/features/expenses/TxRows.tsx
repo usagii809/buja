@@ -1,5 +1,5 @@
 // 📋 날짜별로 묶은 기록 줄 (지출 내역 · 항목별 내역 · 그날 내역이 같이 써요)
-import { CATEGORY_MAP, normalizeCategory, normalizeSpender } from "../../lib/categories";
+import { CATEGORY_MAP, categoryColor, normalizeCategory, normalizeSpender } from "../../lib/categories";
 import { SUPPORT_PERCENT, isSupported } from "../../lib/support";
 import { formatDateHeader } from "../../lib/dates";
 import { formatKRW, formatShort, moneyTone } from "../../lib/format";
@@ -68,7 +68,10 @@ export function TxDayGroups({ groups, now, refundIndex, onEdit, isFresh, showDat
                         {tx.company && <span className="px-1.5 py-0.5 rounded text-xs font-bold bg-indigo-50 text-indigo-600">🏢 회사</span>}
                         {isGift(tx) && <span className="px-1.5 py-0.5 rounded text-xs font-bold bg-pink-50 text-pink-600 whitespace-nowrap">🎁 상품권</span>}
                         {isSupported(tx) && <span className="px-1.5 py-0.5 rounded text-xs font-bold bg-violet-50 text-violet-600 whitespace-nowrap">📚 {SUPPORT_PERCENT}% 지원</span>}
-                        <span className="text-xs font-medium text-toss-sub truncate">{cat.label}</span>
+                        <span className="min-w-0 flex items-center gap-1 px-1.5 py-0.5 rounded text-xs font-bold bg-gray-100 text-toss-sub">
+                          <span className="shrink-0 w-2 h-2 rounded-full" style={{ background: categoryColor(cat.key) }} />
+                          <span className="truncate">{cat.label}</span>
+                        </span>
                         {tx.auto && <span className="px-1.5 py-0.5 rounded text-xs font-bold bg-green-50 text-toss-green">🔁 정기 결제</span>}
                         {isRefund(tx) && <span className="px-1.5 py-0.5 rounded text-xs font-bold bg-toss-bg text-toss-sub whitespace-nowrap">↩️ {orig ? `${Number(orig.date.slice(5, 7))}/${Number(orig.date.slice(8))} 결제 환불` : "환불"}</span>}
                         {rs && <span className="px-1.5 py-0.5 rounded text-xs font-bold bg-toss-bg text-toss-sub whitespace-nowrap">↩️ {rs.full ? "전액 환불됨" : `${formatShort(rs.refunded)} 환불됨`}</span>}
