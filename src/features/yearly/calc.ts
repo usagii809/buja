@@ -47,6 +47,17 @@ export interface YearReport {
 }
 
 /**
+ * 오래된 기록(달 묶음) + 실시간으로 받은 최근 기록 → 그 해 기록.
+ * 날짜를 옮겨서 양쪽에 다 있으면 최근 것 (해를 고르기 전에 합쳐야 다른 해로 옮긴 기록이 남지 않아요).
+ * 서버에서 한 번에 읽을 때와 같은 순서(날짜 · id)로 맞춰요: 금액이 같은 큰 지출 · 횟수가 같은 단골의 순서가 안 바뀌게
+ */
+export function mergeYearTxs(year: number, old: Transaction[], recent: Transaction[]): Transaction[] {
+  return [...new Map([...old, ...recent].map((t) => [t.id, t])).values()]
+    .filter((t) => String(t.date || "").startsWith(`${year}-`))
+    .sort((a, b) => (a.date !== b.date ? (a.date < b.date ? -1 : 1) : a.id < b.id ? -1 : 1));
+}
+
+/**
  * 연간 결산.
  * @param txs 그 해 기록 전체 (회사 돈 · 상품권 포함)
  * @param budgetOfMonth 달 → 그 달 예산 (월 예산이 없으면 기본 예산)

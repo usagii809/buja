@@ -1,6 +1,6 @@
 // Firestore 읽기/쓰기는 전부 이 파일에서. 화면 코드는 여기 함수만 불러요.
 import {
-  addDoc, arrayRemove, arrayUnion, collection, deleteDoc, deleteField, doc, getDoc, getDocs, increment, limit,
+  addDoc, arrayRemove, arrayUnion, collection, deleteDoc, deleteField, doc, documentId, getDoc, getDocs, increment, limit,
   orderBy, query, runTransaction, setDoc, updateDoc, where, writeBatch, type DocumentData, type WriteBatch
 } from "firebase/firestore";
 import { auth, db } from "../lib/firebase";
@@ -44,7 +44,7 @@ export const refs = {
   pushSubs: () => collection(db, `${BASE}/pushSubs`),
   // 📦 오래된 달의 요약 (그래프 · 비교용. 진짜 기록에서 언제든 다시 만들 수 있어요)
   monthSummary: (ym: string) => doc(db, `${BASE}/monthSummaries/${ym}`),
-  // 🔎 오래된 달의 기록 묶음 (전체 기간 검색용 · 한 달 = 문서 1개. 이것도 진짜 기록에서 다시 만들 수 있어요)
+  // 🔎 오래된 달의 기록 묶음 (전체 기간 검색 · 연간 결산용 · 한 달 = 문서 1개. 이것도 진짜 기록에서 다시 만들 수 있어요)
   monthArchives: () => collection(db, `${BASE}/monthArchives`),
   monthArchive: (ym: string) => doc(db, `${BASE}/monthArchives/${ym}`),
   // 예산 문서(months)와 섞이지 않게 따로 둬요
@@ -230,7 +230,7 @@ export function loadOldMonthCached(ym: string): Promise<Transaction[]> {
 function forgetOldMonths(yms: string[]) {
   if (!yms.length) return;
   yms.forEach((ym) => oldMonthCache.delete(ym));
-  oldTxCache = null;
+  oldTxCache.clear();
   oldMonthVersion++;
   // 저장이 시작된 뒤에 다시 읽게 한 박자 늦춰요
   setTimeout(() => oldMonthListeners.forEach((l) => l()), 0);
@@ -250,7 +250,7 @@ function staleMonths(dates: (string | undefined)[]) {
   const start = historyStart().slice(0, 7);
   return [...new Set(dates.filter((d): d is string => !!d && d.length >= 7).map((d) => d.slice(0, 7)).filter((ym) => ym < start))];
 }
-/** 검색용 달 묶음 낡음 표시. rev는 '묶음을 다시 만드는 사이 또 고쳤는지' 알아보는 번호 */
+/** 달 묶음(검색 · 연간 결산) 낡음 표시. rev는 '묶음을 다시 만드는 사이 또 고쳤는지' 알아보는 번호 */
 const archiveStale = () => ({ stale: true, rev: increment(1) });
 /** 같은 묶음(batch) 안에서 그 달 요약을 '낡음'으로 표시 → 기록과 함께 저장되거나 함께 안 돼요 */
 export function staleInBatch(batch: WriteBatch, dates: (string | undefined)[]) {
@@ -321,38 +321,57 @@ export async function loadRefundFamily(tx: Pick<Transaction, "id" | "refundOf" |
   ];
 }
 
-// ── 🔎 전체 기간 검색: 오래된 기록 (v3.2.154) ──
-// 예전엔 검색 창을 열 때마다 모든 기록을 다시 읽었어요. 최근 기록은 실시간으로 받아둔 걸 쓰고,
+// ── 🔎 전체 기간 검색 · 연간 결산: 오래된 기록 (v3.2.154 · 연간 결산은 v3.2.155) ──
+// 예전엔 창을 열 때마다 기록을 다시 읽었어요. 최근 기록은 실시간으로 받아둔 걸 쓰고,
 // 그보다 오래된 달은 그 달 기록을 통째로 담은 묶음 문서(monthArchives) 하나씩만 읽어요
 export const ARCHIVE_VERSION = 1;
-/** 검색 창을 곧 다시 열면(기록을 고치고 돌아올 때) 서버에 안 물어봐요 · 오래된 기록을 고치면 비워요 */
+/** 창을 곧 다시 열면(기록을 고치고 돌아올 때) 서버에 안 물어봐요 · 오래된 기록을 고치면 비워요 */
 const OLD_TX_CACHE_MS = 5 * 60 * 1000;
-let oldTxCache: { beforeYm: string; at: number; txs: Promise<Transaction[]> } | null = null;
+const oldTxCache = new Map<string, { at: number; txs: Promise<Transaction[]> }>();
+const oldTxKey = (fromYm: string, beforeYm: string) => `${fromYm}~${beforeYm}`;
+const cachedOldTxs = (key: string) => {
+  const c = oldTxCache.get(key);
+  return c && Date.now() - c.at < OLD_TX_CACHE_MS ? c.txs : null;
+};
 
-/** beforeYm(YYYY-MM)보다 앞선 달의 모든 기록 */
-export function loadOldTransactions(beforeYm: string): Promise<Transaction[]> {
-  if (oldTxCache && oldTxCache.beforeYm === beforeYm && Date.now() - oldTxCache.at < OLD_TX_CACHE_MS) return oldTxCache.txs;
-  const mine = { beforeYm, at: Date.now(), txs: readOldTransactions(beforeYm) };
-  oldTxCache = mine;
-  mine.txs.catch(() => { if (oldTxCache === mine) oldTxCache = null; });
+/** beforeYm(YYYY-MM)보다 앞선 달의 모든 기록 (fromYm을 주면 그 달부터) */
+export function loadOldTransactions(beforeYm: string, fromYm = ""): Promise<Transaction[]> {
+  const key = oldTxKey(fromYm, beforeYm);
+  const hit = cachedOldTxs(key);
+  if (hit) return hit;
+  const mine = { at: Date.now(), txs: readOldTransactions(beforeYm, fromYm) };
+  oldTxCache.set(key, mine);
+  mine.txs.catch(() => { if (oldTxCache.get(key) === mine) oldTxCache.delete(key); });
   return mine.txs;
 }
 
-async function readOldTransactions(beforeYm: string): Promise<Transaction[]> {
+/** 그 해 기록 중 최근 기록(recentYm부터)보다 오래된 달 것만. 방금 전체 검색에서 읽었으면 그걸 나눠 써요 */
+async function loadOldYearTransactions(year: number, recentYm: string): Promise<Transaction[]> {
+  const from = `${year}-01`, next = `${year + 1}-01`;
+  const before = recentYm < next ? recentYm : next;
+  if (from >= before) return [];
+  const all = cachedOldTxs(oldTxKey("", recentYm));
+  if (all) return (await all).filter((t) => t.date >= from && t.date < before);
+  return loadOldTransactions(before, from);
+}
+
+async function readOldTransactions(beforeYm: string, fromYm: string): Promise<Transaction[]> {
   const first = await loadFirstRecordDate();
   if (!first || first.slice(0, 7) >= beforeYm) return [];
   // 날짜가 이상한 기록이 있으면 달로 나눌 수 없어서 예전처럼 전부 읽어요
   if (!/^20\d\d-(0[1-9]|1[0-2])-/.test(first)) {
-    const snap = await getDocs(query(refs.transactions(), where("date", "<", `${beforeYm}-01`)));
+    const snap = await getDocs(query(refs.transactions(), where("date", ">=", fromYm), where("date", "<", `${beforeYm}-01`)));
     return snap.docs.map((d) => withId<Transaction>(d.id, d.data()));
   }
-  const archives = await getDocs(refs.monthArchives());
+  const start = first.slice(0, 7) > fromYm ? first.slice(0, 7) : fromYm;
+  // 문서 이름(YYYY-MM)으로 골라요. ym 칸으로 고르면 낡음 표시만 있는 달이 빠져서 rev를 몰라요 → 묶음을 못 만들어요
+  const archives = await getDocs(query(refs.monthArchives(), where(documentId(), ">=", start), where(documentId(), "<", beforeYm)));
   const byYm = new Map(archives.docs.map((d) => [d.id, d.data()]));
   const out: Transaction[] = [];
   // 묶음이 없거나 낡은 달은 이어진 달끼리 한 번에 읽어요
   const gaps: string[][] = [];
   let prevMissing = false;
-  for (let ym = first.slice(0, 7); ym < beforeYm; ym = shiftMonth(ym, 1)) {
+  for (let ym = start; ym < beforeYm; ym = shiftMonth(ym, 1)) {
     const txs = archivedTxs(byYm.get(ym));
     if (txs) out.push(...txs);
     else if (prevMissing) gaps[gaps.length - 1].push(ym);
@@ -382,7 +401,7 @@ export function archivedTxs(d: DocumentData | undefined): Transaction[] | null {
   } catch { return null; }
 }
 
-/** 그 달 기록을 묶음으로 저장. 읽는 사이 누가 그 달을 고쳤으면(rev가 달라짐) 저장하지 않아요 → 다음 검색 때 다시 */
+/** 그 달 기록을 묶음으로 저장. 읽는 사이 누가 그 달을 고쳤으면(rev가 달라짐) 저장하지 않아요 → 다음에 열 때 다시 */
 export const saveMonthArchive = (ym: string, txs: Transaction[], rev: number) => runTransaction(db, async (tr) => {
   const cur = await tr.get(refs.monthArchive(ym));
   if ((Number(cur.data()?.rev) || 0) !== rev) return false;
@@ -391,11 +410,14 @@ export const saveMonthArchive = (ym: string, txs: Transaction[], rev: number) =>
   return true;
 });
 
-/** 연간 결산용: 그 해 기록 · 달별 예산 · 복권 */
-export async function loadYearData(year: number) {
+/**
+ * 연간 결산용: 그 해의 오래된 기록 · 달별 예산 · 복권 · 들어온 돈
+ * 최근 기록(recentYm부터)은 화면이 실시간으로 받아둔 걸 합쳐요 (`mergeYearTxs`)
+ */
+export async function loadYearData(year: number, recentYm: string) {
   const y = String(year);
-  const [txSnap, monthSnap, lotterySnap, inflowList] = await Promise.all([
-    getDocs(query(refs.transactions(), where("date", ">=", `${y}-01-01`), where("date", "<=", `${y}-12-31`))),
+  const [old, monthSnap, lotterySnap, inflowList] = await Promise.all([
+    loadOldYearTransactions(year, recentYm),
     getDocs(refs.months()),
     getDocs(query(refs.lotteries(), where("date", ">=", `${y}-01-01`), where("date", "<=", `${y}-12-31`))),
     // 💵 들어온 돈 (못 읽어도 결산은 보여요)
@@ -406,7 +428,7 @@ export async function loadYearData(year: number) {
   const months: Record<string, Budget> = {};
   monthSnap.docs.forEach((d) => { if (d.id.startsWith(y)) months[d.id] = normalizeBudget(d.data()); });
   return {
-    txs: txSnap.docs.map((d) => withId<Transaction>(d.id, d.data())),
+    old,
     months,
     tickets: lotterySnap.docs.map((d) => withId<LotteryTicket>(d.id, d.data())),
     inflows: inflowList

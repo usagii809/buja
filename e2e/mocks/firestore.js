@@ -43,6 +43,7 @@ export const collection = (db, path) => ({ path, col: true });
 let auto = 0;
 export const doc = (a, path) => (a && a.col ? { path: a.path + "/auto" + (++auto) } : { path });
 export const where = (f, o, v) => ({ f, o, v });
+export const documentId = () => "__name__";
 export const query = (c, ...conds) => ({ path: c.path, col: true, conds });
 export const increment = (n) => ({ __inc: n });
 export const arrayUnion = (...v) => ({ __union: v });
@@ -54,7 +55,7 @@ const qsnap = (q) => {
   const docs = [];
   store.forEach((d, p) => {
     const rest = p.slice(q.path.length + 1);
-    if (p.startsWith(q.path + "/") && !rest.includes("/") && (q.conds || []).every((c) => !c.o || pass(d, c))) docs.push({ id: rest, data: () => clone(d), metadata: { hasPendingWrites: false, fromCache: false } });
+    if (p.startsWith(q.path + "/") && !rest.includes("/") && (q.conds || []).every((c) => !c.o || pass(c.f === "__name__" ? { __name__: rest } : d, c))) docs.push({ id: rest, data: () => clone(d), metadata: { hasPendingWrites: false, fromCache: false } });
   });
   const ob = (q.conds || []).find((c) => c.orderBy), lim = (q.conds || []).find((c) => c.limit);
   if (ob) docs.sort((a, b) => String(a.data()[ob.orderBy]).localeCompare(String(b.data()[ob.orderBy])));

@@ -6,7 +6,7 @@ import { isGift, isHousehold, isVariable, type Inflow, type LotteryTicket, type 
 import { useFeedback } from "../../ui/feedback";
 import { Sheet } from "../../ui/Sheet";
 import { useSheetPeek } from "../../ui/SheetLayers";
-import { buildYearReport, type YearReport } from "./calc";
+import { buildYearReport, mergeYearTxs, type YearReport } from "./calc";
 import { inflowTotal } from "../inflow/calc";
 import { LoadingDots, Skeleton } from "../../ui/Loading";
 
@@ -17,6 +17,11 @@ interface Props {
   noSpendStart: string | null;
   /** 기록이 있는 가장 이른 해 (이전 버튼 한계) */
   firstYear: number | null;
+  /** 실시간으로 받고 있는 최근 기록 (따로 읽지 않아요) */
+  recent: Transaction[];
+  recentLoaded: boolean;
+  /** 최근 기록이 시작하는 날 (YYYY-MM-01) · 이보다 오래된 달만 묶음으로 읽어요 */
+  recentStart: string;
   onOpenMonth: (ym: string) => void;
   onClose: () => void;
   /** 🧾 항목 · 사람 · 단골 · 환불/회사 돈/상품권을 누르면 올해 그 기록 */
@@ -25,11 +30,11 @@ interface Props {
   onOpenTx?: (tx: Transaction, year: number) => void;
 }
 
-type Loaded = { year: number; txs: Transaction[]; months: Record<string, Budget>; tickets: LotteryTicket[]; inflows?: Inflow[] };
+type Loaded = { year: number; old: Transaction[]; months: Record<string, Budget>; tickets: LotteryTicket[]; inflows?: Inflow[] };
 /** 마지막으로 불러온 결산: 밀어서 뒤로 갈 때 뒤에 바로 보여줘요 (돌아오면 새로 불러와요) */
 let lastLoaded: Loaded | null = null;
 
-export function YearSheet({ initialYear, now, defaultBudget, noSpendStart, firstYear, onOpenMonth, onClose, onOpenList, onOpenTx }: Props) {
+export function YearSheet({ initialYear, now, defaultBudget, noSpendStart, firstYear, recent, recentLoaded, recentStart, onOpenMonth, onClose, onOpenList, onOpenTx }: Props) {
   const { toast } = useFeedback();
   const peek = useSheetPeek();
   const [year, setYear] = useState(initialYear);
@@ -41,20 +46,22 @@ export function YearSheet({ initialYear, now, defaultBudget, noSpendStart, first
     if (peek) return;
     let alive = true;
     setFailed(false);
-    loadYearData(year)
+    loadYearData(year, recentStart.slice(0, 7))
       .then((d) => { if (alive) setData((lastLoaded = { year, ...d })); })
       .catch((err) => { console.warn("연간 결산 조회 참고:", err); if (alive) setFailed(true); });
     return () => { alive = false; };
-  }, [year, peek]);
+  }, [year, peek, recentStart]);
 
+  // 오래된 달 묶음 + 최근 기록
+  const txs = useMemo(() => (data && data.year === year && recentLoaded ? mergeYearTxs(year, data.old, recent) : null), [data, year, recent, recentLoaded]);
   const report = useMemo(() => {
-    if (!data || data.year !== year) return null;
+    if (!data || !txs) return null;
     // 월 예산이 따로 없으면 기본 예산 (앱 화면과 같은 규칙)
     const budgetOf = (ym: string) => (data.months[ym] ? { ...defaultBudget, ...data.months[ym] } : defaultBudget);
     // 💵 달마다 들어온 돈 (모은 돈 · 저축률 기준에 더해요)
     const inflowOf = (ym: string) => inflowTotal((data.inflows || []).filter((x) => x.yearMonth === ym));
-    return buildYearReport(year, data.txs, budgetOf, now, noSpendStart, data.tickets, inflowOf);
-  }, [data, year, defaultBudget, now, noSpendStart]);
+    return buildYearReport(year, txs, budgetOf, now, noSpendStart, data.tickets, inflowOf);
+  }, [data, txs, year, defaultBudget, now, noSpendStart]);
 
   const share = async () => {
     if (!report) return;
@@ -96,11 +103,11 @@ export function YearSheet({ initialYear, now, defaultBudget, noSpendStart, first
           <p className="text-base font-bold text-toss-text mt-2">{year}년에는 기록이 없어요</p>
         </div>
       )}
-      {report && report.recordCount > 0 && data && <ReportBody r={report} onOpenMonth={onOpenMonth} onOpenTx={onOpenTx && ((tx) => onOpenTx(tx, year))}
+      {report && report.recordCount > 0 && txs && <ReportBody r={report} onOpenMonth={onOpenMonth} onOpenTx={onOpenTx && ((tx) => onOpenTx(tx, year))}
         open={onOpenList && ((title, pick) => {
           // 결산 계산과 같은 규칙으로 올해 기록을 골라요
           const mine = (t: Transaction) => String(t.date || "").startsWith(`${year}-`) && pick(t);
-          onOpenList(title, `${year}년`, data.txs.filter(mine).sort((a, b) => (a.date < b.date ? 1 : -1)), year, mine);
+          onOpenList(title, `${year}년`, txs.filter(mine).sort((a, b) => (a.date < b.date ? 1 : -1)), year, mine);
         })} />}
     </Sheet>
   );

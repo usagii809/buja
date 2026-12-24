@@ -101,6 +101,7 @@ export function Sheets({ nav, user, me, now, today, ym, setYm, period, month, sh
   )}
   {view.type === "year" && (
     <YearSheet initialYear={view.year} now={now} defaultBudget={month.defaultBudget} noSpendStart={noSpendStart}
+      recent={shared.history} recentLoaded={shared.historyLoaded} recentStart={shared.historyStart}
       firstYear={noSpendStart ? Number(noSpendStart.slice(0, 4)) : null}
       onOpenMonth={(target) => { setYm(target); setSheet(null); window.scrollTo({ top: 0, behavior: "smooth" }); }} onClose={closeSheet}
       onOpenList={(title, subtitle, list, year, pick) => setSheet({ type: "txlist", ym, title, subtitle, txs: list, pick, back: { ...view, year } })}
