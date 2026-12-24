@@ -1,7 +1,7 @@
 // 🔁 정기 결제는 고정지출: 한 달에 얼마가 나가는지 (이미 나간 것 + 아직 안 나간 것)
 import { CATEGORY_MAP, normalizeCategory } from "../../lib/categories";
-import type { PeriodInfo } from "../../lib/dates";
-import { isFixedRecurring, recurringIsFixed, type RecurringRule, type Transaction } from "../../lib/types";
+import { dueDateInMonth, shiftMonth, toDateStr, type PeriodInfo } from "../../lib/dates";
+import { isFixedRecurring, RECURRING_FIXED_FROM, recurringIsFixed, type RecurringRule, type Transaction } from "../../lib/types";
 
 export interface RecurringItem {
   label: string;
@@ -52,6 +52,31 @@ export function recurringForMonth(period: Pick<PeriodInfo, "key" | "state">, rul
   }
   items.sort((a, b) => a.day - b.day);
   return { items, pending, total: items.reduce((s, i) => s + i.amount, 0) };
+}
+
+/** 못 남긴 지난 달을 몇 달 전까지 챙길지 */
+const MISSED_MONTHS = 3;
+
+/**
+ * 🔁 지금 기록해야 하는 달들 (오래된 달부터)
+ * - 이번 달: 날짜가 됐고 아직 안 남긴 것
+ * - 지난 달: 그 날짜 뒤로 그 달이 끝날 때까지 아무도 앱을 안 열어서 못 남긴 것 (예: 말일 결제인데 1일에 처음 엶 · v3.2.150)
+ *   그 날짜에 이미 있던 규칙만 · 정기 결제가 고정지출이 된 2026년 12월부터만 (그 전 달 결과는 안 건드려요)
+ */
+export function dueRecurring(rule: Pick<RecurringRule, "day" | "postedMonths" | "createdAt">, today: string): { ym: string; date: string }[] {
+  const cur = today.slice(0, 7);
+  const posted = new Set(rule.postedMonths || []);
+  const madeOn = Number(rule.createdAt) > 0 ? toDateStr(new Date(Number(rule.createdAt))) : null;
+  const out: { ym: string; date: string }[] = [];
+  for (let i = MISSED_MONTHS; i >= 0; i--) {
+    const ym = shiftMonth(cur, -i);
+    if (posted.has(ym)) continue;
+    const date = dueDateInMonth(rule.day, ym);
+    if (date > today) continue;
+    if (ym !== cur && (ym < RECURRING_FIXED_FROM || !madeOn || madeOn > date)) continue;
+    out.push({ ym, date });
+  }
+  return out;
 }
 
 /** 지금 규칙의 한 달 합계 (다음 달 계획용) */

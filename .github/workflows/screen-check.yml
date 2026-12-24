@@ -66,6 +66,11 @@ jobs:
         run: |
           python3 e2e/scripts/support.py 2>&1 | tee support.log
           ! grep -q "❌" support.log
+      - name: rollover.py · 🗓️ 달 · 해가 바뀔 때 · 오래된 기록
+        if: ${{ !cancelled() }}
+        run: |
+          python3 e2e/scripts/rollover.py 2>&1 | tee rollover.log
+          grep -q "ALL OK" rollover.log
       - name: rank.py · 🏆 우리 등수 한 줄 · 올리기 · 내리기 · 두 사람 꺾은선
         if: ${{ !cancelled() }}
         run: |

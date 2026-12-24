@@ -1,9 +1,10 @@
 // 🪟 지금 열린 창(시트) 그리기: 어떤 창을 어떤 값으로 여는지 한 곳에서 (App.tsx에서 옮겨옴 · v3.1.105)
 import type { User } from "firebase/auth";
+import { withLocalEdit } from "../data/db";
 import type { useCoupons, useMonthData, useSharedData } from "../data/hooks";
 import { BudgetSheet } from "../features/budget/BudgetSheet";
 import { ExpenseSheet } from "../features/expenses/ExpenseSheet";
-import type { buildRefundIndex } from "../features/expenses/refunds";
+import { buildRefundIndex } from "../features/expenses/refunds";
 import { TxListSheet } from "../features/expenses/TxListSheet";
 import { FeedSheet } from "../features/feed/FeedSheet";
 import type { buildFeed } from "../features/feed/calc";
@@ -66,9 +67,11 @@ export function Sheets({ nav, user, me, now, today, ym, setYm, period, month, sh
     // 그 달 기록에서 골라요 (보고 있는 달이 바뀌면 닫혀요)
     const pool = v.ym === ym ? month.txs : [];
     const dayOf = (t: Transaction) => Number(String(t.date).slice(8, 10)) || 0;
-    // 고른 기록을 그대로 받은 경우(연간 결산): 고친 기록은 최신으로 바꿔서
+    // 고른 기록을 그대로 받은 경우(연간 결산): 고친 기록은 최신으로 · 지운 기록은 빼요
+    // (최근 기록은 실시간 목록에 없으면 지워진 것 · 오래된 기록은 이 기기에서 바꾼 것만 알 수 있어요)
     const latest = v.txs ? new Map(history.map((t) => [t.id, t])) : null;
-    const list = v.txs ? v.txs.map((t) => latest!.get(t.id) ?? t)
+    const nowOf = (t: Transaction) => latest!.get(t.id) ?? (shared.historyLoaded && t.date >= shared.historyStart ? null : withLocalEdit(t));
+    const list = v.txs ? v.txs.map(nowOf).filter((t): t is Transaction => !!t && (!v.pick || v.pick(t)))
       : v.date
       ? pool.filter((t) => t.date === v.date)
       // 가계부 기록 중: 항목 · 기간(가용 예산 칸과 같은 기준: 변동지출만) · 누가
@@ -80,7 +83,7 @@ export function Sheets({ nav, user, me, now, today, ym, setYm, period, month, sh
     return (
       <TxListSheet title={v.date ? v.title : `${v.title} 내역`}
         subtitle={v.date ? (list.length && !list.some((t) => isHousehold(t) && !t.auto) ? "🌱 정기 결제·회사 돈·상품권만 있어서 무지출로 쳐요" : undefined) : v.subtitle ?? `${Number(v.ym.slice(5))}월`}
-        txs={list} now={now} refundIndex={refundIndex} oneDay={oneDay}
+        txs={list} now={now} refundIndex={v.txs ? buildRefundIndex(list, [...refundIndex.byId.values()]) : refundIndex} oneDay={oneDay}
         empty={v.date ? "이날은 쓴 돈이 없어요 🌱" : v.range ? "이 기간엔 쓴 돈이 없어요 🌱" : "이 달엔 아직 기록이 없어요"}
         onEdit={(tx) => setSheet({ type: "expense", tx, back: v })} onClose={closeSheet} />
     );
@@ -93,7 +96,7 @@ export function Sheets({ nav, user, me, now, today, ym, setYm, period, month, sh
     <YearSheet initialYear={view.year} now={now} defaultBudget={month.defaultBudget} noSpendStart={noSpendStart}
       firstYear={noSpendStart ? Number(noSpendStart.slice(0, 4)) : null}
       onOpenMonth={(target) => { setYm(target); setSheet(null); window.scrollTo({ top: 0, behavior: "smooth" }); }} onClose={closeSheet}
-      onOpenList={(title, subtitle, list, year) => setSheet({ type: "txlist", ym, title, subtitle, txs: list, back: { ...view, year } })}
+      onOpenList={(title, subtitle, list, year, pick) => setSheet({ type: "txlist", ym, title, subtitle, txs: list, pick, back: { ...view, year } })}
       onOpenTx={(tx, year) => setSheet({ type: "expense", tx, back: { ...view, year } })} />
   )}
   {view.type === "recurring" && <RecurringSheet rules={shared.recurring} monthTxs={period.state === "current" ? month.txs : undefined} onClose={closeSheet} />}

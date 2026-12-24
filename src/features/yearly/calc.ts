@@ -9,7 +9,7 @@ export interface YearMonth {
   m: number;
   /** 가계부 변동지출 (환불 반영, 회사 돈 제외) */
   spent: number;
-  /** 그 달 변동지출 예산 */
+  /** 그 달 변동지출 예산 (+ 💵 들어온 돈 · 홈 가용 예산과 같은 기준) */
   budget: number;
   /** 끝난 달: 실제 모은 돈 (수입을 적은 달만) */
   saved: number | null;
@@ -78,7 +78,7 @@ export function buildYearReport(
       ym,
       m: i + 1,
       spent: s.totalVariableSpent,
-      budget: s.totalVariableBudget,
+      budget: s.totalVariableBudget > 0 ? s.totalVariableBudget + s.inflow : 0,
       saved: done && s.income > 0 && list.length > 0 ? s.projectedSavings : null,
       planned: done && s.income > 0 && list.length > 0 ? s.plannedSavings : null,
       hasData: list.length > 0,

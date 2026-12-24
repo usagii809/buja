@@ -20,7 +20,7 @@ interface Props {
   onOpenMonth: (ym: string) => void;
   onClose: () => void;
   /** 🧾 항목 · 사람 · 단골 · 환불/회사 돈/상품권을 누르면 올해 그 기록 */
-  onOpenList?: (title: string, subtitle: string, txs: Transaction[], year: number) => void;
+  onOpenList?: (title: string, subtitle: string, txs: Transaction[], year: number, pick: (t: Transaction) => boolean) => void;
   /** 가장 큰 지출을 누르면 그 기록 고치기 */
   onOpenTx?: (tx: Transaction, year: number) => void;
 }
@@ -99,8 +99,8 @@ export function YearSheet({ initialYear, now, defaultBudget, noSpendStart, first
       {report && report.recordCount > 0 && data && <ReportBody r={report} onOpenMonth={onOpenMonth} onOpenTx={onOpenTx && ((tx) => onOpenTx(tx, year))}
         open={onOpenList && ((title, pick) => {
           // 결산 계산과 같은 규칙으로 올해 기록을 골라요
-          const inYear = data.txs.filter((t) => String(t.date || "").startsWith(`${year}-`));
-          onOpenList(title, `${year}년`, inYear.filter(pick).sort((a, b) => (a.date < b.date ? 1 : -1)), year);
+          const mine = (t: Transaction) => String(t.date || "").startsWith(`${year}-`) && pick(t);
+          onOpenList(title, `${year}년`, data.txs.filter(mine).sort((a, b) => (a.date < b.date ? 1 : -1)), year, mine);
         })} />}
     </Sheet>
   );

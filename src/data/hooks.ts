@@ -1,13 +1,14 @@
 import { onAuthStateChanged, type User } from "firebase/auth";
 import { onSnapshot, type FirestoreError } from "firebase/firestore";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { auth } from "../lib/firebase";
 import { applyCategoryConfig, getCategoryVersion, asDefaultBudget, normalizeBudget, ZERO_BUDGET, type Budget } from "../lib/categories";
 import { shiftMonth } from "../lib/dates";
 import type { Goal, Inflow, LotteryTicket, Profile, Reaction, RecurringRule, Settlement, Transaction } from "../lib/types";
 import type { StreakRecord } from "../features/noSpend/calc";
+import { buildRefundIndex, type RefundIndex } from "../features/expenses/refunds";
 import { EMPTY_RANKS, normalizeRanks, type Ranks } from "../features/rank/calc";
-import { couponQuery, FEED_DAYS, inflowMonthQuery, historyQuery, historyStart, loadFirstRecordDate, loadMonthTransactions, loadOldMonth, lotteryQuery, monthQuery, refs, saveMonthSummary, withId } from "./db";
+import { couponQuery, FEED_DAYS, inflowMonthQuery, historyQuery, historyStart, loadFirstRecordDate, loadMonthTransactions, loadOldMonthCached, loadRefundFamily, getOldMonthVersion, subscribeOldMonths, lotteryQuery, monthQuery, refs, saveMonthSummary, withId } from "./db";
 
 /** undefined = 확인 중, null = 로그아웃 */
 export function useAuthUser() {
@@ -104,26 +105,24 @@ export function useMonthData(ym: string, hist: HistoryFeed) {
  * - 최근 몇 달은 '최근 기록'에서, 그보다 오래된 달은 달 요약(문서 1개씩)에서 가져와요
  * - enabled가 false면 오래된 달은 아직 안 읽어요 (그래프가 화면에 보일 때 읽어요)
  */
-const oldMonthCache = new Map<string, Promise<Transaction[]>>();
 export function useRecentMonths(ym: string, n: number, hist: HistoryFeed, enabled: boolean) {
   const startYm = hist.start.slice(0, 7);
   const months = useMemo(() => Array.from({ length: n - 1 }, (_, i) => shiftMonth(ym, i - (n - 1))), [ym, n]);
   const oldMonths = useMemo(() => months.filter((m) => m < startYm), [months, startYm]);
   const [old, setOld] = useState<Transaction[]>([]);
   const [oldLoaded, setOldLoaded] = useState(false);
+  // 오래된 달 기록을 고치면 그 달만 다시 읽어요
+  const version = useSyncExternalStore(subscribeOldMonths, getOldMonthVersion, getOldMonthVersion);
   useEffect(() => {
     let alive = true;
     setOld([]);
     setOldLoaded(false);
     if (!enabled || !oldMonths.length) return;
-    Promise.all(oldMonths.map((m) => {
-      if (!oldMonthCache.has(m)) oldMonthCache.set(m, loadOldMonth(m).catch((err) => { oldMonthCache.delete(m); throw err; }));
-      return oldMonthCache.get(m)!;
-    }))
+    Promise.all(oldMonths.map(loadOldMonthCached))
       .then((lists) => { if (alive) { setOld(lists.flat()); setOldLoaded(true); } })
       .catch((err) => { console.warn("지난 달 요약 조회 참고:", err); if (alive) setOldLoaded(true); });
     return () => { alive = false; };
-  }, [enabled, oldMonths.join(",")]);
+  }, [enabled, oldMonths.join(","), version]);
   const recent = useMemo(() => {
     const set = new Set(months.filter((m) => m >= startYm));
     return hist.txs.filter((t) => set.has(ymOf(t)));
@@ -205,7 +204,29 @@ export function useLottery(monthStart: string) {
   return tickets;
 }
 
-/** 앱으로 돌아올 때마다 '오늘' 기준을 다시 잡기 위한 시계 */
+/**
+ * ↩️ 기록 창에서 쓰는 환불 연결: 최근 기록 범위 밖의 결제를 열면 연결된 환불까지 읽어서 합쳐요
+ * ready가 false면 아직 읽는 중 (환불하기 · 지우기를 잠깐 막아요)
+ */
+export function useRefundFamily(tx: Transaction | undefined, index: RefundIndex | undefined): { index: RefundIndex | undefined; ready: boolean } {
+  const need = !!tx && !!index && (tx.refundOf ? !index.byId.has(tx.refundOf) : (Number(tx.amount) || 0) > 0 && tx.date < historyStart());
+  const [extra, setExtra] = useState<Transaction[] | null>(null);
+  const id = need ? tx.id : null;
+  useEffect(() => {
+    setExtra(null);
+    if (!id || !tx) return;
+    let alive = true;
+    loadRefundFamily(tx)
+      .then((list) => { if (alive) setExtra(list); })
+      .catch((err) => { console.warn("환불 연결 조회 참고:", err); if (alive) setExtra([]); });
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
+  const merged = useMemo(() => (index && extra?.length ? buildRefundIndex(extra, [...index.byId.values()]) : index), [index, extra]);
+  return { index: merged, ready: !need || extra !== null };
+}
+
+/** '오늘' 기준 시계: 앱으로 돌아올 때 · 켜둔 채 자정이 지날 때 다시 잡아요 */
 export function useNow() {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
@@ -213,6 +234,12 @@ export function useNow() {
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, []);
+  // 화면을 켠 채 자정이 지나도 (PC) 오늘이 바뀌게
+  useEffect(() => {
+    const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 1);
+    const t = window.setTimeout(() => setNow(new Date()), Math.max(1000, next.getTime() - Date.now()));
+    return () => window.clearTimeout(t);
+  }, [now]);
   return now;
 }
 

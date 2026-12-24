@@ -7,8 +7,8 @@ export const goalPct = (g: Goal) => (g.target > 0 ? Math.min(100, Math.floor(((N
 export const goalRemain = (g: Goal) => (Number(g.target) || 0) - (Number(g.saved) || 0);
 
 function monthsLaterLabel(n: number, now: Date) {
-  const d = new Date(now);
-  d.setMonth(d.getMonth() + n);
+  // 1일로 맞춰서 세요: 31일에 setMonth로 더하면 짧은 달(2월)을 건너뛰어 한 달 밀렸어요 (v3.2.150)
+  const d = new Date(now.getFullYear(), now.getMonth() + n, 1);
   return `${d.getFullYear()}년 ${d.getMonth() + 1}월`;
 }
 

@@ -119,6 +119,7 @@ function EditView({ goal, onClose, onDone }: { goal: Goal | null; onClose: () =>
   const [emoji, setEmoji] = useState(goal?.emoji || GOAL_EMOJIS[0]);
   const [target, setTarget] = useState(goal?.target || 0);
   const [saved, setSaved] = useState(goal?.saved || 0);
+  const [savedAtOpen] = useState(saved);
   const [monthly, setMonthly] = useState(goal?.monthly || 0);
 
   const submit = useSubmitOnce(async (e: React.FormEvent) => {
@@ -128,7 +129,7 @@ function EditView({ goal, onClose, onDone }: { goal: Goal | null; onClose: () =>
     if (!n) { toast("목표 이름을 적어주세요"); return; }
     if (target <= 0) { toast("목표 금액을 입력해 주세요"); return; }
     try {
-      if (goal) { await updateGoal(goal.id, { name: n, emoji, target, saved, monthly }); toast("목표를 수정했어요"); }
+      if (goal) { await updateGoal(goal.id, { name: n, emoji, target, saved, monthly }, saved - savedAtOpen); toast("목표를 수정했어요"); }
       else { await addGoal({ name: n, emoji, target, saved, monthly }); notify.goalNew({ name: n, emoji, target }); toast(`${emoji} ${n} 목표를 만들었어요. 같이 모아봐요!`); }
       onDone();
     } catch (err) {

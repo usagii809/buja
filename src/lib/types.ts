@@ -155,6 +155,8 @@ export interface ListTarget {
   spender?: string;
   /** 고른 기록을 그대로 (연간 결산처럼 보고 있는 달 밖의 기록) */
   txs?: Transaction[];
+  /** txs를 고른 기준 (기록을 고쳐서 기준에 안 맞게 되면 목록에서도 빼요) */
+  pick?: (t: Transaction) => boolean;
 }
 
 /** 💵 들어온 돈 받은 사람 (보너스 · 성과급처럼 각자 받는 돈이라 '공동'은 없어요 · v3.2.123) */

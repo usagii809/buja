@@ -32,13 +32,19 @@ export function useNoSpendRecord({ shared, month, feedTxs, now, toast }: {
     if (!localBest || !best) return;
     const stored = shared.noSpendBest;
     if (stored && stored.days === best.days && stored.from === best.from && stored.to === best.to) return;
+    // 서버 답을 받기 전(폰 사본만 볼 때)엔 상대가 쓴 기록이 빠져 있을 수 있어서 기다려요
+    if (shared.historyFromCache) return;
     // 방금 지우거나 고쳐서 늘어난 기록은 저장만 하고 축하는 안 해요 (v3.1.118)
     const isNewRecord = !!stored && best.days > stored.days && !noSpendRecordQuiet();
-    saveNoSpendBest(best)
+    const save = () => saveNoSpendBest(best)
       .then(() => { if (isNewRecord) { confetti(); toast(`🏆 무지출 최장 기록 경신! ${best.days}일 연속`); } })
       .catch((err) => console.warn("최장 기록 저장 참고:", err));
+    if (!isNewRecord) { save(); return; }
+    // 며칠 만에 앱으로 돌아온 순간엔 그사이 상대 기록이 아직 안 와서 길어 보여요 → 5초 동안 그대로일 때만 (v3.2.150)
+    const t = window.setTimeout(save, 5000);
+    return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [localBest?.days, localBest?.from, localBest?.to, best?.days, best?.from, best?.to, shared.noSpendBest]);
+  }, [localBest?.days, localBest?.from, localBest?.to, best?.days, best?.from, best?.to, shared.noSpendBest, shared.historyFromCache]);
 
   return { noSpendStart, best };
 }

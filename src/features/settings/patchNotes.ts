@@ -19,6 +19,16 @@ export const PATCH_KIND_LABEL: Record<PatchKind, string> = { add: "추가", chan
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.2.150", date: "2026-12-24", title: "🔧 버그 고침",
+    items: [
+      { kind: "change", text: "앱을 켜둔 채 달이 바뀌어도 새 달 화면과 오늘 날짜로 나와요" },
+      { kind: "change", text: "말일처럼 앱을 못 연 날의 정기 결제도 다음에 열 때 그 날짜로 기록돼요" },
+      { kind: "change", text: "오래된 결제도 환불했는지 알아요" },
+      { kind: "change", text: "연간 결산 내역에서 지운 기록이 바로 빠져요" },
+      { kind: "change", text: "긴 알림이 화면 밖으로 잘리지 않아요" }
+    ]
+  },
+  {
     version: "3.2.149", date: "2026-12-24", title: "🏷️ 내역의 항목 칸",
     items: [
       { kind: "change", text: "지출 내역의 항목 이름을 색 점이 있는 칸으로 보여줘요" }

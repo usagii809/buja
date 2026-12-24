@@ -81,6 +81,17 @@ function Dashboard({ user }: { user: User }) {
   const nav = useSheetNav();
   const { sheet, setSheet, view } = nav;
 
+  // 🗓️ 켜둔 채 달이 바뀌면 새 달로 (이번 달을 보고 있었을 때만 · 창이 열려 있으면 닫은 뒤에)
+  // 안 그러면 1월 1일에도 12월 화면이 남아서 ＋ 기록이 12월 1일로 들어갔어요 (v3.2.150)
+  const curYm = todayYm(now);
+  const lastYm = useRef(curYm);
+  useEffect(() => {
+    if (sheet || lastYm.current === curYm) return;
+    const was = lastYm.current;
+    lastYm.current = curYm;
+    setYm((v) => (v === was ? curYm : v));
+  }, [curYm, sheet]);
+
   // 🤫 프로젝트 이름을 빠르게 7번 누르면…
   const titleTaps = useRef<number[]>([]);
   const onTitleTap = () => {

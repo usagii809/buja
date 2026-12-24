@@ -139,12 +139,13 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
 
       {/* 아래 탭(4rem) 바로 위 */}
       <div aria-live="polite" style={{ bottom: "calc(5.5rem + env(safe-area-inset-bottom))" }}
-        className={`fixed left-1/2 -translate-x-1/2 z-[70] pointer-events-none transition-opacity duration-200 ${toastVisible ? "opacity-100" : "opacity-0"}`}>
-        <div className="flex items-center gap-3 px-4 py-2.5 rounded-2xl bg-gray-900/90 text-white text-sm font-semibold shadow-lg whitespace-nowrap">
-          {toastMsg}
+        className={`fixed left-1/2 -translate-x-1/2 w-max max-w-[calc(100vw-2rem)] z-[70] pointer-events-none transition-opacity duration-200 ${toastVisible ? "opacity-100" : "opacity-0"}`}>
+        <div className="flex items-center gap-3 px-4 py-2.5 rounded-2xl bg-gray-900/90 text-white text-sm font-semibold shadow-lg">
+          {/* 긴 말은 화면 안에서 두 줄로 (한 줄로 두면 양옆이 잘렸어요 · v3.2.150) */}
+          <span className="toast-msg min-w-0 break-keep leading-snug [overflow-wrap:anywhere]">{toastMsg}</span>
           {toastAction && (
             <button type="button" onClick={() => pressAction(toastAction)}
-              className="toast-action pointer-events-auto -my-1 px-2.5 py-1 rounded-lg bg-white/15 text-amber-300 font-bold active:scale-95 transition">
+              className="toast-action shrink-0 whitespace-nowrap pointer-events-auto -my-1 px-2.5 py-1 rounded-lg bg-white/15 text-amber-300 font-bold active:scale-95 transition">
               {toastAction.label}
             </button>
           )}

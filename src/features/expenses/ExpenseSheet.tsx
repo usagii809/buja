@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { quietNoSpendRecord } from "../noSpend/quiet";
+import { useRefundFamily } from "../../data/hooks";
 import { addExpense, deleteExpense, deleteExpenses, localFirst, restoreExpenses, updateExpense } from "../../data/db";
 import { CATEGORY_MAP, GROUPS, SPENDERS, normalizeCategory, normalizeSpender, visibleCategories, type CategoryKey } from "../../lib/categories";
 import { SUPPORT_PERCENT, isSupported, myShare, paidPrice } from "../../lib/support";
@@ -54,8 +55,10 @@ interface Props {
   onClose: () => void;
 }
 
-export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, beforeAdd, myName, bans = {}, refundIndex, onEditOriginal, copyFrom, onDuplicate, nameOf, budgetAlertFor, onMovedMonth, onClose }: Props) {
+export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, beforeAdd, myName, bans = {}, refundIndex: liveIndex, onEditOriginal, copyFrom, onDuplicate, nameOf, budgetAlertFor, onMovedMonth, onClose }: Props) {
   const { toast, confirm, choose } = useFeedback();
+  // ↩️ 오래된 결제면 연결된 환불까지 읽어요 (읽는 동안 환불 · 지우기는 잠깐 막아요)
+  const { index: refundIndex, ready: refundsReady } = useRefundFamily(tx || refundFor, liveIndex);
   // 환불을 새로 적을 때는 원래 결제 내용을 그대로 가져와요
   const base = tx || refundFor || copyFrom;
   const [amount, setAmount] = useState(tx ? Math.abs(paidPrice(tx)) : copyFrom ? Math.abs(paidPrice(copyFrom)) : 0);
@@ -373,8 +376,8 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
         : copyFrom ? `${copyFrom.date.slice(5).replace("-", "/")} 기록을 그대로 가져왔어요 · 날짜만 확인하세요` : undefined}
       onClose={onClose}
       footer={<>
-        {tx && <button type="button" onClick={remove} className="px-4 py-3.5 rounded-2xl bg-red-50 hover:bg-red-100 text-toss-red text-sm font-bold transition">지우기</button>}
-        <button type="submit" form="expenseForm" disabled={busy} className={primaryButton}>{busy ? "저장하는 중..." : tx ? "수정하기" : refund ? "환불 기록하기" : "기록하기"}</button>
+        {tx && <button type="button" onClick={remove} disabled={!refundsReady} className="px-4 py-3.5 rounded-2xl bg-red-50 hover:bg-red-100 text-toss-red text-sm font-bold transition">지우기</button>}
+        <button type="submit" form="expenseForm" disabled={busy || !refundsReady} className={primaryButton}>{busy ? "저장하는 중..." : tx ? "수정하기" : refund ? "환불 기록하기" : "기록하기"}</button>
       </>}>
       <form id="expenseForm" onSubmit={submit} className="space-y-5">
         {frequent.length > 0 && amount === 0 && !memo && (
@@ -403,7 +406,7 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
         )}
         {tx && !refund && (
           <div className="flex gap-2">
-            <button type="button" onClick={quickRefund} disabled={busy || txRefundable <= 0}
+            <button type="button" onClick={quickRefund} disabled={busy || !refundsReady || txRefundable <= 0}
               className={`refund-btn flex-1 min-w-0 flex items-center justify-between gap-3 px-4 py-3 rounded-2xl text-left transition ${txRefundable > 0 ? "bg-green-50 active:scale-[0.99]" : "bg-toss-bg"}`}>
               <span className={`text-sm font-bold truncate ${txRefundable > 0 ? "text-toss-green" : "text-toss-sub"}`}>
                 {txRefundable <= 0 ? "↩️ 전액 환불됐어요" : txRefundable < Math.abs(Number(tx.amount) || 0) ? `↩️ 환불하기 · ${formatKRW(txRefundable)} 남음` : "↩️ 환불하기"}
