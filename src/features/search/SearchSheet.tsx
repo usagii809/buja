@@ -4,6 +4,7 @@ import { CATEGORY_MAP, normalizeCategory, normalizeSpender } from "../../lib/cat
 import { formatDateHeader } from "../../lib/dates";
 import { formatFlow, formatKRW, formatShort, moneyTone } from "../../lib/format";
 import { isGift, isRefund, type Transaction } from "../../lib/types";
+import { SearchInput } from "../../ui/SearchInput";
 import { Sheet } from "../../ui/Sheet";
 import { useSheetPeek } from "../../ui/SheetLayers";
 import { searchTxs, summarizeSearch, yearsOf, type SearchKind, type SearchOptions, type SearchSpender } from "./calc";
@@ -64,9 +65,8 @@ export function SearchSheet({ initial, now, onEdit, onClose }: Props) {
   return (
     <Sheet title="🔎 전체 기간 검색" subtitle={all ? `전체 기록 ${all.length.toLocaleString("ko-KR")}건에서 찾아요` : "기록을 불러오는 중..."} onClose={onClose}>
       <div className="space-y-3">
-        <input id="searchAllInput" autoFocus value={state.query} onChange={(e) => set("query", e.target.value)} enterKeyHint="search"
-          placeholder="쿠팡, ㅋㅍ, 휴지, 12000, 1.2만…"
-          className="w-full bg-toss-bg text-toss-text text-base rounded-xl px-3.5 py-3 outline-none focus:ring-2 focus:ring-toss-blue" />
+        <SearchInput id="searchAllInput" autoFocus value={state.query} onChange={(v) => set("query", v)} enterKeyHint="search"
+          placeholder="쿠팡, ㅋㅍ, 휴지, 12000, 1.2만…" className="py-3" />
         <p className="text-xs text-toss-sub -mt-1">사용처 · 품목 · 카테고리 · 금액으로 찾아요. 띄어 쓰면 모두 맞는 것만 (예: <b>이마트 휴지</b>)</p>
 
         <div className="flex gap-1.5 overflow-x-auto pb-1 -mx-1 px-1">

@@ -5,6 +5,7 @@ import { formatKRW, formatShort } from "../../lib/format";
 import { isGift, isHousehold, type Transaction } from "../../lib/types";
 import { Card } from "../../ui/controls";
 import { useFeedback } from "../../ui/feedback";
+import { SearchInput } from "../../ui/SearchInput";
 import { filterOptions, matchTx, type FilterKey } from "./filters";
 import { mergedRefundIds, type RefundIndex } from "./refunds";
 import { SkeletonRows } from "../../ui/Loading";
@@ -89,8 +90,9 @@ export function TransactionList({ txs, ym, now, refundIndex, onEdit, onSearchAll
       </div>
 
       {searchOpen && (
-        <input autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder="사용처, 품목으로 찾기"
-          className="w-full mb-2 bg-toss-bg text-toss-text text-base rounded-xl px-3.5 py-2.5 outline-none focus:ring-2 focus:ring-toss-blue" />
+        <div className="mb-2">
+          <SearchInput autoFocus value={query} onChange={setQuery} placeholder="사용처, 품목으로 찾기" className="py-2.5" />
+        </div>
       )}
       {searchOpen && onSearchAll && (
         <button type="button" onClick={() => onSearchAll(query)}
