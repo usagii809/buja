@@ -2,7 +2,9 @@
 import type { User } from "firebase/auth";
 import { withLocalEdit } from "../data/db";
 import type { useCoupons, useMonthData, useSharedData } from "../data/hooks";
+import { useMemo } from "react";
 import { BudgetSheet } from "../features/budget/BudgetSheet";
+import { spendAverage } from "../features/budget/suggest";
 import { ExpenseSheet } from "../features/expenses/ExpenseSheet";
 import { buildRefundIndex } from "../features/expenses/refunds";
 import { TxListSheet } from "../features/expenses/TxListSheet";
@@ -50,6 +52,11 @@ export interface SheetsProps {
 
 export function Sheets({ nav, user, me, now, today, ym, setYm, period, month, shared, recMonth, history, refundIndex, bans, nameOf, budgetAlertFor, pinIfNeeded, noSpendStart, coupons, feed, feedLoaded, markFeedSeen, planned, inflows }: SheetsProps) {
   const { sheet, view, setSheet, closeSheet, openOver, sheetNav } = nav;
+  // 📊 예산 채우기용 평균 (예산 창을 열 때만 계산 · 카테고리가 바뀌면 다시)
+  const budgetOpen = view?.type === "budget";
+  const average = useMemo(() => (budgetOpen && shared.historyLoaded ? spendAverage(shared.history, today.slice(0, 7), shared.firstRecord) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [budgetOpen, shared.historyLoaded, shared.history, shared.firstRecord, today, shared.categoryVersion]);
   /** 창 하나 그리기 (맨 앞 창 · 왼쪽 끝에서 밀 때 뒤에 보이는 바로 앞 창) */
   const draw = (view: NonNullable<OpenSheet>) => (
     <>
@@ -59,7 +66,7 @@ export function Sheets({ nav, user, me, now, today, ym, setYm, period, month, sh
       onRefund={(orig) => setSheet({ type: "expense", refundFor: orig, back: view.back })} viewedYm={ym} uid={user.uid} history={history} beforeAdd={pinIfNeeded} myName={me?.name} bans={bans}
       refundIndex={refundIndex} onEditOriginal={(orig) => setSheet({ type: "expense", tx: orig })} onMovedMonth={setYm} onClose={closeSheet} />
   )}
-  {view.type === "budget" && <BudgetSheet key={view.mode ?? "month"} mode={view.mode ?? "month"} period={period} budget={month.budget} defaultBudget={month.defaultBudget} recurring={recMonth}
+  {view.type === "budget" && <BudgetSheet key={view.mode ?? "month"} mode={view.mode ?? "month"} period={period} budget={month.budget} defaultBudget={month.defaultBudget} recurring={recMonth} average={average}
     onOpenRecurring={() => openOver({ type: "recurring" })} onClose={closeSheet} />}
   {view.type === "categories" && <CategorySheet config={shared.categoryConfig} rules={shared.recurring} onClose={closeSheet} />}
   {view.type === "txlist" && (() => {

@@ -10,6 +10,7 @@ import { useFeedback } from "../../ui/feedback";
 import { Sheet, useSubmitOnce } from "../../ui/Sheet";
 import { HelpButton, HelpNote, useHelp } from "../../ui/Help";
 import { offlineBlocked } from "../../lib/online";
+import { fillBudget, suggestLabel, type SpendAverage } from "./suggest";
 import type { RecurringMonth } from "../recurring/calc";
 import { dayLabel } from "../recurring/RecurringSheet";
 
@@ -31,7 +32,7 @@ function Field({ id, label, value, onChange, hint, empty = "0", handle, locked }
   );
 }
 
-export function BudgetSheet({ period, budget, defaultBudget, recurring, onOpenRecurring, onClose, mode = "month" }: {
+export function BudgetSheet({ period, budget, defaultBudget, recurring, onOpenRecurring, onClose, mode = "month", average }: {
   period: PeriodInfo;
   /** 이 달 예산 */
   budget: Budget;
@@ -43,6 +44,8 @@ export function BudgetSheet({ period, budget, defaultBudget, recurring, onOpenRe
   recurring?: RecurringMonth;
   onOpenRecurring?: () => void;
   onClose: () => void;
+  /** 📊 최근에 끝난 달 평균 (없으면 채우기 버튼을 안 보여요) */
+  average?: SpendAverage | null;
 }) {
   const { toast } = useFeedback();
   const isDefault = mode === "default";
@@ -69,6 +72,14 @@ export function BudgetSheet({ period, budget, defaultBudget, recurring, onOpenRe
   const locked = (k: string) => lockNoBudget && isNoBudget(k);
   const set = (k: BudgetKey) => (v: number) => setDraft((d) => ({ ...d, [k]: v }));
   const setCat = (k: string) => (v: number) => setDraft((d) => ({ ...d, [k]: v }));
+
+  /** 📊 평균으로 채우기: 저장하기 전엔 칸만 바뀌어요 */
+  const fill = () => {
+    if (!average) return;
+    const before = draft;
+    setDraft(fillBudget(draft, average.avg));
+    toast("채웠어요. 저장해야 반영돼요", { label: "되돌리기", onClick: () => setDraft(before) });
+  };
 
   const rec = recurring?.total || 0;
   const fixedAll = fixedTotalOf(draft) + rec;
@@ -181,6 +192,10 @@ export function BudgetSheet({ period, budget, defaultBudget, recurring, onOpenRe
               <p>🔁 <b>정기 결제</b>는 고정지출로 따로 계산해요. '예산 없이 정기 결제만' 항목은 칸이 잠겨요.</p>
               <p>✉️ <b>경조사비</b>는 경조사가 있는 달에만 그 달 예산(분석 › 예산 › 예산 설정)에 적어요.</p>
             </HelpNote>
+          )}
+          {average && period.state !== "past" && (
+            <button type="button" onClick={fill}
+              className="budget-fill w-full py-2.5 rounded-xl bg-white text-sm font-bold text-toss-blue active:scale-[0.99] transition">📊 {suggestLabel(average.months)}</button>
           )}
           {GROUPS.map((g) => {
             // 숨긴 항목은 예산이 남아 있을 때만 보여요

@@ -19,6 +19,12 @@ export const PATCH_KIND_LABEL: Record<PatchKind, string> = { add: "추가", chan
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.2.152", date: "2026-12-24", title: "📊 예산 채우기",
+    items: [
+      { kind: "add", text: "예산 설정에서 최근 몇 달 평균으로 예산 칸을 한 번에 채울 수 있어요" }
+    ]
+  },
+  {
     version: "3.2.151", date: "2026-12-24", title: "💵 들어온 돈 소식",
     items: [
       { kind: "add", text: "들어온 돈을 적으면 상대에게 알림이 가고, 같이 보기에도 나와요" }
