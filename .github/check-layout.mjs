@@ -13,7 +13,7 @@ const ROOT_FILES = new Set([
   "package.json", "package-lock.json", "postcss.config.js", "tailwind.config.js", "tsconfig.json", "vite.config.ts"
 ]);
 /** 맨 위에 있어도 되는 폴더 */
-const ROOT_DIRS = new Set([".git", ".github", "node_modules", "dist", "src", "public", "e2e", "widget", "worker", "design"]);
+const ROOT_DIRS = new Set([".git", ".github", "node_modules", "dist", "src", "public", "e2e", "widget", "worker", "design", "docs"]);
 /** 제자리를 찾을 때 안 보는 곳 (만들어지는 파일) */
 const SKIP = new Set(["node_modules", "dist", ".git", "out", "__pycache__"]);
 /** 코드 · 설정 파일: 맨 위에 있으면 (같은 이름이 레포에 없어도) 잘못 올라간 거예요 */

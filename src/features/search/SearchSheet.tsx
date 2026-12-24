@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { loadAllTransactions } from "../../data/db";
+import { loadOldTransactions } from "../../data/db";
 import { CATEGORY_MAP, normalizeCategory, normalizeSpender } from "../../lib/categories";
 import { formatDateHeader } from "../../lib/dates";
 import { formatFlow, formatKRW, formatShort, moneyTone } from "../../lib/format";
@@ -17,6 +17,11 @@ export interface SearchState extends SearchOptions {
 interface Props {
   initial: SearchState;
   now: Date;
+  /** 실시간으로 받고 있는 최근 기록 (따로 읽지 않아요) */
+  recent: Transaction[];
+  recentLoaded: boolean;
+  /** 최근 기록이 시작하는 날 (YYYY-MM-01) · 이보다 오래된 기록만 읽어요 */
+  recentStart: string;
   /** 기록을 누르면 수정 화면으로 (지금 검색 상태를 같이 넘겨서 닫으면 돌아와요) */
   onEdit: (tx: Transaction, state: SearchState) => void;
   onClose: () => void;
@@ -25,12 +30,12 @@ interface Props {
 const SPENDERS: [SearchSpender, string][] = [["ALL", "모두"], ["태형", "태형"], ["경은", "경은"], ["공동", "공동"]];
 const KINDS: [SearchKind, string][] = [["ALL", "전체"], ["HOUSEHOLD", "가계부"], ["COMPANY", "🏢 회사 돈"], ["GIFT", "🎁 상품권"], ["REFUND", "↩️ 환불"]];
 const PAGE = 40;
-/** 마지막으로 불러온 기록: 밀어서 뒤로 갈 때 뒤에 바로 보여줘요 (돌아오면 새로 불러와요) */
-let lastAll: Transaction[] | null = null;
+/** 마지막으로 불러온 오래된 기록: 밀어서 뒤로 갈 때 뒤에 바로 보여줘요 (돌아오면 새로 불러와요) */
+let lastOld: Transaction[] | null = null;
 
-export function SearchSheet({ initial, now, onEdit, onClose }: Props) {
+export function SearchSheet({ initial, now, recent, recentLoaded, recentStart, onEdit, onClose }: Props) {
   const peek = useSheetPeek();
-  const [all, setAll] = useState<Transaction[] | null>(() => (peek ? lastAll : null));
+  const [old, setOld] = useState<Transaction[] | null>(() => (peek ? lastOld : null));
   const [failed, setFailed] = useState(false);
   const [state, setState] = useState<SearchState>(initial);
   const [limit, setLimit] = useState(PAGE);
@@ -39,11 +44,13 @@ export function SearchSheet({ initial, now, onEdit, onClose }: Props) {
   useEffect(() => {
     if (peek) return;
     let alive = true;
-    loadAllTransactions()
-      .then((list) => { if (alive) setAll((lastAll = list)); })
+    loadOldTransactions(recentStart.slice(0, 7))
+      .then((list) => { if (alive) setOld((lastOld = list)); })
       .catch((err) => { console.warn("전체 검색 조회 참고:", err); if (alive) setFailed(true); });
     return () => { alive = false; };
-  }, [peek]);
+  }, [peek, recentStart]);
+  // 오래된 기록 + 최근 기록 (날짜를 옮겨서 양쪽에 다 있으면 최근 것)
+  const all = useMemo(() => (old && recentLoaded ? [...new Map([...old, ...recent].map((t) => [t.id, t])).values()] : null), [old, recent, recentLoaded]);
 
   const years = useMemo(() => yearsOf(all || []), [all]);
   const hasFilter = state.query.trim() || state.year !== "ALL" || state.spender !== "ALL" || state.kind !== "ALL";

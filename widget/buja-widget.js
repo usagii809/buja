@@ -1,4 +1,4 @@
-// 부자 되기 프로젝트 💰 — Scriptable 위젯 v7 (정기 결제는 고정지출 · ✉️ 경조사비는 그 달 예산만 · 남은 돈 · 오늘/이번 주에서 따로)
+// 부자 되기 프로젝트 💰 — Scriptable 위젯 v8 (바뀐 기록만 읽기 · 정기 결제는 고정지출 · ✉️ 경조사비는 그 달 예산만 · 남은 돈 · 오늘/이번 주에서 따로)
 // 여러 화면을 넘겨 보려면: 위젯을 여러 개 만들고(Parameter만 다르게) 하나를 다른 위젯 위로 끌어다 놓으면 '스택'이 돼요. 위아래로 스와이프.
 // 크기 (홈 화면 앱 아이콘 칸 기준): 2×2 · 4×2 · 4×4(전체 대시보드)
 // 위젯 편집 → Parameter 칸에 보기 모드를 적어요:
@@ -347,6 +347,120 @@ function summarize({ defaultBudget, monthBudget, catConfig, txs, prevTxs = [], f
   };
 }
 
+// ── 📦 읽기 줄이기 (v8 · 앱 v3.2.154) ──
+// 예전엔 새로고침(약 15분)마다 이번 달 · 지난달 기록을 전부 다시 읽었어요. 이제 읽은 걸 이 폰(Scriptable 캐시)에 두고
+// 1) 위젯이 여러 개면 5분 안엔 방금 읽은 걸 같이 써요 (서버에 안 물어봐요)
+// 2) 그 뒤엔 새로 적거나 고친 기록만 읽고, 달마다 건수를 세서(1번 읽기) 다르면 = 지운 기록이 있으면 그 달만 다시 읽어요
+// 3) 예산 · 목표 · 정기 결제 같은 설정은 30분마다, 또는 기록이 바뀌었을 때
+// 4) 하루에 한 번 · 달이 바뀌면 · Scriptable 앱에서 ▶ 실행하면 전부 새로 읽어요
+const CACHE_VERSION = 1;
+const SHARE_MS = 5 * 60 * 1000;
+const SETTINGS_MS = 30 * 60 * 1000;
+const FULL_MS = 24 * 60 * 60 * 1000;
+/** 폰 시계가 조금 다르거나 늦게 올라온 기록도 잡게 겹쳐서 물어보는 시간 */
+const OVERLAP_MS = 10 * 60 * 1000;
+
+const cachePath = (fm) => fm.joinPath(fm.cacheDirectory(), "buja-widget-cache.json");
+function readCache() {
+  try {
+    const fm = FileManager.local(), path = cachePath(fm);
+    if (!fm.fileExists(path)) return null;
+    const c = JSON.parse(fm.readString(path));
+    return c && c.v === CACHE_VERSION && Array.isArray(c.txs) && c.settings ? c : null;
+  } catch (e) { return null; }
+}
+function writeCache(c) {
+  try { const fm = FileManager.local(); fm.writeString(cachePath(fm), JSON.stringify(c)); } catch (e) { console.log("캐시 저장 참고: " + e); }
+}
+
+/** 그 달 기록이 몇 건인지만 세기 (기록을 받지 않아서 1,000건까지 1번 읽기) */
+async function countMonth(token, ym) {
+  const req = new Request(`${DOCS}/${BASE}:runAggregationQuery`);
+  req.method = "POST";
+  req.headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json", Referer: APP_URL };
+  req.body = JSON.stringify({ structuredAggregationQuery: {
+    structuredQuery: { from: [{ collectionId: "transactions" }], where: { fieldFilter: { field: { fieldPath: "yearMonth" }, op: "EQUAL", value: { stringValue: ym } } } },
+    aggregations: [{ alias: "n", count: {} }]
+  } });
+  const res = await req.loadJSON();
+  const n = Array.isArray(res) ? res[0]?.result?.aggregateFields?.n?.integerValue : undefined;
+  if (n === undefined) throw new Error("건수 조회 실패");
+  return Number(n);
+}
+const txsSince = (token, field, since) => runQuery(token, {
+  from: [{ collectionId: "transactions" }],
+  where: { fieldFilter: { field: { fieldPath: field }, op: "GREATER_THAN_OR_EQUAL", value: { integerValue: String(since) } } }
+});
+
+/** 저장해둔 기록에 그 뒤로 바뀐 것만 입혀요 */
+async function updateTxs(token, old, yms) {
+  const since = old.at - OVERLAP_MS;
+  const [created, updated, ...counts] = await Promise.all([
+    txsSince(token, "createdAt", since), txsSince(token, "updatedAt", since), ...yms.map((m) => countMonth(token, m))
+  ]);
+  const byId = new Map(old.txs.map((t) => [t.id, t]));
+  let changed = false;
+  created.concat(updated).forEach((t) => {
+    const here = yms.includes(t.yearMonth);
+    if (here ? JSON.stringify(byId.get(t.id)) !== JSON.stringify(t) : byId.has(t.id)) changed = true;
+    if (here) byId.set(t.id, t); else byId.delete(t.id); // 다른 달로 옮긴 기록은 빼요
+  });
+  let txs = [...byId.values()];
+  // 건수가 다르면 지운 기록이 있다는 뜻 → 그 달만 다시
+  const wrong = yms.filter((m, i) => txs.filter((t) => t.yearMonth === m).length !== counts[i]);
+  if (wrong.length) {
+    changed = true;
+    const lists = await Promise.all(wrong.map((m) => monthTxs(token, m)));
+    txs = txs.filter((t) => !wrong.includes(t.yearMonth)).concat(...lists);
+  }
+  return { txs, changed };
+}
+
+/** 위젯에 필요한 것 전부. fresh면 저장해둔 걸 안 쓰고 새로 읽어요 */
+async function loadData(now = new Date(), fresh = false) {
+  const at = now.getTime();
+  const email = Keychain.get(KC_EMAIL);
+  const ym = `${now.getFullYear()}-${pad(now.getMonth() + 1)}`;
+  const p = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  const prevYm = `${p.getFullYear()}-${pad(p.getMonth() + 1)}`;
+  const saved = fresh ? null : readCache();
+  const old = saved && saved.email === email && saved.ym === ym && saved.at <= at ? saved : null;
+  if (old && at - old.at < SHARE_MS) return old;
+
+  const { token, uid } = await signIn();
+  // 하나라도 못 읽었으면 그림만 그리고 저장은 안 해요 (빈 값이 하루 동안 남지 않게)
+  let complete = true;
+  const orElse = (value) => () => { complete = false; return value; };
+  let next = old && at - old.fullAt < FULL_MS ? await updateTxs(token, old, [prevYm, ym]).catch(() => null) : null;
+  const fullAt = next ? old.fullAt : at;
+  if (!next) {
+    const [txs, prevTxs] = await Promise.all([monthTxs(token, ym), monthTxs(token, prevYm).catch(orElse([]))]);
+    next = { txs: prevTxs.concat(txs), changed: true };
+  }
+  let settings = old && old.settings, settingsAt = old && old.settingsAt;
+  if (!settings || next.changed || at - settingsAt >= SETTINGS_MS) {
+    const [defaultBudget, monthBudget, catConfig, goals, best, profile, firstRecord, rules, inflows] = await Promise.all([
+      getDoc(token, "config/defaultBudget"),
+      getDoc(token, `months/${ym}`),
+      getDoc(token, "config/categories").catch(orElse(null)),
+      listDocs(token, "goals").catch(orElse([])),
+      getDoc(token, "config/noSpendBest").catch(orElse(null)),
+      getDoc(token, `profiles/${uid}`).catch(orElse(null)),
+      firstRecordDate(token).catch(orElse(null)),
+      runQuery(token, { from: [{ collectionId: "recurring" }] }).catch(orElse([])),
+      runQuery(token, { from: [{ collectionId: "inflows" }], where: { fieldFilter: { field: { fieldPath: "yearMonth" }, op: "EQUAL", value: { stringValue: ym } } } }).catch(orElse([]))
+    ]);
+    const me = profile && (profile.name === "태형" || profile.name === "경은") ? profile.name : null;
+    settings = { defaultBudget, monthBudget, catConfig, goals, best, me, uid, firstRecord, rules, inflows };
+    settingsAt = at;
+  }
+  const data = { v: CACHE_VERSION, email, ym, at, fullAt, settingsAt, txs: next.txs, settings };
+  if (complete) writeCache(data);
+  return data;
+}
+/** 읽은 것 → summarize에 넣을 모양 */
+const summaryInput = (d) => ({ ...d.settings, txs: d.txs.filter((t) => t.yearMonth === d.ym), prevTxs: d.txs.filter((t) => t.yearMonth !== d.ym) });
+
 // ── 그리기 ──
 const krw = (n) => `${Math.round(n).toLocaleString("ko-KR")}원`;
 function compact(n) {
@@ -537,12 +651,12 @@ function recentRow(w, t, s) {
   w.addSpacer(4);
 }
 
-function footer(w) {
+function footer(w, s) {
   const foot = w.addStack();
   foot.addSpacer();
   const df = new DateFormatter();
   df.dateFormat = "HH:mm";
-  label(foot, `${df.string(new Date())} 업데이트`, 9, C.sub);
+  label(foot, `${df.string(new Date(s.at))} 업데이트`, 9, C.sub);
 }
 
 function newWidget() {
@@ -674,7 +788,7 @@ function medium(s, mode) {
     statsRow(w, s);
   }
   w.addSpacer();
-  footer(w);
+  footer(w, s);
   return w;
 }
 
@@ -761,26 +875,9 @@ async function main() {
   let widget;
   try {
     if (!Keychain.contains(KC_EMAIL)) throw new Error("Scriptable 앱에서 이 스크립트를 한 번 실행해서 로그인해 주세요.");
-    const { token, uid } = await signIn();
     const now = new Date();
-    const ym = `${now.getFullYear()}-${pad(now.getMonth() + 1)}`;
-    const p = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-    const prevYm = `${p.getFullYear()}-${pad(p.getMonth() + 1)}`;
-    const [defaultBudget, monthBudget, catConfig, txs, prevTxs, goals, best, profile, firstRecord, rules, inflows] = await Promise.all([
-      getDoc(token, "config/defaultBudget"),
-      getDoc(token, `months/${ym}`),
-      getDoc(token, "config/categories").catch(() => null),
-      monthTxs(token, ym),
-      monthTxs(token, prevYm).catch(() => []),
-      listDocs(token, "goals").catch(() => []),
-      getDoc(token, "config/noSpendBest").catch(() => null),
-      getDoc(token, `profiles/${uid}`).catch(() => null),
-      firstRecordDate(token).catch(() => null),
-      runQuery(token, { from: [{ collectionId: "recurring" }] }).catch(() => []),
-      runQuery(token, { from: [{ collectionId: "inflows" }], where: { fieldFilter: { field: { fieldPath: "yearMonth" }, op: "EQUAL", value: { stringValue: ym } } } }).catch(() => [])
-    ]);
-    const me = profile && (profile.name === "태형" || profile.name === "경은") ? profile.name : null;
-    const s = summarize({ defaultBudget, monthBudget, catConfig, txs, prevTxs, firstRecord, best, goals, me, uid, rules, inflows }, now);
+    const data = await loadData(now, config.runsInApp);
+    const s = { ...summarize(summaryInput(data), now), at: data.at };
     widget = family === "large" || family === "extraLarge" ? large(s) : family === "small" ? small(s, mode) : medium(s, mode);
   } catch (e) {
     widget = errorWidget(String(e.message || e));

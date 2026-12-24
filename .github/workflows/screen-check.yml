@@ -71,6 +71,11 @@ jobs:
         run: |
           python3 e2e/scripts/rollover.py 2>&1 | tee rollover.log
           grep -q "ALL OK" rollover.log
+      - name: search_reads.py · 🔎 전체 검색이 읽는 양 · 오래된 기록 고치기
+        if: ${{ !cancelled() }}
+        run: |
+          python3 e2e/scripts/search_reads.py 2>&1 | tee search_reads.log
+          grep -q "ALL OK" search_reads.log
       - name: budget_fill.py · 📊 최근 평균으로 예산 채우기
         if: ${{ !cancelled() }}
         run: |

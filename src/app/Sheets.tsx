@@ -96,7 +96,7 @@ export function Sheets({ nav, user, me, now, today, ym, setYm, period, month, sh
     );
   })()}
   {view.type === "search" && (
-    <SearchSheet initial={view.state} now={now} onClose={closeSheet}
+    <SearchSheet initial={view.state} now={now} recent={shared.history} recentLoaded={shared.historyLoaded} recentStart={shared.historyStart} onClose={closeSheet}
       onEdit={(tx, state) => setSheet({ type: "expense", tx, back: { type: "search", state } })} />
   )}
   {view.type === "year" && (

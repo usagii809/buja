@@ -5,7 +5,7 @@ import {
 } from "firebase/firestore";
 import { auth, db } from "../lib/firebase";
 import { asDefaultBudget, MONTH_ONLY, applyCategoryConfig, CATEGORY_MAP, DEFAULT_NO_BUDGET, isCustomKey, BUDGET_KEYS, normalizeBudget, normalizeCategory, normalizeSpender, type Budget, type CategoryConfig } from "../lib/categories";
-import { dueDateInMonth, todayStr, todayYm } from "../lib/dates";
+import { dueDateInMonth, shiftMonth, todayStr, todayYm } from "../lib/dates";
 import type { Goal, Inflow, LotteryTicket, Profile, RecurringRule, Settlement, Transaction } from "../lib/types";
 import { dueRecurring } from "../features/recurring/calc";
 import { hasRanks, normalizeRanks, type Ranks, type RankWho } from "../features/rank/calc";
@@ -44,6 +44,9 @@ export const refs = {
   pushSubs: () => collection(db, `${BASE}/pushSubs`),
   // 📦 오래된 달의 요약 (그래프 · 비교용. 진짜 기록에서 언제든 다시 만들 수 있어요)
   monthSummary: (ym: string) => doc(db, `${BASE}/monthSummaries/${ym}`),
+  // 🔎 오래된 달의 기록 묶음 (전체 기간 검색용 · 한 달 = 문서 1개. 이것도 진짜 기록에서 다시 만들 수 있어요)
+  monthArchives: () => collection(db, `${BASE}/monthArchives`),
+  monthArchive: (ym: string) => doc(db, `${BASE}/monthArchives/${ym}`),
   // 예산 문서(months)와 섞이지 않게 따로 둬요
   settlement: (ym: string) => doc(db, `${BASE}/settlements/${ym}`),
   /** 💵 들어온 돈 (보너스 · 성과급 · v3.2.123) */
@@ -227,6 +230,7 @@ export function loadOldMonthCached(ym: string): Promise<Transaction[]> {
 function forgetOldMonths(yms: string[]) {
   if (!yms.length) return;
   yms.forEach((ym) => oldMonthCache.delete(ym));
+  oldTxCache = null;
   oldMonthVersion++;
   // 저장이 시작된 뒤에 다시 읽게 한 박자 늦춰요
   setTimeout(() => oldMonthListeners.forEach((l) => l()), 0);
@@ -246,16 +250,23 @@ function staleMonths(dates: (string | undefined)[]) {
   const start = historyStart().slice(0, 7);
   return [...new Set(dates.filter((d): d is string => !!d && d.length >= 7).map((d) => d.slice(0, 7)).filter((ym) => ym < start))];
 }
+/** 검색용 달 묶음 낡음 표시. rev는 '묶음을 다시 만드는 사이 또 고쳤는지' 알아보는 번호 */
+const archiveStale = () => ({ stale: true, rev: increment(1) });
 /** 같은 묶음(batch) 안에서 그 달 요약을 '낡음'으로 표시 → 기록과 함께 저장되거나 함께 안 돼요 */
 export function staleInBatch(batch: WriteBatch, dates: (string | undefined)[]) {
   const yms = staleMonths(dates);
-  yms.forEach((ym) => batch.set(refs.monthSummary(ym), { stale: true }, { merge: true }));
+  yms.forEach((ym) => {
+    batch.set(refs.monthSummary(ym), { stale: true }, { merge: true });
+    batch.set(refs.monthArchive(ym), archiveStale(), { merge: true });
+  });
   forgetOldMonths(yms);
 }
 /** 묶음 밖에서 쓰는 곳용 (카테고리 정리 · 백업 불러오기) */
 export function markSummariesStale(dates: (string | undefined)[]) {
   const yms = staleMonths(dates);
-  yms.forEach((ym) => setDoc(refs.monthSummary(ym), { stale: true }, { merge: true }).catch((err) => console.warn("달 요약 표시 참고:", err)));
+  yms.forEach((ym) => Promise.all([
+    setDoc(refs.monthSummary(ym), { stale: true }, { merge: true }), setDoc(refs.monthArchive(ym), archiveStale(), { merge: true })
+  ]).catch((err) => console.warn("달 요약 표시 참고:", err)));
   forgetOldMonths(yms);
 }
 
@@ -310,11 +321,75 @@ export async function loadRefundFamily(tx: Pick<Transaction, "id" | "refundOf" |
   ];
 }
 
-/** 모든 기록 (전체 기간 검색용). 둘이 쓰는 가계부라 수천 건 수준이고, 한 번 받으면 폰에 캐시돼요 */
-export async function loadAllTransactions(): Promise<Transaction[]> {
-  const snap = await getDocs(refs.transactions());
-  return snap.docs.map((d) => withId<Transaction>(d.id, d.data()));
+// ── 🔎 전체 기간 검색: 오래된 기록 (v3.2.154) ──
+// 예전엔 검색 창을 열 때마다 모든 기록을 다시 읽었어요. 최근 기록은 실시간으로 받아둔 걸 쓰고,
+// 그보다 오래된 달은 그 달 기록을 통째로 담은 묶음 문서(monthArchives) 하나씩만 읽어요
+export const ARCHIVE_VERSION = 1;
+/** 검색 창을 곧 다시 열면(기록을 고치고 돌아올 때) 서버에 안 물어봐요 · 오래된 기록을 고치면 비워요 */
+const OLD_TX_CACHE_MS = 5 * 60 * 1000;
+let oldTxCache: { beforeYm: string; at: number; txs: Promise<Transaction[]> } | null = null;
+
+/** beforeYm(YYYY-MM)보다 앞선 달의 모든 기록 */
+export function loadOldTransactions(beforeYm: string): Promise<Transaction[]> {
+  if (oldTxCache && oldTxCache.beforeYm === beforeYm && Date.now() - oldTxCache.at < OLD_TX_CACHE_MS) return oldTxCache.txs;
+  const mine = { beforeYm, at: Date.now(), txs: readOldTransactions(beforeYm) };
+  oldTxCache = mine;
+  mine.txs.catch(() => { if (oldTxCache === mine) oldTxCache = null; });
+  return mine.txs;
 }
+
+async function readOldTransactions(beforeYm: string): Promise<Transaction[]> {
+  const first = await loadFirstRecordDate();
+  if (!first || first.slice(0, 7) >= beforeYm) return [];
+  // 날짜가 이상한 기록이 있으면 달로 나눌 수 없어서 예전처럼 전부 읽어요
+  if (!/^20\d\d-(0[1-9]|1[0-2])-/.test(first)) {
+    const snap = await getDocs(query(refs.transactions(), where("date", "<", `${beforeYm}-01`)));
+    return snap.docs.map((d) => withId<Transaction>(d.id, d.data()));
+  }
+  const archives = await getDocs(refs.monthArchives());
+  const byYm = new Map(archives.docs.map((d) => [d.id, d.data()]));
+  const out: Transaction[] = [];
+  // 묶음이 없거나 낡은 달은 이어진 달끼리 한 번에 읽어요
+  const gaps: string[][] = [];
+  let prevMissing = false;
+  for (let ym = first.slice(0, 7); ym < beforeYm; ym = shiftMonth(ym, 1)) {
+    const txs = archivedTxs(byYm.get(ym));
+    if (txs) out.push(...txs);
+    else if (prevMissing) gaps[gaps.length - 1].push(ym);
+    else gaps.push([ym]);
+    prevMissing = !txs;
+  }
+  await Promise.all(gaps.map(async (yms) => {
+    const snap = await getDocs(query(refs.transactions(), where("date", ">=", `${yms[0]}-01`), where("date", "<=", `${yms[yms.length - 1]}-31`)));
+    const txs = snap.docs.map((d) => withId<Transaction>(d.id, d.data()));
+    out.push(...txs);
+    // 서버에서 받은 진짜 기록일 때만 묶음을 만들어요 (오프라인이면 폰 사본이라 빠진 게 있을 수 있어요)
+    if (archives.metadata.fromCache || snap.metadata.fromCache || snap.metadata.hasPendingWrites) return;
+    for (const ym of yms) {
+      const list = txs.filter((t) => t.date.startsWith(ym));
+      if (list.length) saveMonthArchive(ym, list, Number(byYm.get(ym)?.rev) || 0).catch((err) => console.warn("달 묶음 저장 참고:", err));
+    }
+  }));
+  return out;
+}
+
+/** 묶음 문서 → 기록 (없거나 · 낡았거나 · 못 읽으면 null) */
+export function archivedTxs(d: DocumentData | undefined): Transaction[] | null {
+  if (!d || d.stale || d.v !== ARCHIVE_VERSION || typeof d.json !== "string") return null;
+  try {
+    const list = JSON.parse(d.json);
+    return Array.isArray(list) ? (list as Transaction[]) : null;
+  } catch { return null; }
+}
+
+/** 그 달 기록을 묶음으로 저장. 읽는 사이 누가 그 달을 고쳤으면(rev가 달라짐) 저장하지 않아요 → 다음 검색 때 다시 */
+export const saveMonthArchive = (ym: string, txs: Transaction[], rev: number) => runTransaction(db, async (tr) => {
+  const cur = await tr.get(refs.monthArchive(ym));
+  if ((Number(cur.data()?.rev) || 0) !== rev) return false;
+  // 목록을 그대로 넣으면 칸마다 색인이 생겨서 글자 하나로 담아요 (한 달 150건이면 40KB쯤 · 문서 한도 1MB)
+  tr.set(refs.monthArchive(ym), { v: ARCHIVE_VERSION, ym, rev, json: JSON.stringify(txs), builtAt: Date.now() });
+  return true;
+});
 
 /** 연간 결산용: 그 해 기록 · 달별 예산 · 복권 */
 export async function loadYearData(year: number) {

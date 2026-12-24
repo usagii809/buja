@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import pkg from "../../../package.json";
 import { PATCH_NOTES } from "./patchNotes";
@@ -5,6 +6,10 @@ import { PATCH_NOTES } from "./patchNotes";
 const num = (v: string) => v.split(".").map(Number).reduce((a, b) => a * 1000 + b, 0);
 
 describe("📋 업데이트 내역", () => {
+  it("docs/CHANGELOG.md 맨 윗줄 = package.json 버전", () => {
+    const top = /^\| v(\d+\.\d+\.\d+) \|/m.exec(readFileSync(new URL("../../../docs/CHANGELOG.md", import.meta.url), "utf8"));
+    expect(top?.[1]).toBe(pkg.version);
+  });
   it("최신 버전부터 · 번호가 겹치지 않아요", () => {
     const vs = PATCH_NOTES.map((n) => num(n.version));
     expect(vs).toEqual([...vs].sort((a, b) => b - a));

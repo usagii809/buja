@@ -6,8 +6,8 @@ import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
 
 // 버전: package.json의 version 그대로  예) v2.8.76
-// - README "업데이트 내역"의 번호와 똑같이 맞춰요 (바꿀 때마다 package.json 셋째 자리를 1 올리고 README에 같은 번호로 한 줄)
-// - 예전엔 셋째 자리가 GitHub Actions 배포 번호라 커밋을 두 번 나눠 올리면 숫자가 README와 어긋났어요
+// - docs/CHANGELOG.md 맨 윗줄 번호와 똑같이 맞춰요 (바꿀 때마다 package.json 셋째 자리를 1 올리고 거기에 같은 번호로 한 줄)
+// - 예전엔 셋째 자리가 GitHub Actions 배포 번호라 커밋을 두 번 나눠 올리면 숫자가 업데이트 내역과 어긋났어요
 const pkg = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")) as { version: string };
 const version = `v${pkg.version}`;
 const sha = (process.env.GITHUB_SHA || (() => {

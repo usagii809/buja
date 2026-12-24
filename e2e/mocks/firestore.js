@@ -48,7 +48,7 @@ export const increment = (n) => ({ __inc: n });
 export const arrayUnion = (...v) => ({ __union: v });
 export const arrayRemove = (...v) => ({ __remove: v });
 export const deleteField = () => ({ __del: true });
-const pass = (d, c) => c.o === "==" ? d[c.f] === c.v : c.o === ">=" ? d[c.f] >= c.v : c.o === "<=" ? d[c.f] <= c.v : true;
+const pass = (d, c) => c.o === "==" ? d[c.f] === c.v : c.o === ">=" ? d[c.f] >= c.v : c.o === "<=" ? d[c.f] <= c.v : c.o === "<" ? d[c.f] < c.v : true;
 const clone = (d) => JSON.parse(JSON.stringify(d));
 const qsnap = (q) => {
   const docs = [];
