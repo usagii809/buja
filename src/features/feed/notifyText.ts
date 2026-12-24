@@ -31,6 +31,14 @@ export function recordMsg(who: string, tx: TxLike): PushMessage {
   return { kind: "record", title: `💳 ${nim(who)}이 내 지출을 기록했어요`, body };
 }
 
+/** 🧾 나눠 적은 기록: 제목은 전체 금액, 본문에 항목마다 얼마인지 */
+export function splitMsg(who: string, tx: TxLike, parts: Pick<Transaction, "category" | "amount">[]): PushMessage {
+  const list = parts.map((p) => `${CATEGORY_MAP[normalizeCategory(p.category)].short} ${formatKRW(p.amount)}`).join(" · ");
+  const m = recordMsg(who, tx);
+  // 내 돈이면 제목에 사용처 · 금액이 있고, 아니면 본문에 있어요
+  return { ...m, body: [normalizeSpender(tx.spender) === who ? "" : `${placeOf(tx)} ${formatKRW(tx.amount)}`, list, tagOf(tx)].filter(Boolean).join(" · ") };
+}
+
 /** 내 기록에 반응 */
 export function reactionMsg(who: string, emoji: string, tx: TxLike): PushMessage {
   return { kind: "reaction", title: `${nim(who)}이 내 기록에 ${emoji} 반응했어요`, body: `${placeOf(tx)} · ${formatKRW(Math.abs(Number(tx.amount) || 0))}`, tag: "reaction" };

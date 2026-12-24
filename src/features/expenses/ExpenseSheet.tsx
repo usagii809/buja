@@ -1,14 +1,14 @@
 import { useMemo, useRef, useState } from "react";
 import { quietNoSpendRecord } from "../noSpend/quiet";
 import { useRefundFamily } from "../../data/hooks";
-import { addExpense, deleteExpense, deleteExpenses, localFirst, restoreExpenses, updateExpense } from "../../data/db";
+import { addExpense, addSplitExpense, deleteExpense, deleteExpenses, localFirst, restoreExpenses, updateExpense } from "../../data/db";
 import { CATEGORY_MAP, GROUPS, SPENDERS, normalizeCategory, normalizeSpender, visibleCategories, type CategoryKey } from "../../lib/categories";
 import { SUPPORT_PERCENT, isSupported, myShare, paidPrice } from "../../lib/support";
 import { defaultDateForMonth, todayStr } from "../../lib/dates";
 import { formatKRW, formatShort } from "../../lib/format";
 import { getPrefs, setPref } from "../../lib/prefs";
 import { isHousehold, isRefund, type Spender, type Transaction } from "../../lib/types";
-import { CalcMoneyInput, QuickAddChips, Segmented, inputClass, primaryButton } from "../../ui/controls";
+import { CalcMoneyInput, MoneyInput, QuickAddChips, Segmented, inputClass, primaryButton } from "../../ui/controls";
 import { useFeedback } from "../../ui/feedback";
 import { Sheet } from "../../ui/Sheet";
 import { confetti } from "../fun/confetti";
@@ -16,6 +16,7 @@ import { expenseEgg } from "../fun/eggs";
 import { buildMemoIndex, findDuplicate, frequentExpenses, suggestItems, suggestMemos } from "./memo";
 import { timeAgo } from "../feed/calc";
 import type { DiningBan } from "../lottery/ticket";
+import { mergeParts } from "./split";
 import { refundCandidates, refundableOf, type RefundIndex } from "./refunds";
 import { notify } from "../feed/notify";
 import { offlineBlocked } from "../../lib/online";
@@ -94,6 +95,14 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
   const txRefundable = tx && !isRefund(tx) ? refundableOf(tx, refundIndex) : 0;
   const linkedTotal = linkedRefunds.reduce((s, r) => s - (Number(r.amount) || 0), 0);
   const supported = support && spender === "태형" && !refund;
+  // 🧾 나눠 적기: 한 번 결제를 여러 항목으로 (새 지출만 · 나눈 금액을 뺀 나머지가 위에서 고른 항목)
+  const [splits, setSplits] = useState<{ category: CategoryKey | ""; amount: number }[]>([]);
+  const canSplit = !tx && !refund && !supported;
+  const splitting = canSplit && splits.length > 0;
+  const splitRest = amount - splits.reduce((s, x) => s + x.amount, 0);
+  const setSplit = (i: number, patch: Partial<{ category: CategoryKey | ""; amount: number }>) => setSplits((l) => l.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+  // 고치는 중이면 같이 나눠 적은 기록들
+  const siblings = tx?.splitId && refundIndex ? [...refundIndex.byId.values()].filter((t) => t.splitId === tx.splitId && t.id !== tx.id) : [];
   // 예산 · 통계에 들어가는 금액
   const mine = supported ? myShare(amount) : amount;
   // 입력 화면 항목: 숨긴 항목은 빼되, 지금 고르고 있는 항목은 보여요
@@ -132,6 +141,12 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
     const isCompany = spender !== "공동" && company && !supported;
     const isGift = gift && !isCompany && !supported;
     const signed = refund ? -amount : mine;
+    // 🧾 나눠 적기: 같은 항목은 합치고, 0원인 항목은 빼요
+    if (splitting) {
+      if (splits.some((x) => x.amount > 0 && !x.category)) { toast("나눌 항목을 골라 주세요"); return false; }
+      if (splitRest < 0) { toast("나눈 금액이 전체보다 많아요"); return false; }
+    }
+    const parts = splitting ? mergeParts([{ category, amount: splitRest }, ...splits]) : [{ category, amount: mine }];
     let linkTo = refundOf;
     // ↩️ 남은 금액보다 많이 환불하면 거의 실수예요 (같은 환불을 두 번 적었거나 다른 결제에 연결)
     if (refund && original && amount > refundable) {
@@ -184,7 +199,7 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
     }
     // 💣 외식 금지 주간에 외식·배달을 새로 적으려 하면 한 번 더 물어봐요 (회사 돈·환불은 괜찮아요)
     const ban = bans[date];
-    if (!tx && !isCompany && !refund && ban && category === "foodDining") {
+    if (!tx && !isCompany && !refund && ban && parts.some((p) => p.category === "foodDining")) {
       const ok = await confirm({
         title: "💣 이번 주는 외식 금지!",
         message: `${ban.by}의 폭탄 때문에 ${Number(ban.to.slice(5, 7))}월 ${Number(ban.to.slice(8))}일(일)까지 외식·배달은 봉인이에요.\n그래도 기록할까요?`,
@@ -194,7 +209,7 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
     }
     // ⚠️ 저장하면 항목 예산 80% · 100%를 넘는지 (저장 전 숫자로 계산해 둬요)
     const alert = !refund && !isCompany && !isGift && budgetAlertFor
-      ? budgetAlertFor(category, date, mine - (tx && !isRefund(tx) && normalizeCategory(tx.category) === category && isHousehold(tx) ? Math.abs(Number(tx.amount) || 0) : 0))
+      ? parts.map((p) => budgetAlertFor(p.category, date, p.amount - (tx && !isRefund(tx) && normalizeCategory(tx.category) === p.category && isHousehold(tx) ? Math.abs(Number(tx.amount) || 0) : 0))).find(Boolean) ?? null
       : null;
     setBusy(true);
     try {
@@ -204,8 +219,14 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
         saved = await localFirst(updateExpense(tx.id, input, tx));
       } else {
         await localFirst(beforeAdd(ym), 1500).catch((err) => console.warn("월 예산 고정 참고:", err));
-        saved = await localFirst(addExpense(input, uid));
-        notify.record(input); // 🔔 상대 폰에 알림
+        if (parts.length > 1) {
+          saved = await localFirst(addSplitExpense(parts.map((p) => ({ ...input, ...p })), uid));
+          notify.split(input, parts); // 🔔 한 번만
+        } else {
+          const one = refund ? input : { ...input, ...parts[0] };
+          saved = await localFirst(addExpense(one, uid));
+          notify.record(one); // 🔔 상대 폰에 알림
+        }
         if (!refund) {
           setPref("lastCategory", category);
           setPref("lastSpender", spender);
@@ -219,6 +240,7 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
         toast("📴 인터넷이 약해서 폰에 먼저 저장했어요. 연결되면 알아서 올라가요");
       } else {
         toast(tx ? "수정했어요" : refund ? `↩️ ${formatShort(amount)} 환불을 기록했어요` : isCompany ? `🏢 회사 돈 ${formatShort(amount)} 기록했어요 (가계부엔 안 들어가요)`
+          : parts.length > 1 ? `🧾 ${formatShort(amount)}을 ${parts.length}개로 나눠 기록했어요`
           : supported ? `📚 내 부담 ${formatShort(mine)} 기록했어요`
           : isGift ? `🎁 상품권 ${formatShort(amount)} 기록했어요 (예산엔 안 들어가요)` : `${formatShort(amount)} 기록했어요`);
       }
@@ -348,7 +370,28 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
       }
       return;
     }
-    if (!(await confirm({ title: "이 기록을 지울까요?", message: "지우면 둘 다 볼 수 없어요.", okText: "지우기" }))) return;
+    if (siblings.length) {
+      // 🧾 나눠 적은 기록: 이것만 / 같이 적은 것 모두 (연결된 환불까지)
+      const all = [tx, ...siblings];
+      const pick = await choose({
+        title: "나눠 적은 기록이에요",
+        message: `${tx.memo || "결제"} ${formatKRW(all.reduce((s, t) => s + (Number(t.amount) || 0), 0))}을 ${all.length}개로 나눠 적었어요.`,
+        choices: [{ key: "one", label: `이 기록만 지우기 · ${formatKRW(tx.amount)}` }, { key: "all", label: `${all.length}개 모두 지우기`, tone: "danger" }]
+      });
+      if (!pick) return;
+      if (pick === "all") {
+        const removed = [...all, ...siblings.flatMap((t) => refundIndex?.refunds.get(t.id) || [])];
+        try {
+          quietNoSpendRecord();
+          const saved = await localFirst(deleteExpenses(removed));
+          onClose();
+          toast(saved === "queued" ? "지웠어요 (연결되면 반영돼요)" : `${all.length}개를 지웠어요`, undoAction(removed));
+        } catch {
+          toast("지우지 못했어요. 다시 시도해 주세요");
+        }
+        return;
+      }
+    } else if (!(await confirm({ title: "이 기록을 지울까요?", message: "지우면 둘 다 볼 수 없어요.", okText: "지우기" }))) return;
     try {
       quietNoSpendRecord();
       const saved = await localFirst(deleteExpense(tx));
@@ -373,7 +416,8 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
   return (
     <Sheet title={canSwitch ? tabs : refund ? (tx ? "환불 기록 수정" : "↩️ 환불 · 취소 기록") : tx ? "기록 수정" : "지출 기록"}
       subtitle={original ? `${original.date.slice(5).replace("-", "/")} ${[original.memo, original.items].filter(Boolean).join(" ") || CATEGORY_MAP[normalizeCategory(original.category)].label} · ${formatKRW(Math.abs(Number(original.amount) || 0))} 결제`
-        : copyFrom ? `${copyFrom.date.slice(5).replace("-", "/")} 기록을 그대로 가져왔어요 · 날짜만 확인하세요` : undefined}
+        : copyFrom ? `${copyFrom.date.slice(5).replace("-", "/")} 기록을 그대로 가져왔어요 · 날짜만 확인하세요`
+        : siblings.length ? `🧾 ${formatKRW([tx!, ...siblings].reduce((s, t) => s + (Number(t.amount) || 0), 0))}을 ${siblings.length + 1}개로 나눠 적었어요` : undefined}
       onClose={onClose}
       footer={<>
         {tx && <button type="button" onClick={remove} disabled={!refundsReady} className="px-4 py-3.5 rounded-2xl bg-red-50 hover:bg-red-100 text-toss-red text-sm font-bold transition">지우기</button>}
@@ -488,6 +532,35 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
             ) : <p className="mt-2 text-xs font-semibold text-toss-red">이 결제는 이미 전액 환불됐어요</p>
           ) : (
             <QuickAddChips amounts={[[1000, "+1천"], [5000, "+5천"], [10000, "+1만"], [30000, "+3만"], [50000, "+5만"]]} onAdd={(n) => setAmount((a) => a + n)} />
+          )}
+          {canSplit && !splits.length && amount > 0 && (
+            <button type="button" onClick={() => setSplits([{ category: "", amount: 0 }])}
+              className="split-open mt-2 w-full py-2.5 rounded-xl bg-toss-bg text-sm font-bold text-toss-sub active:scale-[0.99] transition">🧾 항목 나눠 적기</button>
+          )}
+          {splitting && (
+            <div className="split-box mt-3 p-3.5 rounded-2xl bg-toss-bg space-y-2">
+              <div className="flex items-center justify-between gap-2 text-sm font-bold">
+                <span className="min-w-0 truncate text-toss-text">{CATEGORY_MAP[category]?.short}</span>
+                <span className={`split-rest num shrink-0 ${splitRest < 0 ? "text-toss-red" : "text-toss-text"}`}>{splitRest < 0 ? "-" : ""}{formatKRW(Math.abs(splitRest))}</span>
+              </div>
+              {splits.map((x, i) => (
+                <div key={i} className="split-row flex items-center gap-1.5">
+                  <select aria-label={`나눌 항목 ${i + 1}`} value={x.category} onChange={(e) => setSplit(i, { category: e.target.value })}
+                    className={`flex-1 min-w-0 bg-white text-base font-semibold rounded-xl px-2 py-2.5 outline-none focus:ring-2 focus:ring-toss-blue ${x.category ? "text-toss-text" : "text-toss-muted"}`}>
+                    <option value="" disabled>항목</option>
+                    {cats.filter((c) => c.key === x.category || (c.key !== category && !splits.some((o) => o.category === c.key))).map((c) => <option key={c.key} value={c.key}>{c.short}</option>)}
+                  </select>
+                  <MoneyInput aria-label={`나눌 금액 ${i + 1}`} value={x.amount} onChange={(v) => setSplit(i, { amount: v })}
+                    className="w-28 shrink-0 bg-white text-toss-text text-right text-base font-bold num rounded-xl px-3 py-2.5 outline-none focus:ring-2 focus:ring-toss-blue" />
+                  <button type="button" aria-label={`나눈 항목 ${i + 1} 빼기`} onClick={() => setSplits((l) => l.filter((_, j) => j !== i))}
+                    className="w-8 h-8 shrink-0 rounded-lg text-toss-sub flex items-center justify-center active:scale-95 transition">✕</button>
+                </div>
+              ))}
+              {splits.length < 4 && (
+                <button type="button" onClick={() => setSplits((l) => [...l, { category: "", amount: 0 }])}
+                  className="split-add w-full py-2 rounded-xl bg-white text-sm font-bold text-toss-blue active:scale-[0.99] transition">＋ 항목 추가</button>
+              )}
+            </div>
           )}
           {refund && !refundFor && (
             <RefundPicker memo={memo} candidates={candidates} link={link} onPick={(id) => {

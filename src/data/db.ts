@@ -101,6 +101,16 @@ export function addExpense(input: ExpenseInput, uid: string, id?: string) {
   });
   return batch.commit();
 }
+/** 🧾 한 번 결제를 여러 항목으로 나눠 저장 (전부 같이 저장되거나 함께 안 돼요) */
+export function addSplitExpense(inputs: ExpenseInput[], uid: string) {
+  const batch = writeBatch(db);
+  staleInBatch(batch, inputs.map((x) => x.date));
+  const splitId = `sp${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+  const at = Date.now();
+  // 목록에서 적은 순서대로 보이게 시각을 1씩 줄여요 (최신순이라)
+  inputs.forEach((input, i) => batch.set(doc(refs.transactions()), { ...clean(input), splitId, yearMonth: input.date.slice(0, 7), createdBy: uid, createdAt: at - i }));
+  return batch.commit();
+}
 /** 고치기. refundOf가 빈 문자열이면 원래 결제와의 연결을 끊고, fullPrice가 0이면 자기계발비 표시를 지워요 */
 export function updateExpense(id: string, input: ExpenseInput, prev?: Transaction) {
   const batch = writeBatch(db);
@@ -285,15 +295,18 @@ export async function loadFirstRecordDate(): Promise<string | null> {
  * ↩️ 최근 기록 범위 밖의 결제 · 환불 연결: 원래 결제와 거기 연결된 환불 전부
  * (전체 검색 · 연간 결산에서 오래된 결제를 열면 환불된 걸 몰라서 또 환불할 수 있었어요 · v3.2.150)
  */
-export async function loadRefundFamily(tx: Pick<Transaction, "id" | "refundOf">): Promise<Transaction[]> {
+export async function loadRefundFamily(tx: Pick<Transaction, "id" | "refundOf" | "splitId">): Promise<Transaction[]> {
   const root = tx.refundOf || tx.id;
-  const [orig, linked] = await Promise.all([
+  const [orig, linked, split] = await Promise.all([
     getDoc(refs.transaction(root)),
-    getDocs(query(refs.transactions(), where("refundOf", "==", root)))
+    getDocs(query(refs.transactions(), where("refundOf", "==", root))),
+    // 🧾 나눠 적은 기록이면 같이 적은 것들도
+    tx.splitId ? getDocs(query(refs.transactions(), where("splitId", "==", tx.splitId))) : null
   ]);
   return [
     ...(orig.exists() ? [withId<Transaction>(root, orig.data())] : []),
-    ...linked.docs.map((d) => withId<Transaction>(d.id, d.data()))
+    ...linked.docs.map((d) => withId<Transaction>(d.id, d.data())),
+    ...(split?.docs ?? []).map((d) => withId<Transaction>(d.id, d.data()))
   ];
 }
 
@@ -798,6 +811,7 @@ export async function importBackup(b: ParsedBackup) {
       ...(item.gift && !item.company ? { gift: true } : {}),
       ...(Number(item.fullPrice) > 0 ? { fullPrice: Number(item.fullPrice) } : {}),
       ...(item.auto ? { auto: true, recurringId: String(item.recurringId || "") } : {}),
+      ...(item.splitId ? { splitId: String(item.splitId) } : {}),
       ...(item.refundOf ? { refundOf: String(item.refundOf) } : {}),
       ...(item.reactions && typeof item.reactions === "object" ? { reactions: item.reactions } : {}),
       ...(item.createdBy ? { createdBy: String(item.createdBy) } : {}),

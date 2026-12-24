@@ -26,6 +26,8 @@ export interface Transaction {
   recurringId?: string;
   /** 환불·부분취소: 원래 결제 기록 id */
   refundOf?: string;
+  /** 🧾 한 번 결제를 여러 항목으로 나눠 적은 기록끼리 같은 값 (v3.2.153) */
+  splitId?: string;
   /** 아직 서버에 못 올린 기록 (화면 표시용, 저장하지 않아요) */
   pending?: boolean;
   /** 같이 보기 반응: uid → 이모지 */

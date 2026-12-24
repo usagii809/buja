@@ -19,6 +19,12 @@ export const PATCH_KIND_LABEL: Record<PatchKind, string> = { add: "추가", chan
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.2.153", date: "2026-12-24", title: "🧾 항목 나눠 적기",
+    items: [
+      { kind: "add", text: "한 번 결제한 금액을 식재료 · 소모품처럼 여러 항목으로 나눠 적을 수 있어요" }
+    ]
+  },
+  {
     version: "3.2.152", date: "2026-12-24", title: "📊 예산 채우기",
     items: [
       { kind: "add", text: "예산 설정에서 최근 몇 달 평균으로 예산 칸을 한 번에 채울 수 있어요" }

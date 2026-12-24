@@ -76,6 +76,11 @@ jobs:
         run: |
           python3 e2e/scripts/budget_fill.py 2>&1 | tee budget_fill.log
           grep -q "ALL OK" budget_fill.log
+      - name: split.py · 🧾 항목 나눠 적기
+        if: ${{ !cancelled() }}
+        run: |
+          python3 e2e/scripts/split.py 2>&1 | tee split.log
+          grep -q "ALL OK" split.log
       - name: rank.py · 🏆 우리 등수 한 줄 · 올리기 · 내리기 · 두 사람 꺾은선
         if: ${{ !cancelled() }}
         run: |

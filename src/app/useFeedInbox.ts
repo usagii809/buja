@@ -2,12 +2,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { saveProfile } from "../data/db";
 import { useFeedReactions, useFeedTxs, useRecentInflows, type HistoryFeed, type useCoupons, type useLottery, type useSharedData } from "../data/hooks";
-import { buildFeed, countUnseen } from "../features/feed/calc";
+import { buildFeed, countUnseen, type FeedItem } from "../features/feed/calc";
 import type { LiveNote } from "../features/feed/LiveBanner";
-import { feedItemMsg } from "../features/feed/notifyText";
+import { feedItemMsg, splitMsg } from "../features/feed/notifyText";
 import { getPrefs } from "../lib/prefs";
-import type { Profile } from "../lib/types";
+import type { Profile, Transaction } from "../lib/types";
 import type { OpenSheet } from "./sheetNav";
+
+const splitOf = (f: FeedItem) => (f.kind === "record" ? f.tx.splitId : undefined);
 
 export function useFeedInbox({ uid, me, shared, hist, tickets, coupons, sheet, setSheet, toast }: {
   uid: string; me: Profile | null; shared: ReturnType<typeof useSharedData>;
@@ -92,7 +94,12 @@ export function useFeedInbox({ uid, me, shared, hist, tickets, coupons, sheet, s
     const notes = fresh
       // 상대가 쓴 쿠폰은 전체 화면(CouponAlert)이 알려줘요
       .filter((f) => !f.mine && f.kind !== "coupon" && f.at > Date.now() - 5 * 60000)
-      .map((f) => ({ f, msg: feedItemMsg(f) }))
+      // 🧾 나눠 적은 기록은 한 번만 (전체 금액 + 항목마다 얼마인지)
+      .filter((f, i, all) => !splitOf(f) || all.findIndex((x) => splitOf(x) === splitOf(f)) === i)
+      .map((f) => {
+        const parts = splitOf(f) ? fresh.filter((x) => splitOf(x) === splitOf(f)).map((x) => (x as { tx: Transaction }).tx) : [];
+        return { f, msg: f.kind === "record" && parts.length > 1 ? splitMsg(f.who, { ...f.tx, amount: parts.reduce((s, t) => s + t.amount, 0) }, parts) : feedItemMsg(f) };
+      })
       .filter(({ msg }) => !mute.includes(msg.kind))
       .sort((a, b) => a.f.at - b.f.at);
     if (!notes.length) return;

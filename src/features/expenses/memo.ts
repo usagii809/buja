@@ -121,7 +121,7 @@ export function frequentExpenses(txs: Iterable<Transaction>, limit = 4): Frequen
   for (const t of txs) {
     const amount = Number(t.amount) || 0;
     const memo = String(t.memo || "").trim();
-    if (amount <= 0 || !memo || t.company || t.gift || t.auto) continue;
+    if (amount <= 0 || !memo || t.company || t.gift || t.auto || t.splitId) continue;
     const category = normalizeCategory(t.category);
     const spender = String(t.spender || "공동");
     const k = `${memo.toLowerCase()}|${amount}|${category}|${spender}|${isSupported(t) ? t.fullPrice : ""}`;
@@ -145,5 +145,12 @@ export function findDuplicate(txs: Iterable<Transaction>, date: string, amount: 
     if (t.id === exceptId || t.date !== date || paidPrice(t) !== amount) continue;
     if (!best || (Number(t.createdAt) || 0) > (Number(best.createdAt) || 0)) best = t;
   }
-  return best;
+  if (best) return best;
+  // 🧾 나눠 적은 결제는 합쳐서 비교해요 (상대는 82,000원 한 건으로 적을 수 있어서)
+  const splits = new Map<string, Transaction[]>();
+  for (const t of txs) if (t.splitId && t.date === date && t.id !== exceptId) splits.set(t.splitId, [...(splits.get(t.splitId) || []), t]);
+  for (const list of splits.values()) {
+    if (list.reduce((s, t) => s + paidPrice(t), 0) === amount) return { ...list[0], amount };
+  }
+  return null;
 }
