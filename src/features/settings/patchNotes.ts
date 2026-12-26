@@ -19,6 +19,13 @@ export const PATCH_KIND_LABEL: Record<PatchKind, string> = { add: "추가", chan
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.2.164", date: "2026-12-26", title: "📈 항목별 흐름",
+    items: [
+      { kind: "add", text: "모든 항목이 하루하루 쌓이는 큰 그래프가 생겼어요. 누르면 그날까지 쓴 돈이 나와요" },
+      { kind: "change", text: "항목마다 이번 달에 쌓이는 모양으로 보여주고, 많이 쓴 순서로 나와요" }
+    ]
+  },
+  {
     version: "3.2.163", date: "2026-12-26",
     items: [
       { kind: "change", text: "내역에서 켜진 필터를 다시 누르면 '전체'로 돌아가요" }

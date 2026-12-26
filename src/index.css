@@ -48,6 +48,15 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+/* 📈 항목별 흐름의 산: --mtn = 항목 색 · 어두운 화면에선 흰색을 조금 섞어요 (남색 같은 어두운 색이 배경에 묻혀서) */
+.mtn { --mtn-ink: var(--mtn); }
+.mtn-card { background-color: rgb(var(--toss-bg)); }
+.mtn-dot { background-color: var(--mtn-ink); }
+@supports (color: color-mix(in srgb, red, blue)) {
+  html.dark .mtn { --mtn-ink: color-mix(in srgb, var(--mtn) 74%, white); }
+  .mtn-card { background-color: color-mix(in srgb, var(--mtn-ink) 8%, rgb(var(--toss-card))); }
+}
+
 .progress-fill {
   transition: width 0.35s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.25s ease;
 }

@@ -1,6 +1,6 @@
-// 📈 분석 › 흐름: 항목마다 작은 꺾은선 → 누르면 크게 (이 달에 쌓이는 돈 vs 지난달 · 달별 흐름)
-// 항목마다 금액대가 달라서 한 그래프에 겹치지 않고 눈금을 따로 써요 (v3.2.158 · 12/26 태형)
-import { useMemo, useState } from "react";
+// 📈 분석 › 흐름: 맨 위에 모든 항목을 겹쳐 쌓은 큰 산 + 항목마다 이 달에 쌓이는 산 카드 → 누르면 크게 (지난달과 비교 · 달별 흐름)
+// 큰 산은 한 눈금에 쌓고, 카드는 항목마다 금액대가 달라서 눈금을 따로 써요 (v3.2.164 · 12/26 태형)
+import { useId, useMemo, useState, type CSSProperties } from "react";
 import { categoryColor, CATEGORY_MAP } from "../../lib/categories";
 import { daysInMonth, shiftMonth, type PeriodInfo } from "../../lib/dates";
 import { compactKRW, formatKRW, formatShort } from "../../lib/format";
@@ -8,7 +8,7 @@ import type { ListTarget, Transaction } from "../../lib/types";
 import { Card } from "../../ui/controls";
 import { Skeleton } from "../../ui/Loading";
 import { Sheet } from "../../ui/Sheet";
-import { catAverage, catMonths, cumulative, inCatMonth, lastDayOf, niceMax, partialMonthOf, SHEET_MONTHS, TILE_MONTHS, trendCategories, type CatMonth } from "./category";
+import { bySpent, catAverage, catMonths, cumulative, inCatMonth, inTrendMonth, lastDayOf, niceMax, partialMonthOf, SHEET_MONTHS, smoothPath, stackUp, TILE_MONTHS, type CatMonth } from "./category";
 
 export interface CatTrendData {
   period: PeriodInfo;
@@ -38,31 +38,53 @@ function MonthLine({ list, pts, color, width }: { list: CatMonth[]; pts: P[]; co
   })}</>;
 }
 
-/** 분석 › 흐름의 카드: 항목마다 작은 꺾은선 */
-export function CategoryTrendCard({ onOpen, ...d }: CatTrendData & { onOpen: (key: string) => void }) {
-  const { period, txs, recentTxs, pendingBefore, today, firstRecord, version } = d;
+/** 산 색: 어두운 화면에선 조금 밝게 (index.css의 .mtn) */
+const tone = (color: string) => ({ "--mtn": color }) as CSSProperties;
+
+/** 분석 › 흐름의 카드: 모두 겹친 큰 산 + 항목마다 산 카드 (많이 쓴 순서) */
+export function CategoryTrendCard({ onOpen, onOpenList, prevTxs, ...d }: CatTrendData & {
+  /** 지난달 기록 (진짜 기록) */
+  prevTxs: Transaction[];
+  onOpen: (key: string) => void; onOpenList: (t: ListTarget) => void;
+}) {
+  const { period, txs, recentTxs, today, firstRecord, version } = d;
+  const ym = period.key, prevYm = shiftMonth(ym, -1);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const map = useMemo(() => catMonths(period.key, TILE_MONTHS, recentTxs, txs, today.slice(0, 7), firstRecord), [period.key, recentTxs, txs, today, firstRecord, version]);
-  const cats = trendCategories(map);
+  const map = useMemo(() => catMonths(ym, TILE_MONTHS, recentTxs, txs, today.slice(0, 7), firstRecord), [ym, recentTxs, txs, today, firstRecord, version]);
+  const cats = bySpent(map);
+  // 지난달 선은 한 달을 다 기록한 달만 (중간부터 기록한 달은 비교가 안 돼요)
+  const hasPrev = prevTxs.length > 0 && partialMonthOf(firstRecord) !== prevYm && (!firstRecord || firstRecord.slice(0, 7) <= prevYm);
+  const prevDim = daysInMonth(prevYm);
+  const { end, lines, prev } = useMemo(() => {
+    const keys = [...map.keys()];
+    const last = Math.min(period.dim, Math.max(1, period.day, ...keys.map((k) => lastDayOf(txs, k, ym))));
+    return {
+      end: last,
+      lines: new Map(keys.map((k) => [k, [0, ...cumulative(txs, k, ym, last)]])),
+      prev: hasPrev ? new Map(keys.map((k) => [k, [0, ...cumulative(prevTxs, k, prevYm, prevDim)]])) : null
+    };
+  }, [map, txs, prevTxs, ym, prevYm, prevDim, hasPrev, period.dim, period.day]);
   if (period.state === "future" || !cats.length) return null;
-  const loading = !!pendingBefore && shiftMonth(period.key, 1 - TILE_MONTHS) < pendingBefore;
+  const days = prev ? Math.max(period.dim, prevDim) : end;
   return (
     <Card className="cat-trend">
-      <h2 className="text-base font-bold text-toss-text mb-3">항목별 흐름</h2>
-      <div className="grid grid-cols-2 gap-2.5">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-base font-bold text-toss-text">항목별 흐름</h2>
+        {prev && <span className="text-xs text-toss-sub"><Legend color={GRAY} label={`${Number(prevYm.slice(5))}월`} /></span>}
+      </div>
+      <BigMountain key={ym} period={period} txs={txs} end={end} layers={cats.map((c) => ({ key: c.key, line: lines.get(c.key)! }))} onOpenList={onOpenList} />
+      <div className="grid grid-cols-2 gap-2.5 mt-4">
         {cats.map((c) => {
-          const list = map.get(c.key)!;
-          const cur = list[list.length - 1];
+          const cur = map.get(c.key)!.at(-1)!;
           return (
-            <button key={c.key} type="button" data-cat-trend={c.key} onClick={() => onOpen(c.key)}
+            <button key={c.key} type="button" data-cat-trend={c.key} onClick={() => onOpen(c.key)} style={tone(categoryColor(c.key))}
               aria-label={`${c.label} 흐름 · ${cur.m}월 ${formatKRW(cur.total)}`}
-              className="min-w-0 rounded-2xl bg-toss-bg p-3 text-left active:scale-[0.98] transition">
-              <span className="block text-xs text-toss-sub truncate">{c.short || c.label} ›</span>
-              <span className="cat-trend-amount block text-sm font-bold num text-toss-text mt-0.5 whitespace-nowrap">{formatKRW(cur.total)}</span>
-              {loading ? <Skeleton className="h-10 mt-2 rounded-lg" /> : <Spark list={list} color={categoryColor(c.key)} />}
-              <span className="flex justify-between text-[11px] leading-none text-toss-sub mt-1">
-                <span>{list.length > 1 && !loading ? `${list[0].m}월` : ""}</span><span>{cur.m}월</span>
+              className="mtn mtn-card relative min-w-0 h-36 rounded-2xl overflow-hidden text-left active:scale-[0.98] transition last:odd:col-span-2">
+              <span className="absolute inset-x-3.5 top-3">
+                <span className="block text-xs text-toss-sub truncate">{c.short || c.label} ›</span>
+                <span className="cat-trend-amount block text-[17px] font-bold num text-toss-text leading-snug whitespace-nowrap">{formatKRW(cur.total)}</span>
               </span>
+              <Mountain line={lines.get(c.key)!} prev={prev?.get(c.key)} days={days} />
             </button>
           );
         })}
@@ -71,19 +93,80 @@ export function CategoryTrendCard({ onOpen, ...d }: CatTrendData & { onOpen: (ke
   );
 }
 
-function Spark({ list, color }: { list: CatMonth[]; color: string }) {
-  const W = 140, H = 40, pad = 5;
-  const max = Math.max(1, ...list.map((x) => x.total)), min = Math.min(0, ...list.map((x) => x.total));
-  const pts = list.map((x, i) => ({
-    x: list.length === 1 ? W - pad : pad + (i / (list.length - 1)) * (W - pad * 2),
-    y: pad + ((max - x.total) / (max - min)) * (H - pad * 2)
-  }));
-  const end = pts[pts.length - 1];
+/** 카드 속 산: 이 달에 쌓인 돈(색) · 뒤에 지난달(회색 선) */
+function Mountain({ line, prev, days }: { line: number[]; prev?: number[]; days: number }) {
+  const id = `mtn${useId().replace(/:/g, "")}`;
+  // 오른쪽 끝 점이 안 잘리게 여백을 두고, 달 끝까지 온 산은 칸 끝까지 채워요
+  const W = 100, H = 100, R = 92, T = 12, B = 94;
+  const all = [...line, ...(prev || [])];
+  const max = Math.max(1, ...all), min = Math.min(0, ...all);
+  const at = (v: number, i: number) => ({ x: (i / days) * R, y: B - ((v - min) / (max - min)) * (B - T) });
+  const pts = line.map(at), end = pts[pts.length - 1];
+  const d = smoothPath(pts);
+  const right = line.length - 1 >= days ? W : end.x;
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-auto mt-2 block" aria-hidden="true">
-      <MonthLine list={list} pts={pts} color={color} width={2.2} />
-      <circle cx={end.x} cy={end.y} r={3.6} fill={color} />
-    </svg>
+    <span className="absolute inset-x-0 bottom-0 h-20 block" aria-hidden="true">
+      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="w-full h-full block">
+        <defs><linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="var(--mtn-ink)" stopOpacity={0.42} /><stop offset="1" stopColor="var(--mtn-ink)" stopOpacity={0.04} />
+        </linearGradient></defs>
+        {prev && <path data-line="prev" d={smoothPath(prev.map(at))} fill="none" stroke={GRAY} strokeOpacity={0.45} strokeWidth={2} strokeLinecap="round" vectorEffect="non-scaling-stroke" />}
+        <path d={`${d}L${right} ${end.y}L${right} ${H}L0 ${H}Z`} fill={`url(#${id})`} />
+        <path data-line="cur" d={d} fill="none" stroke="var(--mtn-ink)" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+      </svg>
+      <span className="mtn-dot absolute w-3 h-3 -ml-1.5 -mt-1.5 rounded-full border-2 border-toss-card" style={{ left: `${end.x}%`, top: `${end.y}%` }} />
+    </span>
+  );
+}
+
+/** 모든 항목을 한 장에 쌓은 큰 산 (많이 쓴 항목이 위). 누르면 그날까지 */
+function BigMountain({ period, txs, end, layers, onOpenList }: {
+  period: PeriodInfo; txs: Transaction[]; end: number; layers: { key: string; line: number[] }[]; onOpenList: (t: ListTarget) => void;
+}) {
+  const [picked, setPicked] = useState<number | null>(null);
+  const day = Math.min(picked ?? end, end);
+  const sum = (i: number) => layers.reduce((s, l) => s + l.line[i], 0);
+  const shown = layers.filter((l) => l.line.some((v) => v > 0)).reverse();
+  if (!shown.length) return null;
+  const tops = stackUp(shown.map((l) => l.line));
+  const max = Math.max(1, ...tops[tops.length - 1]);
+  const x = (i: number) => (i / end) * 100;
+  const pts = (line: number[]) => line.map((v, i) => ({ x: x(i), y: 100 - (v / max) * 97 }));
+  const whole = day >= period.dim;
+  const span = whole ? `${period.m}월` : `${period.m}월 1~${day}일`;
+  const open = () => {
+    const mine = inTrendMonth(period.key);
+    const pick = (t: Transaction) => mine(t) && (whole || Number(t.date.slice(8, 10)) <= day);
+    onOpenList({ title: "항목별 흐름", subtitle: span, txs: txs.filter(pick), pick });
+  };
+  const tap = (e: React.MouseEvent<HTMLDivElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    if (r.width) setPicked(Math.min(end, Math.max(1, Math.round(((e.clientX - r.left) / r.width) * end))));
+  };
+  const ticks = [1, 10, 20].filter((t) => end - t >= 4);
+  return (
+    <div className="big-mtn mt-2">
+      <button type="button" onClick={open} className="big-mtn-total block text-left active:opacity-60">
+        <span className="text-xs text-toss-sub num">{span}</span>
+        <span className="block text-2xl font-bold num text-toss-text leading-tight">{formatKRW(sum(day))} <span className="text-toss-sub text-lg">›</span></span>
+      </button>
+      <div className="relative h-52 mt-3 cursor-pointer" onClick={tap} data-plot="stack" role="img" aria-label={`${span} 쌓인 돈 ${formatKRW(sum(day))}`}>
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="w-full h-full block">
+          {/* 맨 위층부터 바닥까지 칠하고 아래층을 덮어 그려요 → 층 사이가 안 벌어져요 */}
+          {shown.map((l, i) => ({ key: l.key, d: smoothPath(pts(tops[i])) })).reverse().map((l) => (
+            <path key={l.key} data-layer={l.key} className="mtn" style={tone(categoryColor(l.key))} d={`${l.d}L100 100L0 100Z`} fill="var(--mtn-ink)" stroke="rgb(var(--toss-card))" strokeWidth={1.2} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+          ))}
+        </svg>
+        {day < end && <>
+          <span className="absolute inset-y-0 right-0 bg-toss-card/60 pointer-events-none" style={{ left: `${x(day)}%` }} />
+          <span className="absolute inset-y-0 w-0.5 -ml-px rounded-full bg-toss-text pointer-events-none" style={{ left: `${x(day)}%` }} />
+        </>}
+      </div>
+      <div className="relative h-4 mt-1.5 text-[11px] leading-4 text-toss-sub num">
+        {ticks.map((t) => <span key={t} className={`absolute ${t === 1 ? "" : "-translate-x-1/2"}`} style={{ left: t === 1 ? 0 : `${x(t)}%` }}>{t}일</span>)}
+        <span className="absolute right-0">{end}일</span>
+      </div>
+    </div>
   );
 }
 

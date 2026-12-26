@@ -359,7 +359,7 @@ function Dashboard({ user }: { user: User }) {
   const catTrend = { period, txs, recentTxs: recentHousehold, pendingBefore: olderPending, today: toDateStr(now), firstRecord: shared.firstRecord, version: cv };
   const trendEl = (peek: boolean) => <div ref={peek ? undefined : trendRef}><TrendCard period={period} spentSoFar={summary.totalVariableSpent} prevTxs={prevTxs} ym={ym} txs={txs} recentTxs={recentHousehold} pendingBefore={olderPending} today={toDateStr(now)}
     onOpenList={openList} onGoMonth={goMonthList} />
-    <CategoryTrendCard {...catTrend} onOpen={(key) => setSheet({ type: "catTrend", ym, key })} /></div>;
+    <CategoryTrendCard {...catTrend} prevTxs={prevTxs} onOpenList={openList} onOpen={(key) => setSheet({ type: "catTrend", ym, key })} /></div>;
   const yearEl = (
     <button type="button" id="openYearBtn" onClick={() => setSheet({ type: "year", year: period.y })}
       className="w-full mb-4 px-5 py-4 rounded-3xl bg-white shadow-sm border border-toss-border/60 flex items-center justify-between active:scale-[0.99] transition">

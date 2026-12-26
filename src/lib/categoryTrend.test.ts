@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { catAverage, catMonths, cumulative, inCatMonth, lastDayOf, niceMax, partialMonthOf, trendCategories } from "../features/trend/category";
+import { bySpent, catAverage, catMonths, cumulative, inCatMonth, lastDayOf, niceMax, partialMonthOf, smoothPath, stackUp, trendCategories } from "../features/trend/category";
 import type { Transaction } from "./types";
 
 let n = 0;
@@ -42,5 +42,19 @@ describe("📈 항목별 흐름", () => {
     expect(partialMonthOf("2026-11-03")).toBeNull();
     expect(partialMonthOf(null)).toBeNull();
     expect([0, 9000, 130000, 520000, 1000000].map(niceMax)).toEqual([10000, 10000, 200000, 600000, 1000000]);
+  });
+  it("카드는 많이 쓴 순서 · 같으면 항목 순서", () => {
+    const m = catMonths("2027-02", 6, past, [...cur, tx("2027-02-03", "essentialClothing", 90000), tx("2027-02-03", "foodDining", 12000)], "2027-02", "2026-11-22");
+    expect(bySpent(m).map((c) => c.key)).toEqual(["essentialClothing", "foodDining", "foodCafe"]);
+  });
+  it("큰 산: 아래부터 쌓고 · 환불로 0보다 작아진 날은 0", () => {
+    expect(stackUp([[0, 10, 20], [0, -5, 30]])).toEqual([[0, 10, 20], [0, 10, 50]]);
+    expect(stackUp([])).toEqual([]);
+  });
+  it("부드러운 선: 안 쓴 날은 평평하게 · 점 하나 · 숫자가 깨지지 않게", () => {
+    expect(smoothPath([{ x: 0, y: 5 }, { x: 3, y: 5 }])).toBe("M0 5C1 5 2 5 3 5");
+    expect(smoothPath([{ x: 0, y: 5 }])).toBe("M0 5");
+    expect(smoothPath([])).toBe("");
+    expect(smoothPath([{ x: 0, y: 9 }, { x: 3, y: 9 }, { x: 6, y: 0 }, { x: 9, y: 0 }])).not.toMatch(/NaN|Infinity|-/);
   });
 });

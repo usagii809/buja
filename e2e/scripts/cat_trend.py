@@ -1,6 +1,6 @@
 import asyncio, json, os, sys
 from playwright.async_api import async_playwright
-# 📈 항목별 흐름 (v3.2.158): 분석 › 흐름의 작은 꺾은선 → 창(쌓이는 돈 vs 지난달 · 달별) · 숫자 = 기록 합계 = 눌러서 나오는 내역
+# 📈 항목별 흐름 (v3.2.158 · 산 모양 v3.2.164): 분석 › 흐름의 큰 산 · 산 카드 → 창(쌓이는 돈 vs 지난달 · 달별) · 숫자 = 기록 합계 = 눌러서 나오는 내역
 URL = os.environ.get("BUJA_URL", "http://localhost:4173/")
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "out")
 os.makedirs(OUT, exist_ok=True)
@@ -51,12 +51,34 @@ async def run(p, width, scheme, now, first, months, tag):
         await pg.locator("[data-tab=analysis]").click(); await pg.wait_for_timeout(350)
         await pg.locator("[data-sub=trend]").click(); await pg.wait_for_timeout(900)
         keys = await pg.eval_on_selector_all("[data-pane=cur] [data-cat-trend]", "els=>els.map(e=>e.dataset.catTrend)")
-        log(f"{t} 기록 있는 항목만 순서대로 (정기 결제만인 통신비는 없음)", keys == ["foodIngredients", "foodCafe", "essentialClothing"], str(keys))
+        want = sorted(["foodIngredients", "foodCafe", "essentialClothing"], key=lambda k: -cat(k, ym))
+        log(f"{t} 기록 있는 항목만 · 많이 쓴 순서 (정기 결제만인 통신비는 없음)", keys == want, str(keys))
         for k in keys:
             got = await pg.locator(f"[data-cat-trend={k}] .cat-trend-amount").inner_text()
             log(f"{t} {k} 금액 = 기록 합계", got == won(cat(k, ym)), f"{got} / {won(cat(k, ym))}")
         over = await pg.evaluate("[...document.querySelectorAll('[data-cat-trend]')].filter(e=>e.scrollWidth>e.clientWidth+1).length")
         log(f"{t} 칸 안 넘침", over == 0)
+        # 큰 산: 합계 = 항목 합 · 층 = 쓴 항목 · 날짜를 누르면 그날까지 · 눌러서 내역
+        card = pg.locator("[data-pane=cur] .cat-trend")
+        everything = lambda to=31: sum(cat(k, ym, to) for k in want)
+        tot = await card.locator(".big-mtn-total").inner_text()
+        log(f"{t} 큰 산 합계 = 항목 합", won(everything()) in tot and f"{int(ym[5:])}월 1~{day}일" in tot, tot.replace("\n", " "))
+        layers = await card.locator("[data-layer]").count(); used = sum(1 for k in want if cat(k, ym) > 0)
+        log(f"{t} 큰 산 층 = 이 달에 쓴 항목", layers == used, f"{layers} / {used}")
+        full_prev = not (months[-2] == first[:7] and int(first[8:]) > 10)
+        n_prev = await card.locator("[data-line=prev]").count()
+        log(f"{t} 지난달 선은 한 달을 다 기록한 달만", n_prev == (len(want) if full_prev else 0), str(n_prev))
+        bad = await card.evaluate("e=>[...e.querySelectorAll('path')].filter(p=>/NaN|undefined|Infinity/.test(p.getAttribute('d')||'')).length")
+        log(f"{t} 선 안 깨짐", bad == 0)
+        await card.screenshot(path=os.path.join(OUT, f"{tag}_cat_mountain.png"))
+        hit = card.locator("[data-plot=stack]"); await hit.scroll_into_view_if_needed(); bb = await hit.bounding_box()
+        await pg.mouse.click(bb["x"] + bb["width"] * 14 / day, bb["y"] + bb["height"] / 2); await pg.wait_for_timeout(200)
+        tot = await card.locator(".big-mtn-total").inner_text()
+        log(f"{t} 큰 산에서 14일을 누르면 그날까지", "1~14일" in tot and won(everything(14)) in tot, tot.replace("\n", " "))
+        await card.locator(".big-mtn-total").click(); await pg.wait_for_timeout(600)
+        lst = await pg.locator(".tx-list-summary").last.inner_text()
+        log(f"{t} 큰 산 합계를 누르면 같은 금액의 내역", won(everything(14)) in lst, lst.replace("\n", " "))
+        await pg.keyboard.press("Escape"); await pg.wait_for_timeout(600)
         await pg.locator(".cat-trend").screenshot(path=os.path.join(OUT, f"{tag}_cat_tiles.png"))
 
         await pg.locator("[data-cat-trend=foodCafe]").click(); await pg.wait_for_timeout(600)
