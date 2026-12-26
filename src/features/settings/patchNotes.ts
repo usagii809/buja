@@ -19,6 +19,12 @@ export const PATCH_KIND_LABEL: Record<PatchKind, string> = { add: "추가", chan
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.2.163", date: "2026-12-26",
+    items: [
+      { kind: "change", text: "내역에서 켜진 필터를 다시 누르면 '전체'로 돌아가요" }
+    ]
+  },
+  {
     version: "3.2.162", date: "2026-12-26",
     items: [
       { kind: "change", text: "내역의 '원래 ○원'을 '정가 ○원'으로 바꿨어요" }

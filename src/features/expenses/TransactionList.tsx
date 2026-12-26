@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CATEGORY_MAP, normalizeCategory } from "../../lib/categories";
 import { downloadCsv } from "../../lib/csv";
 import { formatKRW, formatShort } from "../../lib/format";
@@ -18,6 +18,14 @@ const sum = (list: Transaction[]) => list.reduce((s, tx) => s + (Number(tx.amoun
 export function TransactionList({ txs, inflows, ym, now, refundIndex, onEdit, onEditInflow, onSearchAll, loading = false }: { txs: Transaction[]; inflows: Inflow[]; ym: string; now: Date; refundIndex?: RefundIndex; onEdit: (tx: Transaction) => void; onEditInflow: (item: Inflow) => void; onSearchAll?: (query: string) => void; loading?: boolean }) {
   const { toast } = useFeedback();
   const [filter, setFilter] = useState<FilterKey>("ALL");
+  const chipsRef = useRef<HTMLDivElement>(null);
+  // 켜진 필터를 다시 누르면 '전체'로 · 필터 줄도 맨 앞으로 (옆으로 밀려 있으면 '전체'가 켜진 게 안 보여서)
+  const pickFilter = (key: FilterKey) => {
+    if (key === "ALL" || key === filter) {
+      setFilter("ALL");
+      chipsRef.current?.scrollTo({ left: 0, behavior: "smooth" });
+    } else setFilter(key);
+  };
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   // 처음엔 최근 15건 정도만, '더 보기'로 20건씩 더
@@ -101,9 +109,9 @@ export function TransactionList({ txs, inflows, ym, now, refundIndex, onEdit, on
         </button>
       )}
 
-      <div className="flex gap-1.5 overflow-x-auto pb-2 -mx-1 px-1 mb-1">
+      <div ref={chipsRef} className="flex gap-1.5 overflow-x-auto pb-2 -mx-1 px-1 mb-1">
         {filterOptions().map(([key, label]) => (
-          <button key={key} type="button" onClick={() => setFilter(key)}
+          <button key={key} type="button" onClick={() => pickFilter(key)}
             className={`filter-chip shrink-0 px-3 py-1.5 rounded-full text-sm font-semibold whitespace-nowrap transition ${filter === key ? (key === "COMPANY" ? "bg-indigo-500 text-white" : key === "GIFT" ? "bg-pink-500 text-white" : key === "INFLOW" ? "bg-toss-green text-white" : "bg-toss-blue text-white") : "bg-toss-bg text-toss-sub"}`}>
             {label}
           </button>
