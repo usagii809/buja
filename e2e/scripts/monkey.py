@@ -58,7 +58,8 @@ PICK_JS = r"""() => {
     out.push({ i: out.length, label, kind, handle: e.classList.contains('sort-handle') || e.classList.contains('group-handle') });
     e.setAttribute('data-mk', String(out.length - 1));
   });
-  return { modal: !!modal, sheet: !!modal && modal.getAttribute('role') === 'dialog', title: modal ? (modal.querySelector('h3,h2')?.textContent || '').trim().slice(0, 24) : '', list: out };
+  return { modal: !!modal, sheet: !!modal && modal.getAttribute('role') === 'dialog',
+    confirm: !!modal && modal.matches('[role=alertdialog]:not([aria-labelledby=couponAlertTitle])'), title: modal ? (modal.querySelector('h3,h2')?.textContent || '').trim().slice(0, 24) : '', list: out };
 }"""
 
 # 화면 상태 점검 (매 조작 뒤)
@@ -73,8 +74,11 @@ CHECK_JS = r"""() => {
   out.dialogs = open.length;
   out.tabbar = !!document.querySelector('.tab-bar');
   // 📱 '뒤로' 기록이 창과 맞는지: 창이 없으면 맨 처음 기록, 창이 있으면 창 기록 위 (어긋나면 다음 '뒤로'에 앱 밖으로 나가요)
-  const sheetState = (history.state && history.state.sheet) || 0;
-  out.histMismatch = (open.length === 0 && sheetState > 0) || (open.length > 0 && sheetState === 0) ? `창 ${open.length}개 · 기록 깊이 ${sheetState}` : null;
+  // 확인 창("지울까요?")이 떠 있으면 맨 위는 확인 창 기록({layer:true})이에요 (backLayer.ts · 예전엔 이걸 몰라서 잘못 걸렸어요 · v3.2.159)
+  const sheetState = (history.state && history.state.sheet) || 0, layerState = !!(history.state && history.state.layer);
+  const confirmOpen = !!document.querySelector('[role=alertdialog]:not([aria-labelledby=couponAlertTitle])');
+  const ok = confirmOpen ? layerState : !layerState && (open.length > 0) === (sheetState > 0);
+  out.histMismatch = ok ? null : `창 ${open.length}개 · 확인 창 ${confirmOpen ? "있음" : "없음"} · 기록 ${JSON.stringify(history.state)}`;
   out.login = !!document.querySelector('input[type=password]');
   // 창 안 내용이 옆으로 넘치는지 (창 안은 가로 스크롤이 숨겨져 있어서 잘려 보여요)
   out.dlgOverflow = open.map(d => { const c = d.querySelector('.overflow-y-auto'); return c ? c.scrollWidth - c.clientWidth : 0; }).reduce((a, b) => Math.max(a, b), 0);
@@ -151,9 +155,8 @@ async def run(seed, width, findings):
                 if r < 0.06:
                     act = "Esc"; await pg.keyboard.press("Escape")
                 elif r < 0.10:
-                    # 창(시트)이 열려 있을 때만 (창이 없을 때 '뒤로'는 앱을 닫는 게 맞아요 · 홈 화면 앱도 같아요).
-                    # 확인 창(alertdialog)은 '뒤로'로 안 닫혀요 → CLAUDE.md '남은 일'에 적힌 알려진 것이라 빼요
-                    if st["sheet"]: act = "뒤로가기"; await pg.go_back(timeout=1500, wait_until="commit")
+                    # 창(시트)이나 확인 창이 열려 있을 때만 (창이 없을 때 '뒤로'는 앱을 닫는 게 맞아요 · 홈 화면 앱도 같아요)
+                    if st["sheet"] or st["confirm"]: act = "뒤로가기"; await pg.go_back(timeout=1500, wait_until="commit")
                     else: act = "Esc (창 없음)"; await pg.keyboard.press("Escape")
                 elif r < 0.14:
                     t = rnd.choice(["home", "list", "analysis", "me"]); act = f"아래 탭 {t}"
