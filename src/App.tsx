@@ -46,7 +46,7 @@ import { useAppUpdate } from "./app/useAppUpdate";
 import { useFeedInbox } from "./app/useFeedInbox";
 import { useNoSpendRecord } from "./app/useNoSpendRecord";
 import { AppHeader } from "./app/AppHeader";
-import { MonthSkeleton, TopProgress } from "./ui/Loading";
+import { MonthSkeleton, TopProgress, UpdatingOverlay } from "./ui/Loading";
 import { SubTabs, TABS, TabBar, type AnalysisTab, type Tab } from "./ui/TabBar";
 import { usePager } from "./ui/usePager";
 
@@ -190,7 +190,7 @@ function Dashboard({ user }: { user: User }) {
   };
 
   // 🔄 새 버전 (창이 열려 있으면 자동으로 안 바꾸고 빨간 점만)
-  const { updateReady } = useAppUpdate(!!view || alerts.length > 0, toast);
+  const { updateReady, updating } = useAppUpdate(!!view || alerts.length > 0, toast);
   // 💌 같이 보기 (소식 · 안 읽은 수 · 앱 안 알림)
   const { feed, feedTxs, feedLoaded, unseen, openFeed, markFeedSeen, liveQueue, setLiveQueue } = useFeedInbox({ uid: user.uid, me, shared, hist, tickets, coupons, sheet, setSheet, toast });
 
@@ -481,6 +481,7 @@ function Dashboard({ user }: { user: User }) {
     <>
     {/* 🌱 이 달 기록 · 예산을 처음 받을 때까지 로딩 화면, 받으면 스르륵 걷혀요 */}
     <Splash done={booted} />
+    {updating && <UpdatingOverlay />}
     {/* ⏳ 오래된 달로 넘겨서 그 달 기록을 받는 중이면 맨 위에 얇은 막대가 왔다 갔다 */}
     <TopProgress show={booted && !month.txsLoaded} />
     {/* 맨 아래 여백 = 아래 탭(4rem) + ＋ 버튼이 튀어나온 만큼 조금 (예전엔 body 여백 96px이 겹쳐서 손가락 두 마디만큼 비었어요 · v3.1.108) */}

@@ -19,6 +19,10 @@ export const PATCH_KIND_LABEL: Record<PatchKind, string> = { add: "추가", chan
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.2.165", date: "2026-12-27",
+    items: [{ kind: "add", text: "앱을 열 때 새 버전을 받는 동안 '업데이트 중이에요'가 떠요" }]
+  },
+  {
     version: "3.2.164", date: "2026-12-26", title: "📈 항목별 흐름",
     items: [
       { kind: "add", text: "모든 항목이 하루하루 쌓이는 큰 그래프가 생겼어요. 누르면 그날까지 쓴 돈이 나와요" },

@@ -65,3 +65,12 @@ export function MonthSkeleton() {
     </div>
   );
 }
+
+/** 새 버전을 받는 동안: 화면 가운데에 띄우고 누르기를 막아요 (로딩 화면보다 위 · 곧 새로고침돼요) */
+export function UpdatingOverlay() {
+  return (
+    <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/40">
+      <LoadingDots className="bg-white rounded-3xl px-8 py-6 shadow-lg font-bold">업데이트 중이에요</LoadingDots>
+    </div>
+  );
+}

@@ -645,7 +645,11 @@ async def update_dot():
             if await pg.locator("[role=dialog]").count()==0: break
             await pg.keyboard.press("Escape"); await pg.wait_for_timeout(400)
         await pg.locator(".update-dot").locator("..").screenshot(path=f"{OUT}/update_dot.png")
+        # 새로고침 전에 '업데이트 중이에요'가 떴는지 새로고침 뒤에도 알 수 있게 적어둬요
+        await pg.evaluate("""new MutationObserver(() => { if (document.body.innerText.includes('업데이트 중이에요')) sessionStorage.setItem('sawUpdating', '1'); })
+          .observe(document.body, { childList: true, subtree: true })""")
         await pg.evaluate("document.dispatchEvent(new Event('visibilitychange'))"); await pg.wait_for_timeout(3500)
+        log("새 버전을 받는 동안 '업데이트 중이에요'", await pg.evaluate("sessionStorage.getItem('sawUpdating')")=="1")
         reloaded = await pg.evaluate("window.__mark") is None
         log("창을 닫고 다시 보면 자동 업데이트(새로고침)", reloaded)
         await pg.evaluate("window.__mark2 = 1"); await pg.wait_for_timeout(2500)

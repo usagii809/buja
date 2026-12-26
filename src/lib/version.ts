@@ -36,7 +36,8 @@ export async function updateToLatest(to?: string, auto = false) {
   try {
     const reg = await navigator.serviceWorker?.getRegistration();
     if (reg) {
-      await reg.update();
+      // 신호가 약해 답이 없어도 '업데이트 중' 화면에 갇히지 않게 최대 8초
+      await Promise.race([reg.update(), new Promise((done) => setTimeout(done, 8000))]);
       // 새 서비스 워커가 설치·활성화될 때까지 잠깐 기다려요 (최대 8초)
       const sw = reg.installing || reg.waiting;
       if (sw && sw.state !== "activated") {
@@ -68,7 +69,7 @@ export function builtAtLabel(at: number): string {
  * - 같은 버전으로 두 번 바꾸려 하면(캐시가 안 풀렸을 때) 무한 새로고침이 안 되게 빨간 점만
  */
 /** 새 버전 번호 (없으면 null) */
-export function useUpdateAvailable(canAuto: () => boolean = () => true): string | null {
+export function useUpdateAvailable(canAuto: () => boolean = () => true, onAuto?: () => void): string | null {
   const [newer, setNewer] = useState<string | null>(null);
   const canAutoRef = useRef(canAuto);
   canAutoRef.current = canAuto;
@@ -85,6 +86,7 @@ export function useUpdateAvailable(canAuto: () => boolean = () => true): string 
           try { tried = sessionStorage.getItem(key) || ""; } catch { /* 저장 못 해도 괜찮아요 */ }
           if (tried !== v.version) {
             try { sessionStorage.setItem(key, v.version); } catch { /* 저장 못 해도 괜찮아요 */ }
+            onAuto?.(); // '업데이트 중이에요' 띄우기 (새로고침될 때까지)
             updateToLatest(v.version, true);
             return; // 곧 새로고침되니까 빨간 점 · 알림은 안 띄워요
           }
