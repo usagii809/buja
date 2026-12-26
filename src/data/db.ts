@@ -59,7 +59,7 @@ export const monthQuery = (ym: string) => query(refs.transactions(), where("year
 export const withId = <T>(id: string, data: DocumentData) => ({ id, ...data }) as T;
 
 // ── 지출 ──
-export type ExpenseInput = Pick<Transaction, "date" | "category" | "spender" | "amount" | "memo" | "items" | "company" | "gift" | "refundOf" | "fullPrice">;
+export type ExpenseInput = Pick<Transaction, "date" | "category" | "spender" | "amount" | "memo" | "items" | "company" | "gift" | "refundOf" | "fullPrice" | "listPrice">;
 
 /** Firestore는 undefined 값을 못 받아서 빼고 보내요 */
 const clean = <T extends object>(o: T) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T;
@@ -114,19 +114,21 @@ export function addSplitExpense(inputs: ExpenseInput[], uid: string) {
   inputs.forEach((input, i) => batch.set(doc(refs.transactions()), { ...clean(input), splitId, yearMonth: input.date.slice(0, 7), createdBy: uid, createdAt: at - i }));
   return batch.commit();
 }
-/** 고치기. refundOf가 빈 문자열이면 원래 결제와의 연결을 끊고, fullPrice가 0이면 자기계발비 표시를 지워요 */
+/** 고치기. refundOf가 빈 문자열이면 원래 결제와의 연결을 끊고, fullPrice · listPrice가 0이면 자기계발비 · 바우처 표시를 지워요 */
 export function updateExpense(id: string, input: ExpenseInput, prev?: Transaction) {
   const batch = writeBatch(db);
   staleInBatch(batch, [input.date, prev?.date]);
-  const { refundOf, fullPrice, ...rest } = input;
+  const { refundOf, fullPrice, listPrice, ...rest } = input;
   const link = refundOf ? { refundOf } : refundOf === "" ? { refundOf: deleteField() } : {};
   const full = fullPrice ? { fullPrice } : fullPrice === 0 ? { fullPrice: deleteField() } : {};
-  batch.update(refs.transaction(id), { ...clean(rest), ...link, ...full, yearMonth: input.date.slice(0, 7), updatedAt: Date.now() });
+  const list = listPrice ? { listPrice } : listPrice === 0 ? { listPrice: deleteField() } : {};
+  batch.update(refs.transaction(id), { ...clean(rest), ...link, ...full, ...list, yearMonth: input.date.slice(0, 7), updatedAt: Date.now() });
   const write = batch.commit();
   if (!prev) return write;
   const after: Transaction = { ...prev, ...clean(rest), yearMonth: input.date.slice(0, 7) };
   if (refundOf) after.refundOf = refundOf; else if (refundOf === "") delete after.refundOf;
   if (fullPrice) after.fullPrice = fullPrice; else if (fullPrice === 0) delete after.fullPrice;
+  if (listPrice) after.listPrice = listPrice; else if (listPrice === 0) delete after.listPrice;
   return rememberEdits([[id, after]], write);
 }
 /** 한 건 지우기도 '오래된 달 요약 낡음' 표시와 한 묶음으로 (따로 지우면 오래된 달 그래프 · 결산에 지운 금액이 남았어요 · v3.1.121) */
@@ -907,6 +909,7 @@ export async function importBackup(b: ParsedBackup) {
       ...(item.company ? { company: true } : {}),
       ...(item.gift && !item.company ? { gift: true } : {}),
       ...(Number(item.fullPrice) > 0 ? { fullPrice: Number(item.fullPrice) } : {}),
+      ...(Number(item.listPrice) > 0 ? { listPrice: Number(item.listPrice) } : {}),
       ...(item.auto ? { auto: true, recurringId: String(item.recurringId || "") } : {}),
       ...(item.splitId ? { splitId: String(item.splitId) } : {}),
       ...(item.refundOf ? { refundOf: String(item.refundOf) } : {}),

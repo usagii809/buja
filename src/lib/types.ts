@@ -23,6 +23,8 @@ export interface Transaction {
   gift?: boolean;
   /** 📚 자기계발비(회사 70% 지원)의 원래 가격. amount엔 내가 내는 30%만 있어요 (lib/support.ts) */
   fullPrice?: number;
+  /** 🎟️ 바우처 · 할인 전 원래 가격. amount엔 실제로 낸 돈만 있어요 (lib/discount.ts) */
+  listPrice?: number;
   recurringId?: string;
   /** 환불·부분취소: 원래 결제 기록 id */
   refundOf?: string;

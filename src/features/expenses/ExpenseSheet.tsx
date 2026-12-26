@@ -3,6 +3,7 @@ import { quietNoSpendRecord } from "../noSpend/quiet";
 import { useRefundFamily } from "../../data/hooks";
 import { addExpense, addSplitExpense, deleteExpense, deleteExpenses, localFirst, restoreExpenses, updateExpense } from "../../data/db";
 import { CATEGORY_MAP, GROUPS, SPENDERS, normalizeCategory, normalizeSpender, visibleCategories, type CategoryKey } from "../../lib/categories";
+import { isDiscounted } from "../../lib/discount";
 import { SUPPORT_PERCENT, isSupported, myShare, paidPrice } from "../../lib/support";
 import { defaultDateForMonth, todayStr } from "../../lib/dates";
 import { formatKRW, formatShort } from "../../lib/format";
@@ -74,6 +75,9 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
   const [gift, setGift] = useState(!!base?.gift && !base?.company);
   // 📚 자기계발비 (회사 70% 지원 · 태형만): 금액 칸엔 원래 가격, 저장은 내가 내는 30%만
   const [support, setSupport] = useState(!refundFor && !!base && isSupported(base));
+  // 🎟️ 바우처 · 할인: 금액 칸엔 실제로 낸 돈, 원래 가격은 따로 (예산 · 통계는 낸 돈만)
+  const [discount, setDiscount] = useState(!refundFor && !!base && isDiscounted(base));
+  const [listPrice, setListPrice] = useState(refundFor ? 0 : Number(base?.listPrice) || 0);
   // ↩️ 이 환불이 연결된 원래 결제 (환불 · 부분취소 버튼으로 왔으면 고정, 아니면 아래 목록에서 골라요)
   const [link, setLink] = useState<string | null>(tx?.refundOf || refundFor?.id || null);
   const original = refundFor || (link ? refundIndex?.byId.get(link) ?? null : null);
@@ -97,7 +101,10 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
   const supported = support && spender === "태형" && !refund;
   // 🧾 나눠 적기: 한 번 결제를 여러 항목으로 (새 지출만 · 나눈 금액을 뺀 나머지가 위에서 고른 항목)
   const [splits, setSplits] = useState<{ category: CategoryKey | ""; amount: number }[]>([]);
-  const canSplit = !tx && !refund && !supported;
+  // 회사 돈 · 상품권 · 환불엔 바우처가 없어요
+  const canDiscount = !refund && !gift && !(company && spender !== "공동");
+  const discounted = canDiscount && discount;
+  const canSplit = !tx && !refund && !supported && !discounted;
   const splitting = canSplit && splits.length > 0;
   const splitRest = amount - splits.reduce((s, x) => s + x.amount, 0);
   const setSplit = (i: number, patch: Partial<{ category: CategoryKey | ""; amount: number }>) => setSplits((l) => l.map((x, j) => (j === i ? { ...x, ...patch } : x)));
@@ -113,10 +120,11 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
   const memoIndex = useMemo(() => buildMemoIndex(history), [history]);
   // ⭐ 자주 쓰는 지출 (새 기록일 때만)
   const frequent = useMemo(() => (!tx && !refundFor && !copyFrom ? frequentExpenses(history) : []), [tx, refundFor, copyFrom, history]);
-  const fillFrequent = (f: { memo: string; amount: number; category: CategoryKey; spender: string; fullPrice?: number }) => {
+  const fillFrequent = (f: { memo: string; amount: number; category: CategoryKey; spender: string; fullPrice?: number; listPrice?: number }) => {
     setMemo(f.memo); setAmount(paidPrice(f)); setSupport(isSupported(f));
     setCompany(isSupported(f));
-    if (isSupported(f)) setGift(false);
+    if (isSupported(f) || isDiscounted(f)) setGift(false);
+    setDiscount(isDiscounted(f)); setListPrice(Number(f.listPrice) || 0);
     setCategory(f.category); setSpender(normalizeSpender(f.spender));
   };
   const suggestions = useMemo(() => suggestMemos(memoIndex, memo), [memoIndex, memo]);
@@ -137,6 +145,7 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
   const save = async (): Promise<boolean> => {
     if (offlineBlocked()) return false;
     if (mine <= 0) { toast("금액을 입력해 주세요"); return false; }
+    if (discounted && listPrice <= mine) { toast(listPrice ? "원래 가격은 낸 돈보다 커야 해요" : "원래 가격을 입력해 주세요"); return false; }
     // 회사 돈은 태형 · 경은 각자 (공동으로 바꾸면 자동으로 꺼져요)
     const isCompany = spender !== "공동" && company && !supported;
     const isGift = gift && !isCompany && !supported;
@@ -178,13 +187,15 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
       date, category, spender, amount: signed, memo: memo.trim(), items: items.trim(), company: isCompany, gift: isGift,
       // 자기계발비를 끄면 0 (고칠 때 원래 가격 표시를 지워요)
       ...(supported ? { fullPrice: amount } : tx && isSupported(tx) ? { fullPrice: 0 } : {}),
+      // 바우처 · 할인을 끄면 0 (고칠 때 원래 가격 표시를 지워요)
+      ...(discounted ? { listPrice } : tx && isDiscounted(tx) ? { listPrice: 0 } : {}),
       // 연결을 끊으면 "" (고칠 때 원래 연결을 지워요)
       ...(refund && linkTo ? { refundOf: linkTo } : tx?.refundOf ? { refundOf: "" } : {})
     };
     const ym = date.slice(0, 7);
     // 👯 같은 날 · 같은 금액 기록이 이미 있으면 (둘이 같은 지출을 두 번 적는 경우)
     if (!tx && !refund) {
-      const dup = findDuplicate(history, date, amount);
+      const dup = findDuplicate(history, date, amount) || (discounted ? findDuplicate(history, date, listPrice) : null);
       if (dup) {
         const who = nameOf?.(dup.createdBy) || dup.spender || "누군가";
         const when = dup.createdAt ? timeAgo(Number(dup.createdAt)) : "";
@@ -608,6 +619,29 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
                 <span className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow transition-all ${gift ? "left-[22px]" : "left-0.5"}`} />
               </span>
             </button>
+          )}
+          {canDiscount && !splitting && (
+            <div className={`mt-2 rounded-2xl border transition ${discounted ? "bg-amber-50 border-amber-300" : "bg-white border-toss-border"}`}>
+              <button type="button" role="switch" aria-checked={discounted} onClick={() => setDiscount((d) => !d)}
+                className="discount-switch w-full flex items-center justify-between gap-3 px-4 py-3">
+                <span className="text-left text-sm font-bold text-toss-text">🎟️ 바우처 · 할인 받았어요</span>
+                <span className={`relative w-11 h-6 shrink-0 rounded-full transition ${discounted ? "bg-amber-500" : "bg-gray-300"}`}>
+                  <span className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow transition-all ${discounted ? "left-[22px]" : "left-0.5"}`} />
+                </span>
+              </button>
+              {discounted && (
+                <div className="discount-box px-4 pb-3.5 space-y-2">
+                  <div className="flex items-center gap-3">
+                    <label htmlFor="expenseListPrice" className="shrink-0 text-sm font-medium text-toss-sub">원래 가격</label>
+                    <MoneyInput id="expenseListPrice" value={listPrice} onChange={setListPrice} placeholder="0"
+                      className="flex-1 min-w-0 bg-white text-toss-text text-right text-base font-bold num rounded-xl px-3 py-2.5 outline-none focus:ring-2 focus:ring-toss-blue" />
+                  </div>
+                  {amount > 0 && listPrice > amount && (
+                    <p className="discount-line text-right text-sm text-toss-sub num">낸 돈 {formatKRW(amount)} · 혜택 <b className="text-amber-700">{formatKRW(listPrice - amount)}</b></p>
+                  )}
+                </div>
+              )}
+            </div>
           )}
         </div>
       </form>

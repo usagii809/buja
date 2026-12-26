@@ -1,5 +1,6 @@
 // 📋 날짜별로 묶은 기록 줄 (지출 내역 · 항목별 내역 · 그날 내역이 같이 써요)
 import { CATEGORY_MAP, categoryColor, normalizeCategory, normalizeSpender } from "../../lib/categories";
+import { isDiscounted } from "../../lib/discount";
 import { isSupported } from "../../lib/support";
 import { formatDateHeader } from "../../lib/dates";
 import { formatKRW, formatShort, moneyTone } from "../../lib/format";
@@ -112,6 +113,7 @@ export function TxDayGroups({ groups, now, refundIndex, onEdit, onEditInflow, is
                     <span className="shrink-0 text-right">
                       <span className={`block text-base font-bold num ${isRefund(tx) ? "text-toss-sub" : rs?.full ? "text-toss-muted line-through" : tx.company ? "text-indigo-500" : isGift(tx) ? "text-pink-500" : moneyTone(Number(tx.amount))}`}>{isRefund(tx) ? "+" : "-"}{formatKRW(Math.abs(Number(tx.amount) || 0))}</span>
                       {isSupported(tx) && <span className="block text-xs text-toss-sub num">원래 {formatKRW(Number(tx.fullPrice))}</span>}
+                      {isDiscounted(tx) && <span className="block text-xs text-toss-sub num">원래 {formatKRW(Number(tx.listPrice))}</span>}
                       {rs && !rs.full && <span className="block text-xs text-toss-sub num">실제 {formatKRW(rs.remaining)}</span>}
                     </span>
                   </button>

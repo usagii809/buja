@@ -58,6 +58,7 @@
 - 📱 통신비처럼 '예산 없이 정기 결제만' 항목은 `config/categories.noBudget`
 - 📦 묶음 예산(`grp_…`): 나머지 = 묶음 − 세부 예산, 넘쳐도 묶음 안에서 메워요 (`groupPlanOf` · `variableBudgetOf`). 💰 예비비는 `reserveFrom` 항목 지출까지 합쳐서 (`pooledSpent`)
 - 📚 자기계발비: `amount` = 내 부담 30%, `fullPrice` = 원래 가격 (`lib/support.ts`). 🏢 회사 돈을 켰을 때만 · 태형만
+- 🎟️ 바우처 · 할인: `amount` = 실제로 낸 돈, `listPrice` = 원래 가격 (`lib/discount.ts` · 표시용이라 계산엔 안 써요)
 - 💵 들어온 돈(`inflows`)은 지출과 따로: 💸 지출 예산에 더하고, 저축은 기본 수입 + 들어온 돈
 - ↩️ 환불은 결제에서 시작 (`refundOf`). 같은 날 연결된 환불은 결제 한 줄로, 무지출 상쇄도 같은 날만
 - 🧾 나눠 적기는 따로 된 기록 + 같은 `splitId`. 📝 예산은 기본 예산 / 그 달 예산 두 가지
