@@ -19,6 +19,12 @@ export const PATCH_KIND_LABEL: Record<PatchKind, string> = { add: "추가", chan
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.2.162", date: "2026-12-26",
+    items: [
+      { kind: "change", text: "내역의 '원래 ○원'을 '정가 ○원'으로 바꿨어요" }
+    ]
+  },
+  {
     version: "3.2.161", date: "2026-12-26", title: "🎟️ 바우처 · 할인",
     items: [
       { kind: "add", text: "바우처나 할인으로 적게 낸 지출에 원래 가격을 같이 적을 수 있어요" }

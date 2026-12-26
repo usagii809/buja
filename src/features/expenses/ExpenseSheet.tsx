@@ -145,7 +145,7 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
   const save = async (): Promise<boolean> => {
     if (offlineBlocked()) return false;
     if (mine <= 0) { toast("금액을 입력해 주세요"); return false; }
-    if (discounted && listPrice <= mine) { toast(listPrice ? "원래 가격은 낸 돈보다 커야 해요" : "원래 가격을 입력해 주세요"); return false; }
+    if (discounted && listPrice <= mine) { toast(listPrice ? "정가는 낸 돈보다 커야 해요" : "정가를 입력해 주세요"); return false; }
     // 회사 돈은 태형 · 경은 각자 (공동으로 바꾸면 자동으로 꺼져요)
     const isCompany = spender !== "공동" && company && !supported;
     const isGift = gift && !isCompany && !supported;
@@ -632,7 +632,7 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
               {discounted && (
                 <div className="discount-box px-4 pb-3.5 space-y-2">
                   <div className="flex items-center gap-3">
-                    <label htmlFor="expenseListPrice" className="shrink-0 text-sm font-medium text-toss-sub">원래 가격</label>
+                    <label htmlFor="expenseListPrice" className="shrink-0 text-sm font-medium text-toss-sub">정가</label>
                     <MoneyInput id="expenseListPrice" value={listPrice} onChange={setListPrice} placeholder="0"
                       className="flex-1 min-w-0 bg-white text-toss-text text-right text-base font-bold num rounded-xl px-3 py-2.5 outline-none focus:ring-2 focus:ring-toss-blue" />
                   </div>

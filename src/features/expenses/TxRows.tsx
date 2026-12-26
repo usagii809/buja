@@ -112,8 +112,8 @@ export function TxDayGroups({ groups, now, refundIndex, onEdit, onEditInflow, is
                     </div>
                     <span className="shrink-0 text-right">
                       <span className={`block text-base font-bold num ${isRefund(tx) ? "text-toss-sub" : rs?.full ? "text-toss-muted line-through" : tx.company ? "text-indigo-500" : isGift(tx) ? "text-pink-500" : moneyTone(Number(tx.amount))}`}>{isRefund(tx) ? "+" : "-"}{formatKRW(Math.abs(Number(tx.amount) || 0))}</span>
-                      {isSupported(tx) && <span className="block text-xs text-toss-sub num">원래 {formatKRW(Number(tx.fullPrice))}</span>}
-                      {isDiscounted(tx) && <span className="block text-xs text-toss-sub num">원래 {formatKRW(Number(tx.listPrice))}</span>}
+                      {isSupported(tx) && <span className="block text-xs text-toss-sub num">정가 {formatKRW(Number(tx.fullPrice))}</span>}
+                      {isDiscounted(tx) && <span className="block text-xs text-toss-sub num">정가 {formatKRW(Number(tx.listPrice))}</span>}
                       {rs && !rs.full && <span className="block text-xs text-toss-sub num">실제 {formatKRW(rs.remaining)}</span>}
                     </span>
                   </button>
