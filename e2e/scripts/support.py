@@ -49,7 +49,7 @@ async def run(width, scheme):
             await pg.locator("[data-tab=list]").click() if await pg.locator("[data-tab=list]").count() else await pg.get_by_role("button", name="내역", exact=True).click()
             await pg.wait_for_timeout(500)
             row = await pg.locator(".tx-row", has_text="군주론").first.inner_text()
-            log(f"{t} 내역 줄", "-2,079원" in row and "원래 6,930원" in row and "70% 지원" in row, row.replace("\n", " / "))
+            log(f"{t} 내역 줄", "-2,079원" in row and "원래 6,930원" in row and "자기계발비" in row, row.replace("\n", " / "))
             await pg.locator(".tx-row", has_text="군주론").first.scroll_into_view_if_needed(); await shot("row")
             await open_row()
             log(f"{t} 고칠 때 원래 가격", await pg.input_value("#expenseAmount") == "6,930" and await sw.get_attribute("aria-checked") == "true" and await company.get_attribute("aria-checked") == "true")

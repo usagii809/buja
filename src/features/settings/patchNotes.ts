@@ -19,6 +19,12 @@ export const PATCH_KIND_LABEL: Record<PatchKind, string> = { add: "추가", chan
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.2.157", date: "2026-12-26",
+    items: [
+      { kind: "change", text: "내역의 지원 표시를 '자기계발비'로 바꿨어요" }
+    ]
+  },
+  {
     version: "3.2.156", date: "2026-12-26", title: "💵 내역에서 들어온 돈 보기",
     items: [
       { kind: "add", text: "내역에서 쓴 돈과 들어온 돈을 날짜순으로 같이 볼 수 있어요" },
