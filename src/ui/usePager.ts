@@ -109,7 +109,7 @@ export function usePager(box: RefObject<HTMLElement>, tab: Tab, sub: AnalysisTab
       const target = e.target as Element;
       if (!el.contains(target) && !target.contains(el)) return;
       if (noSwipe(target, document.documentElement)) return;
-      // 위아래로 스크롤할 게 없는 화면(결산 · 흐름)은 비스듬히 밀어도, 살짝 위아래로 갔다가 옆으로 가도 받아요
+      // 위아래로 스크롤할 게 없는 화면(결산)은 비스듬히 밀어도, 살짝 위아래로 갔다가 옆으로 가도 받아요
       const still = document.documentElement.scrollHeight <= window.innerHeight + 1;
       const { clientX: x0, clientY: y0 } = e.touches[0];
       let base: number | null = null; // 옆으로 밀기로 정해진 자리

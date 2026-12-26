@@ -156,10 +156,11 @@ async def run(width, scheme, home_app=False):
         async def anywhere():
             # 12/23 태형: "흰 카드를 밀어야만 가서 안되는 줄 알았네" → 맨 위부터 아래 탭 바로 위까지 어디서 시작해도, 비스듬해도
             bad = []
-            for sub in ["trend", "report"]:
+            # 흐름은 '항목별 흐름'이 생겨서 위아래로 스크롤돼요 (v3.2.158) → 스크롤되는 화면 기준(약 35도)까지만 비스듬히
+            for sub, lean in [("trend", 0.3), ("report", 0.4)]:
                 for y in range(6, 760, 58):
                     await tab("analysis", sub); up = 1 if y < 400 else -1
-                    await swipe(W - 40, W - 50 - W * 0.45, y=y, y1=y + up * W * 0.4, steps=6, hold=120)
+                    await swipe(W - 40, W - 50 - W * 0.45, y=y, y1=y + up * W * lean, steps=6, hold=120)
                     if await here() != {"trend": "analysis/report", "report": "me"}[sub]: bad.append((sub, y, await here()))
             return not bad or str(bad)
         if width == 430: await check("흐름 · 결산: 회색 · 빈 곳 · 카드 어디서나, 비스듬히 밀어도 넘어감", anywhere)

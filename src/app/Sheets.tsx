@@ -21,6 +21,7 @@ import { RecurringSheet } from "../features/recurring/RecurringSheet";
 import { SearchSheet } from "../features/search/SearchSheet";
 import { CategorySheet } from "../features/settings/CategorySheet";
 import { PatchNotesSheet } from "../features/settings/PatchNotesSheet";
+import { CategoryTrendSheet, type CatTrendData } from "../features/trend/CategoryTrend";
 import { YearSheet } from "../features/yearly/YearSheet";
 import { normalizeCategory, normalizeSpender, type CategoryKey } from "../lib/categories";
 import type { PeriodInfo } from "../lib/dates";
@@ -48,15 +49,20 @@ export interface SheetsProps {
   planned: number;
   /** 💵 보고 있는 달 들어온 돈 */
   inflows: Inflow[];
+  /** 📈 항목별 흐름 그래프에 쓰는 기록 */
+  catTrend: CatTrendData;
+  /** 그 달 내역 탭으로 */
+  onGoMonth: (ym: string) => void;
 }
 
-export function Sheets({ nav, user, me, now, today, ym, setYm, period, month, shared, recMonth, history, refundIndex, bans, nameOf, budgetAlertFor, pinIfNeeded, noSpendStart, coupons, feed, feedLoaded, markFeedSeen, planned, inflows }: SheetsProps) {
+export function Sheets({ nav, user, me, now, today, ym, setYm, period, month, shared, recMonth, history, refundIndex, bans, nameOf, budgetAlertFor, pinIfNeeded, noSpendStart, coupons, feed, feedLoaded, markFeedSeen, planned, inflows, catTrend, onGoMonth }: SheetsProps) {
   const { sheet, view, setSheet, closeSheet, openOver, sheetNav } = nav;
   // 📊 예산 채우기용 평균 (예산 창을 열 때만 계산 · 카테고리가 바뀌면 다시)
   const budgetOpen = view?.type === "budget";
   const average = useMemo(() => (budgetOpen && shared.historyLoaded ? spendAverage(shared.history, today.slice(0, 7), shared.firstRecord) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [budgetOpen, shared.historyLoaded, shared.history, shared.firstRecord, today, shared.categoryVersion]);
+  const prevTxs = useMemo(() => month.prevTxs.filter(isHousehold), [month.prevTxs]);
   /** 창 하나 그리기 (맨 앞 창 · 왼쪽 끝에서 밀 때 뒤에 보이는 바로 앞 창) */
   const draw = (view: NonNullable<OpenSheet>) => (
     <>
@@ -69,6 +75,10 @@ export function Sheets({ nav, user, me, now, today, ym, setYm, period, month, sh
   {view.type === "budget" && <BudgetSheet key={view.mode ?? "month"} mode={view.mode ?? "month"} period={period} budget={month.budget} defaultBudget={month.defaultBudget} recurring={recMonth} average={average}
     onOpenRecurring={() => openOver({ type: "recurring" })} onClose={closeSheet} />}
   {view.type === "categories" && <CategorySheet config={shared.categoryConfig} rules={shared.recurring} onClose={closeSheet} />}
+  {view.type === "catTrend" && (
+    <CategoryTrendSheet key={view.key} {...catTrend} catKey={view.key} prevTxs={prevTxs} realFrom={shared.historyStart.slice(0, 7)}
+      onOpenList={(t) => openOver({ type: "txlist", ym, ...t })} onGoMonth={onGoMonth} onClose={closeSheet} />
+  )}
   {view.type === "txlist" && (() => {
     const v = view;
     // 그 달 기록에서 골라요 (보고 있는 달이 바뀌면 닫혀요)

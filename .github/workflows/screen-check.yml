@@ -91,6 +91,11 @@ jobs:
         run: |
           python3 e2e/scripts/split.py 2>&1 | tee split.log
           grep -q "ALL OK" split.log
+      - name: cat_trend.py · 📈 항목별 흐름 꺾은선 · 지난달과 쌓이는 돈 비교
+        if: ${{ !cancelled() }}
+        run: |
+          python3 e2e/scripts/cat_trend.py 2>&1 | tee cat_trend.log
+          grep -q "ALL OK" cat_trend.log
       - name: rank.py · 🏆 우리 등수 한 줄 · 올리기 · 내리기 · 두 사람 꺾은선
         if: ${{ !cancelled() }}
         run: |

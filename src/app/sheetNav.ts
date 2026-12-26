@@ -23,6 +23,8 @@ export type SheetKind =
   /** 💵 그 달 들어온 돈 목록 · 하나 고치기(없으면 새로) */
   | { type: "inflows"; ym: string }
   | { type: "inflow"; item?: Inflow }
+  /** 📈 분석 › 흐름에서 항목 하나 크게 */
+  | { type: "catTrend"; ym: string; key: string }
   /** 골라 본 내역: 항목(categories) 또는 하루(date) */
   | ({ type: "txlist"; ym: string } & ListTarget);
 /** back: 닫으면(‹ 뒤로) 돌아갈 창 (예: 설정 → 카테고리 관리, 검색 → 기록) */

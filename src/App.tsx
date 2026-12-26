@@ -31,6 +31,7 @@ import { QuipBubble } from "./features/quips/QuipBubble";
 import { ReportSection } from "./features/report/ReportSection";
 import { SettingsSheet, type QuickAction } from "./features/settings/SettingsSheet";
 import { DEFAULT_SEARCH } from "./features/search/calc";
+import { CategoryTrendCard } from "./features/trend/CategoryTrend";
 import { TrendCard } from "./features/trend/TrendCard";
 import { CATEGORIES, CATEGORY_MAP, inAllowance, plannedSavingsOf, type CategoryKey } from "./lib/categories";
 import { getPeriodInfo, shiftMonth, toDateStr, todayStr, todayYm } from "./lib/dates";
@@ -355,8 +356,10 @@ function Dashboard({ user }: { user: User }) {
   const allowanceEl = <AllowanceCard {...budgetProps} />;
   const categoriesEl = <CategoryBudgetCard {...budgetProps} />;
   // 살짝 보이는 중엔 오래된 달 요약을 안 읽어요 (넘어간 뒤에)
+  const catTrend = { period, txs, recentTxs: recentHousehold, pendingBefore: olderPending, today: toDateStr(now), firstRecord: shared.firstRecord, version: cv };
   const trendEl = (peek: boolean) => <div ref={peek ? undefined : trendRef}><TrendCard period={period} spentSoFar={summary.totalVariableSpent} prevTxs={prevTxs} ym={ym} txs={txs} recentTxs={recentHousehold} pendingBefore={olderPending} today={toDateStr(now)}
-    onOpenList={openList} onGoMonth={goMonthList} /></div>;
+    onOpenList={openList} onGoMonth={goMonthList} />
+    <CategoryTrendCard {...catTrend} onOpen={(key) => setSheet({ type: "catTrend", ym, key })} /></div>;
   const yearEl = (
     <button type="button" id="openYearBtn" onClick={() => setSheet({ type: "year", year: period.y })}
       className="w-full mb-4 px-5 py-4 rounded-3xl bg-white shadow-sm border border-toss-border/60 flex items-center justify-between active:scale-[0.99] transition">
@@ -509,7 +512,7 @@ function Dashboard({ user }: { user: User }) {
 
       <Sheets nav={nav} user={user} me={me} now={now} today={today} ym={ym} setYm={setYm} period={period} month={month} shared={shared} recMonth={recMonth}
         history={history} refundIndex={refundIndex} bans={bans} nameOf={nameOf} budgetAlertFor={budgetAlertFor} pinIfNeeded={pinIfNeeded}
-        noSpendStart={noSpendStart} coupons={coupons} feed={feed} feedLoaded={feedLoaded} markFeedSeen={markFeedSeen} planned={planned} inflows={inflows.list} />
+        noSpendStart={noSpendStart} coupons={coupons} feed={feed} feedLoaded={feedLoaded} markFeedSeen={markFeedSeen} planned={planned} inflows={inflows.list} catTrend={catTrend} onGoMonth={goMonthList} />
 
       {alerts[0] && <CouponAlert key={alerts[0].id} ticket={alerts[0]} more={alerts.length - 1}
         who={shared.profiles.find((p) => p.uid === alerts[0].uid)?.name || alerts[0].name || "상대"} onOk={() => okCoupon(alerts[0].id)} />}
