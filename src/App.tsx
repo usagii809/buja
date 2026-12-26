@@ -422,7 +422,8 @@ function Dashboard({ user }: { user: User }) {
       {month.error && <div className="mb-4 p-3.5 rounded-2xl bg-red-50 border border-red-200 text-sm text-toss-red font-medium leading-relaxed">{month.error}</div>}
 
       {t === "list" ? (
-        <TransactionList loading={!month.txsLoaded} txs={month.txs} ym={ym} now={now} refundIndex={refundIndex} onEdit={(tx) => setSheet({ type: "expense", tx })}
+        <TransactionList loading={!month.txsLoaded} txs={month.txs} inflows={inflows.list} ym={ym} now={now} refundIndex={refundIndex} onEdit={(tx) => setSheet({ type: "expense", tx })}
+          onEditInflow={(item) => setSheet({ type: "inflow", item })}
           onSearchAll={(query) => setSheet({ type: "search", state: { ...DEFAULT_SEARCH, query } })} />
       ) : booted && !month.txsLoaded ? <MonthSkeleton /> : t === "analysis" ? (
         <>

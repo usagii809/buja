@@ -2,19 +2,20 @@ import { useEffect, useState } from "react";
 import { CATEGORY_MAP, normalizeCategory } from "../../lib/categories";
 import { downloadCsv } from "../../lib/csv";
 import { formatKRW, formatShort } from "../../lib/format";
-import { isGift, isHousehold, type Transaction } from "../../lib/types";
+import { isGift, isHousehold, type Inflow, type Transaction } from "../../lib/types";
 import { Card } from "../../ui/controls";
 import { useFeedback } from "../../ui/feedback";
 import { SearchInput } from "../../ui/SearchInput";
-import { filterOptions, matchTx, type FilterKey } from "./filters";
+import { inflowTotal } from "../inflow/calc";
+import { filterOptions, matchInflow, matchTx, type FilterKey } from "./filters";
 import { mergedRefundIds, type RefundIndex } from "./refunds";
 import { SkeletonRows } from "../../ui/Loading";
-import { TxDayGroups } from "./TxRows";
+import { groupByDate, TxDayGroups, withInflows, type TxDayGroup } from "./TxRows";
 
 const PAGE = 15;
 const sum = (list: Transaction[]) => list.reduce((s, tx) => s + (Number(tx.amount) || 0), 0);
 
-export function TransactionList({ txs, ym, now, refundIndex, onEdit, onSearchAll, loading = false }: { txs: Transaction[]; ym: string; now: Date; refundIndex?: RefundIndex; onEdit: (tx: Transaction) => void; onSearchAll?: (query: string) => void; loading?: boolean }) {
+export function TransactionList({ txs, inflows, ym, now, refundIndex, onEdit, onEditInflow, onSearchAll, loading = false }: { txs: Transaction[]; inflows: Inflow[]; ym: string; now: Date; refundIndex?: RefundIndex; onEdit: (tx: Transaction) => void; onEditInflow: (item: Inflow) => void; onSearchAll?: (query: string) => void; loading?: boolean }) {
   const { toast } = useFeedback();
   const [filter, setFilter] = useState<FilterKey>("ALL");
   const [query, setQuery] = useState("");
@@ -25,33 +26,29 @@ export function TransactionList({ txs, ym, now, refundIndex, onEdit, onSearchAll
   // ✨ 이 달을 연 뒤에 새로 생긴 기록(내가 · 상대가 방금 적은 것)은 위에서 살짝 내려오며 반짝여요
   const [openedAt, setOpenedAt] = useState(() => Date.now());
   useEffect(() => setOpenedAt(Date.now()), [ym]);
-  const isFresh = (tx: Transaction) => {
+  const isFresh = (tx: { createdAt?: number }) => {
     const c = Number(tx.createdAt) || 0;
     return c > openedAt && Date.now() - c < 5000;
   };
 
   const filtered = txs.filter((tx) => matchTx(tx, filter, query));
+  const income = inflows.filter((x) => matchInflow(x, filter, query));
   const household = filtered.filter(isHousehold);
   const company = filtered.filter((tx) => tx.company);
   const gifts = filtered.filter(isGift);
 
-  // 날짜별 묶음 (이미 최신순 정렬)
-  const groups: { date: string; items: Transaction[] }[] = [];
-  filtered.forEach((tx) => {
-    const last = groups[groups.length - 1];
-    if (last && last.date === tx.date) last.items.push(tx);
-    else groups.push({ date: tx.date, items: [tx] });
-  });
+  // 날짜별 묶음 (이미 최신순 정렬) · 💵 들어온 돈도 같은 날짜에
+  const groups = withInflows(groupByDate(filtered), income);
 
   // 날짜 묶음이 중간에 잘리지 않게, 묶음 단위로 limit까지
-  const visible: typeof groups = [];
+  const visible: TxDayGroup[] = [];
   let shown = 0;
   for (const g of groups) {
     if (visible.length && shown >= limit) break;
     visible.push(g);
-    shown += g.items.length;
+    shown += g.items.length + (g.inflows?.length ?? 0);
   }
-  const hidden = filtered.length - shown;
+  const hidden = filtered.length + income.length - shown;
 
   const exportCompany = () => {
     const rows = [...company].sort((a, b) => a.date.localeCompare(b.date)).map((tx) => [
@@ -62,25 +59,28 @@ export function TransactionList({ txs, ym, now, refundIndex, onEdit, onSearchAll
     toast("영업활동비 파일을 저장했어요");
   };
 
-  // 첫 줄: 건수 · 합계 / 둘째 줄: 회사 돈 · 상품권 별도 (한 줄에 다 넣으면 뒤가 잘려서)
+  // 첫 줄: 쓴 돈 건수 · 합계 / 들어온 돈은 따로 한 줄 / 마지막 줄: 회사 돈 · 상품권 별도 (한 줄에 다 넣으면 뒤가 잘려서)
   let summary: string;
   const extras: string[] = [];
   if (filter === "COMPANY") summary = `${company.length}건 · 영업활동비 ${formatKRW(sum(company))}`;
+  else if (filter === "INFLOW") summary = `${income.length}건 · +${formatKRW(inflowTotal(income))}`;
   else if (filter === "GIFT") summary = `${gifts.length}건 · 상품권으로 ${formatKRW(sum(gifts))}`;
   else {
     // 같은 날 결제에 합친 환불은 건수에서 빼요 (목록에 따로 안 보여서)
-    summary = `${filtered.length - mergedRefundIds(filtered).size}건 · ${formatKRW(sum(household))}`;
+    summary = `쓴 돈 ${filtered.length - mergedRefundIds(filtered).size}건 · ${formatKRW(sum(household))}`;
     if (company.length) extras.push(`🏢 회사 돈 ${formatShort(sum(company))}`);
     if (gifts.length) extras.push(`🎁 상품권 ${formatShort(sum(gifts))}`);
   }
-  if (loading && txs.length === 0) { summary = "불러오는 중…"; extras.length = 0; }
+  const busy = loading && txs.length === 0;
+  if (busy) { summary = "불러오는 중…"; extras.length = 0; }
 
   return (
     <Card>
       <div className="flex items-center justify-between mb-3">
         <div className="min-w-0">
-          <h2 className="text-base font-bold text-toss-text">지출 내역</h2>
+          <h2 className="text-base font-bold text-toss-text">내역</h2>
           <p className="list-summary text-xs text-toss-sub mt-0.5 num">{summary}</p>
+          {!busy && filter !== "INFLOW" && income.length > 0 && <p className="list-inflow text-xs text-toss-sub num">들어온 돈 {income.length}건 · <span className="font-semibold text-toss-green">+{formatKRW(inflowTotal(income))}</span></p>}
           {extras.length > 0 && <p className="list-extras text-xs text-toss-sub num">{extras.join(" · ")} 별도</p>}
         </div>
         <button type="button" onClick={() => { setSearchOpen((o) => !o); if (searchOpen) setQuery(""); }} aria-label="검색"
@@ -104,7 +104,7 @@ export function TransactionList({ txs, ym, now, refundIndex, onEdit, onSearchAll
       <div className="flex gap-1.5 overflow-x-auto pb-2 -mx-1 px-1 mb-1">
         {filterOptions().map(([key, label]) => (
           <button key={key} type="button" onClick={() => setFilter(key)}
-            className={`filter-chip shrink-0 px-3 py-1.5 rounded-full text-sm font-semibold whitespace-nowrap transition ${filter === key ? (key === "COMPANY" ? "bg-indigo-500 text-white" : key === "GIFT" ? "bg-pink-500 text-white" : "bg-toss-blue text-white") : "bg-toss-bg text-toss-sub"}`}>
+            className={`filter-chip shrink-0 px-3 py-1.5 rounded-full text-sm font-semibold whitespace-nowrap transition ${filter === key ? (key === "COMPANY" ? "bg-indigo-500 text-white" : key === "GIFT" ? "bg-pink-500 text-white" : key === "INFLOW" ? "bg-toss-green text-white" : "bg-toss-blue text-white") : "bg-toss-bg text-toss-sub"}`}>
             {label}
           </button>
         ))}
@@ -117,14 +117,14 @@ export function TransactionList({ txs, ym, now, refundIndex, onEdit, onSearchAll
         </button>
       )}
 
-      {loading && txs.length === 0 ? (
+      {busy ? (
         <SkeletonRows n={4} />
       ) : groups.length === 0 ? (
         <div className="py-10 text-center">
-          <p className="text-base font-bold text-toss-text">{txs.length ? "조건에 맞는 기록이 없어요" : "아직 기록이 없어요"}</p>
-          <p className="text-sm text-toss-sub mt-1">{txs.length ? "다른 필터나 검색어로 찾아보세요" : "아래 버튼으로 첫 지출을 남겨보세요"}</p>
+          <p className="text-base font-bold text-toss-text">{txs.length || inflows.length ? "조건에 맞는 기록이 없어요" : "아직 기록이 없어요"}</p>
+          <p className="text-sm text-toss-sub mt-1">{txs.length || inflows.length ? "다른 필터나 검색어로 찾아보세요" : "아래 버튼으로 첫 지출을 남겨보세요"}</p>
         </div>
-      ) : <TxDayGroups groups={visible} now={now} refundIndex={refundIndex} onEdit={onEdit} isFresh={isFresh} />}
+      ) : <TxDayGroups groups={visible} now={now} refundIndex={refundIndex} onEdit={onEdit} onEditInflow={onEditInflow} isFresh={isFresh} />}
 
       {hidden > 0 && (
         <button type="button" onClick={() => setLimit((l) => l + 20)}

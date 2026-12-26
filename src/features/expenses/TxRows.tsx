@@ -3,7 +3,8 @@ import { CATEGORY_MAP, categoryColor, normalizeCategory, normalizeSpender } from
 import { SUPPORT_PERCENT, isSupported } from "../../lib/support";
 import { formatDateHeader } from "../../lib/dates";
 import { formatKRW, formatShort, moneyTone } from "../../lib/format";
-import { isGift, isHousehold, isRefund, type Spender, type Transaction } from "../../lib/types";
+import { isGift, isHousehold, isRefund, type Inflow, type Spender, type Transaction } from "../../lib/types";
+import { normalizeInflowPerson } from "../inflow/calc";
 import { mergedRefundIds, refundStatus, type RefundIndex } from "./refunds";
 
 const SPENDER_BADGE: Record<Spender, string> = {
@@ -13,7 +14,7 @@ const SPENDER_BADGE: Record<Spender, string> = {
 };
 const sum = (list: Transaction[]) => list.reduce((s, tx) => s + (Number(tx.amount) || 0), 0);
 
-export interface TxDayGroup { date: string; items: Transaction[] }
+export interface TxDayGroup { date: string; items: Transaction[]; inflows?: Inflow[] }
 
 /** 날짜 내림차순으로 정렬된 기록을 날짜별로 묶어요 */
 export function groupByDate(txs: Transaction[]): TxDayGroup[] {
@@ -26,9 +27,22 @@ export function groupByDate(txs: Transaction[]): TxDayGroup[] {
   return groups;
 }
 
-export function TxDayGroups({ groups, now, refundIndex, onEdit, isFresh, showDate = true }: {
+/** 💵 들어온 돈을 같은 날짜 묶음에 넣어요 (지출이 없는 날은 새 묶음 · 날짜 내림차순) */
+export function withInflows(groups: TxDayGroup[], inflows: Inflow[]): TxDayGroup[] {
+  if (!inflows.length) return groups;
+  const byDate = new Map(groups.map((g) => [g.date, { ...g }]));
+  for (const x of inflows) {
+    const g = byDate.get(x.date) ?? { date: x.date, items: [] };
+    g.inflows = [...(g.inflows ?? []), x];
+    byDate.set(x.date, g);
+  }
+  return [...byDate.values()].sort((a, b) => b.date.localeCompare(a.date));
+}
+
+export function TxDayGroups({ groups, now, refundIndex, onEdit, onEditInflow, isFresh, showDate = true }: {
   groups: TxDayGroup[]; now: Date; refundIndex?: RefundIndex; onEdit: (tx: Transaction) => void;
-  isFresh?: (tx: Transaction) => boolean; showDate?: boolean;
+  onEditInflow?: (item: Inflow) => void;
+  isFresh?: (x: { createdAt?: number }) => boolean; showDate?: boolean;
 }) {
   return <>{groups.map((g) => {
         const dayHousehold = sum(g.items.filter(isHousehold));
@@ -51,6 +65,20 @@ export function TxDayGroups({ groups, now, refundIndex, onEdit, isFresh, showDat
               </span>
             </div>}
             <div className="divide-y divide-toss-border/70">
+              {/* 날짜 옆 합계는 쓴 돈만 · 들어온 돈은 줄에서만 */}
+              {g.inflows?.map((x) => {
+                const who = normalizeInflowPerson(x.who);
+                return (
+                  <button key={x.id} type="button" onClick={() => onEditInflow?.(x)}
+                    className={`inflow-day-row w-full text-left py-3 px-2 -mx-2 flex items-center justify-between gap-3 rounded-xl hover:bg-toss-bg active:bg-toss-bg transition ${isFresh?.(x) ? "animate-row-in" : ""}`}>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-base font-bold text-toss-text truncate">{x.memo || "들어온 돈"}</p>
+                      <div className="flex items-center mt-0.5"><span className={`px-1.5 py-0.5 rounded text-xs font-bold ${SPENDER_BADGE[who]}`}>{who}</span></div>
+                    </div>
+                    <span className="shrink-0 text-base font-bold num text-toss-green">+{formatKRW(Number(x.amount) || 0)}</span>
+                  </button>
+                );
+              })}
               {rows.map((tx) => {
                 const cat = CATEGORY_MAP[normalizeCategory(tx.category)];
                 const sp = normalizeSpender(tx.spender);

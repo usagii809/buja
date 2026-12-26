@@ -141,7 +141,7 @@ async def main():
             await tab("list")
             s = await pg.locator(".list-summary").inner_text()
             o = await pg.evaluate(ORACLE_JS, ym)
-            m = re.match(r"(\d+)건 · ([\d,]+)원", s)
+            m = re.match(r"쓴 돈 (\d+)건 · ([\d,]+)원", s)
             if not m: bad(f"[{label}] 내역 머리를 못 읽었어요", s); return
             n, amt = int(m.group(1)), int(m.group(2).replace(",", ""))
             (ok if (n, amt) == (o["n"], o["household"]) else bad)(f"[{label}] 내역 머리 '○건 · ○원' = 직접 센 값", f"화면 {n}건 {amt:,} · 기록 {o['n']}건 {o['household']:,}")

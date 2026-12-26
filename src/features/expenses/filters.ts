@@ -1,7 +1,8 @@
 import { CATEGORY_MAP, GROUPS, normalizeCategory, normalizeSpender, type GroupKey } from "../../lib/categories";
-import { isGift, isHousehold, type Transaction } from "../../lib/types";
+import { isGift, isHousehold, type Inflow, type Transaction } from "../../lib/types";
+import { normalizeInflowPerson } from "../inflow/calc";
 
-export type FilterKey = "ALL" | "태형" | "경은" | "공동" | "COMPANY" | "GIFT" | GroupKey | "AUTO";
+export type FilterKey = "ALL" | "태형" | "경은" | "공동" | "INFLOW" | "COMPANY" | "GIFT" | GroupKey | "AUTO";
 
 /** 내역 필터 (묶음 이름을 바꾸거나 묶음을 추가하면 따라가요) */
 export const filterOptions = (): [FilterKey, string][] => [
@@ -9,6 +10,7 @@ export const filterOptions = (): [FilterKey, string][] => [
   ["태형", "태형"],
   ["경은", "경은"],
   ["공동", "공동"],
+  ["INFLOW", "💵 들어온 돈"],
   ["COMPANY", "🏢 회사 돈"],
   ["GIFT", "🎁 상품권"],
   ...GROUPS.map((g): [FilterKey, string] => [g.key, g.filterLabel]),
@@ -22,6 +24,7 @@ export function matchTx(tx: Transaction, key: FilterKey, query = ""): boolean {
   switch (key) {
     case "ALL": ok = true; break;
     case "태형": case "경은": case "공동": ok = normalizeSpender(tx.spender) === key; break;
+    case "INFLOW": ok = false; break; // 지출 기록이 아니에요 (matchInflow)
     case "COMPANY": ok = !!tx.company; break;
     case "GIFT": ok = isGift(tx); break;
     case "AUTO": ok = !!tx.auto; break;
@@ -32,4 +35,10 @@ export function matchTx(tx: Transaction, key: FilterKey, query = ""): boolean {
   const q = query.trim().toLowerCase();
   if (!q) return true;
   return `${tx.memo || ""} ${tx.items || ""} ${cat.label}`.toLowerCase().includes(q);
+}
+
+/** 💵 들어온 돈: 전체 · 받은 사람 · 들어온 돈 필터에만 나와요 */
+export function matchInflow(x: Inflow, key: FilterKey, query = ""): boolean {
+  if (key !== "ALL" && key !== "INFLOW" && key !== normalizeInflowPerson(x.who)) return false;
+  return `${x.memo || ""} 들어온 돈`.toLowerCase().includes(query.trim().toLowerCase());
 }

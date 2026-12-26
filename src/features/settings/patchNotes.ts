@@ -19,6 +19,13 @@ export const PATCH_KIND_LABEL: Record<PatchKind, string> = { add: "추가", chan
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.2.156", date: "2026-12-26", title: "💵 내역에서 들어온 돈 보기",
+    items: [
+      { kind: "add", text: "내역에서 쓴 돈과 들어온 돈을 날짜순으로 같이 볼 수 있어요" },
+      { kind: "add", text: "'💵 들어온 돈'을 누르면 들어온 돈만 모아 봐요" }
+    ]
+  },
+  {
     version: "3.2.153", date: "2026-12-24", title: "🧾 항목 나눠 적기",
     items: [
       { kind: "add", text: "한 번 결제한 금액을 식재료 · 소모품처럼 여러 항목으로 나눠 적을 수 있어요" }

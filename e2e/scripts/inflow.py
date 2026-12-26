@@ -91,6 +91,25 @@ async def run(width, scheme):
             undo = pg.get_by_role("button", name="되돌리기")
             if await undo.count(): await undo.first.click(); await pg.wait_for_timeout(700)
             log(f"[{tag}] 되돌리기", await pg.locator(".inflow-line").count() == 1)
+            # 📋 내역 탭 (v3.2.156): 지출과 같이 · 초록 + · 합계 따로 · 필터 · 눌러서 고치기
+            await tab("list")
+            day = pg.locator(".inflow-day-row"); chip = lambda n: pg.locator(".filter-chip", has_text=n).first
+            t = await day.first.inner_text() if await day.count() else ""
+            s = await pg.locator(".list-summary").inner_text(); li = pg.locator(".list-inflow")
+            log(f"[{tag}] 내역에 들어온 돈 줄 · 합계 따로", await day.count() == 1 and "+300,000원" in t and s.startswith("쓴 돈") and "1건 · +300,000원" in await li.inner_text(), t.replace("\n", " / ") + " | " + s)
+            await pg.screenshot(path=os.path.join(OUT, f"{tag}_inflow_tab.png"))
+            seen = []
+            for n in ["태형", "경은", "공동", "들어온 돈", "회사 돈"]:
+                await chip(n).click(); await pg.wait_for_timeout(200)
+                seen.append((await day.count(), await pg.locator(".tx-row").count()))
+            log(f"[{tag}] 필터: 받은 사람 · 들어온 돈에만", [x[0] for x in seen] == [1, 0, 0, 1, 0] and seen[3][1] == 0, str(seen))
+            await chip("들어온 돈").click(); await pg.wait_for_timeout(200)
+            await pg.screenshot(path=os.path.join(OUT, f"{tag}_inflow_tab_only.png"))
+            await day.first.click(); await pg.wait_for_timeout(450)
+            log(f"[{tag}] 내역 줄 → 고치는 창", await pg.input_value("#inflowMemo") == "연말 보너스")
+            await pg.keyboard.press("Escape"); await pg.wait_for_timeout(400)
+            log(f"[{tag}] 닫으면 내역 그대로", await dlg.count() == 0 and await day.count() == 1)
+            await tab("home")
             # 다른 달 날짜로 적으면 그 달로 이동
             await pg.get_by_role("button", name="지출 기록").click(); await pg.wait_for_timeout(450)
             await dlg.get_by_role("button", name="들어온 돈", exact=True).click(); await pg.wait_for_timeout(300)

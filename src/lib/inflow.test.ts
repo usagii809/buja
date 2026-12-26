@@ -1,4 +1,6 @@
 // 💵 들어온 돈 (보너스 · 성과급 · v3.2.123): 그 달 가용 예산에 더하고, 저축률은 기본 수입 + 들어온 돈 기준
+import { matchInflow } from "../features/expenses/filters";
+import { withInflows } from "../features/expenses/TxRows";
 import { describe, expect, it } from "vitest";
 import { computeAllowance, computeSummary } from "../features/budget/calc";
 import { inflowByPerson, inflowTotal, normalizeInflowPerson } from "../features/inflow/calc";
@@ -101,5 +103,19 @@ describe("💵 예상 저축액 · 저축률 (기본 수입 + 들어온 돈)", (
     const nov = y.months.find((m) => m.ym === "2026-11")!;
     expect(nov.saved).toBe(4500000 - 1000000 - 400000);
     expect(nov.planned).toBe(2400000);
+  });
+});
+
+describe("내역 탭에 들어온 돈 같이 보기 (v3.2.156)", () => {
+  const inc = (id: string, date: string, who: "태형" | "경은", memo = "") => ({ id, date, yearMonth: date.slice(0, 7), amount: 1000, who, memo });
+  const a = inc("a", "2026-12-25", "태형", "용돈"), b = inc("b", "2026-12-20", "경은");
+  it("같은 날은 한 묶음 · 지출 없는 날은 새 묶음 · 최신순", () => {
+    const g = withInflows([{ date: "2026-12-24", items: [] }, { date: "2026-12-20", items: [] }], [a, b]);
+    expect(g.map((x) => [x.date, x.inflows?.length ?? 0])).toEqual([["2026-12-25", 1], ["2026-12-24", 0], ["2026-12-20", 1]]);
+  });
+  it("전체 · 받은 사람 · 들어온 돈 필터에만", () => {
+    const keys = ["ALL", "INFLOW", "태형", "경은", "공동", "COMPANY", "GIFT", "FOOD", "AUTO"] as const;
+    expect(keys.filter((k) => matchInflow(a, k))).toEqual(["ALL", "INFLOW", "태형"]);
+    expect([matchInflow(a, "ALL", "용돈"), matchInflow(b, "ALL", "용돈"), matchInflow(b, "ALL", "들어온")]).toEqual([true, false, true]);
   });
 });
