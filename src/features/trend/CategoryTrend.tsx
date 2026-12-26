@@ -130,7 +130,7 @@ export function CategoryTrendSheet({ catKey, prevTxs, realFrom, onOpenList, onGo
   const cat = CATEGORY_MAP[catKey];
   return (
     <Sheet title={cat?.label ?? "항목별 흐름"} onClose={onClose}>
-      <div className="cat-trend-sheet space-y-6">
+      <div className="cat-trend-sheet space-y-6 pb-6">
         <MonthPace key={`p${d.period.key}`} catKey={catKey} prevTxs={prevTxs} onOpenList={onOpenList} {...d} />
         <Monthly key={`m${d.period.key}`} catKey={catKey} prevTxs={prevTxs} realFrom={realFrom} onOpenList={onOpenList} onGoMonth={onGoMonth} {...d} />
       </div>
@@ -244,9 +244,16 @@ function Monthly({ catKey, period, txs, recentTxs, prevTxs, pendingBefore, today
     : onGoMonth(sel.ym);
   return (
     <section className="cat-monthly pt-5 border-t border-toss-border">
-      <div className="flex items-baseline justify-between mb-2">
-        <h3 className="text-sm font-bold text-toss-text">달별</h3>
-        {avg !== null && <span className="cat-avg text-xs text-toss-sub num">월 평균 <b className="text-toss-text">{formatShort(avg)}</b></span>}
+      <div className="flex items-center justify-between gap-2 min-h-9 mb-2">
+        <div className="flex items-baseline gap-2 min-w-0">
+          <h3 className="text-sm font-bold text-toss-text">달별</h3>
+          {avg !== null && <span className="cat-avg text-xs text-toss-sub num">월 평균 <b className="text-toss-text">{formatShort(avg)}</b></span>}
+        </div>
+        {sel.total !== 0 && (
+          <button type="button" onClick={open} className="monthly-open shrink-0 px-3 py-2 rounded-xl bg-toss-blue/10 text-[13px] font-bold text-toss-blue num active:scale-95 transition">
+            {sel.m}월 {real ? "내역 보기 ›" : "내역 →"}
+          </button>
+        )}
       </div>
       <Plot name="monthly" n={n} center max={max} min={min} onPick={(i) => setPicked(list[i].ym)} label={`달별 ${list.map((x) => `${x.m}월 ${formatKRW(x.total)}`).join(" · ")}`}>
         {(x, y) => {
@@ -266,19 +273,12 @@ function Monthly({ catKey, period, txs, recentTxs, prevTxs, pendingBefore, today
           </>;
         }}
       </Plot>
-      <div className="flex items-center justify-between gap-2 mt-2">
-        <p className="monthly-readout text-xs text-toss-sub num" aria-live="polite">
-          <b className="text-toss-text">{sel.ym.slice(0, 4) !== ym.slice(0, 4) ? `${sel.ym.slice(0, 4)}년 ` : ""}{sel.m}월</b> {formatKRW(sel.total)}
-          {sel.state === "done" && avg !== null && sel.total !== avg && ` · 평균보다 ${formatShort(Math.abs(sel.total - avg))} ${sel.total > avg ? "많이" : "적게"}`}
-          {sel.state === "partial" && ` · ${Number(firstRecord!.slice(8, 10))}일부터 기록`}
-          {sel.state === "live" && " · 진행 중"}
-        </p>
-        {sel.total !== 0 && (
-          <button type="button" onClick={open} className="monthly-open shrink-0 px-2.5 py-1 rounded-lg bg-toss-bg text-xs font-bold text-toss-blue active:scale-95 transition">
-            {real ? "내역 보기 ›" : "그 달 내역 →"}
-          </button>
-        )}
-      </div>
+      <p className="monthly-readout mt-2 text-xs text-toss-sub num" aria-live="polite">
+        <b className="text-toss-text">{sel.ym.slice(0, 4) !== ym.slice(0, 4) ? `${sel.ym.slice(0, 4)}년 ` : ""}{sel.m}월</b> {formatKRW(sel.total)}
+        {sel.state === "done" && avg !== null && sel.total !== avg && ` · 평균보다 ${formatShort(Math.abs(sel.total - avg))} ${sel.total > avg ? "많이" : "적게"}`}
+        {sel.state === "partial" && ` · ${Number(firstRecord!.slice(8, 10))}일부터 기록`}
+        {sel.state === "live" && " · 진행 중"}
+      </p>
     </section>
   );
 }

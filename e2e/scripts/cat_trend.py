@@ -110,7 +110,7 @@ async def run(p, width, scheme, now, first, months, tag):
             await pg.mouse.click(bb["x"] + bb["width"] * (old_i + 0.5) / len(months), bb["y"] + bb["height"] / 2); await pg.wait_for_timeout(200)
             old = await pg.locator(".monthly-open").inner_text()
             await pg.locator(".monthly-open").click(); await pg.wait_for_timeout(900)
-            log(f"{t} 오래된 달은 그 달 내역 탭으로", "그 달 내역" in old and await pg.locator(".cat-trend-sheet").count() == 0 and f"{int(months[old_i][5:])}월" in await pg.locator("[data-pane=cur]").inner_text())
+            log(f"{t} 오래된 달은 그 달 내역 탭으로", old.endswith("내역 →") and await pg.locator(".cat-trend-sheet").count() == 0 and f"{int(months[old_i][5:])}월" in await pg.locator("[data-pane=cur]").inner_text())
         body = await pg.locator("body").inner_text()
         w = await pg.evaluate("document.documentElement.scrollWidth - innerWidth")
         log(f"{t} 가로 넘침 · NaN 없음", w <= 1 and "NaN" not in body and "undefined" not in body)

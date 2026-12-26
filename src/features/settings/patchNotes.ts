@@ -19,6 +19,12 @@ export const PATCH_KIND_LABEL: Record<PatchKind, string> = { add: "추가", chan
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.2.160", date: "2026-12-26",
+    items: [
+      { kind: "change", text: "항목별 흐름의 '내역 보기'를 잘 보이게 '달별' 옆으로 옮겼어요" }
+    ]
+  },
+  {
     version: "3.2.158", date: "2026-12-26", title: "📈 항목별 흐름",
     items: [
       { kind: "add", text: "분석 › 흐름에서 항목마다 달별 흐름을 꺾은선으로 볼 수 있어요" },
