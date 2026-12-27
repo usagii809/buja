@@ -71,7 +71,7 @@ jobs:
         run: |
           python3 e2e/scripts/support.py 2>&1 | tee support.log
           ! grep -q "❌" support.log
-      - name: brief.py · 💳 전체 쓴 돈 · 🗓️ 남은 날 하루 · 📮 주간 · 월간 보고서
+      - name: brief.py · 💳 전체 쓴 돈 · 📮 주간 · 월간 보고서
         if: ${{ !cancelled() }}
         run: |
           python3 e2e/scripts/brief.py 2>&1 | tee brief.log

@@ -9,7 +9,7 @@ import { setPref, usePref } from "../../lib/prefs";
 import type { Inflow, Transaction } from "../../lib/types";
 import { inflowByPerson } from "../inflow/calc";
 import { Card, ProgressBar, Segmented } from "../../ui/controls";
-import { computeAllowance, remainingDaily, type Allowance, type AvailableMode, type Summary } from "./calc";
+import { computeAllowance, type Allowance, type AvailableMode, type Summary } from "./calc";
 
 const TITLES: Record<AvailableMode, string> = { day: "하루 가용 예산", week: "이번 주 가용 예산", month: "이번 달 가용 예산" };
 
@@ -48,12 +48,6 @@ export function AllowanceCard({ budget, s, period, txs, inflows = [], support = 
   const all = computeAllowance(s.paceBudget, txs, period, effective, (t) => inAllowance(normalizeCategory(t.category)));
   const outsideSpent = s.totalVariableSpent - s.paceSpent;
   const food = computeAllowance(foodBudget, txs, period, effective, isFood);
-  // 🗓️ 남은 날 하루: 하루 기준은 한 달 내내 같아서, 지금까지 쓴 돈을 반영한 금액을 따로 (v3.2.169)
-  const todayOf = (monthBudget: number, pick: (t: Transaction) => boolean) => computeAllowance(monthBudget, txs, period, "day", pick).spent;
-  const rests = [
-    { label: "지출", r: remainingDaily(all, todayOf(s.paceBudget, (t) => inAllowance(normalizeCategory(t.category))), period) },
-    { label: plainName(foodGroupLabel()), r: remainingDaily(food, todayOf(foodBudget, isFood), period) }
-  ].filter((x): x is { label: string; r: NonNullable<typeof x.r> } => !!x.r);
   const segmented = !isPast && <Segmented<AvailableMode> options={[["day", "하루"], ["week", "이번 주"], ["month", "이번 달"]]} value={mode} onChange={changeMode} />;
   return (
     <Card>
@@ -69,20 +63,6 @@ export function AllowanceCard({ budget, s, period, txs, inflows = [], support = 
         <AllowanceBox title={foodGroupLabel()} a={food} mode={effective} period={period} help={help === "food"} onHelp={() => toggleHelp("food")} blue
           onOpen={onOpenAllowance && (() => onOpenAllowance("food", { from: food.from, to: food.to }, `${scopeWord(effective, period)} ${plainName(foodGroupLabel())}`, rangeLabel(food, period)))} />
       </div>
-
-      {/* 🗓️ 남은 날 하루에 얼마까지 (이미 넘었으면 얼마 넘었는지 · v3.2.169) */}
-      {rests.length > 0 && (
-        <div className="rest-daily mt-3 px-3 py-2.5 rounded-xl bg-toss-blueLight/80 space-y-1">
-          {rests.map(({ label, r }) => (
-            <p key={label} className="flex items-center justify-between gap-2 text-sm">
-              <span className="text-toss-text whitespace-nowrap">{r.over > 0 ? `${label} 예산` : r.days > 1 ? `남은 ${r.days}일 하루 ${label}` : `오늘 하루 ${label}`}</span>
-              {r.over > 0
-                ? <b className="num text-toss-red whitespace-nowrap">{formatKRW(r.over)} 넘었어요</b>
-                : <b className="num text-toss-text whitespace-nowrap">{formatKRW(r.daily)}</b>}
-            </p>
-          ))}
-        </div>
-      )}
 
       {/* 💵 이 달 들어온 돈 (보너스 · 성과급): 💸 지출 칸 예산에 더했어요 (v3.2.123) */}
       {s.inflow > 0 && (

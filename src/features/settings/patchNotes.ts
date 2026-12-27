@@ -19,6 +19,10 @@ export const PATCH_KIND_LABEL: Record<PatchKind, string> = { add: "추가", chan
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.2.172", date: "2026-12-27",
+    items: [{ kind: "remove", text: "홈에서 남은 날 하루에 얼마까지 쓰면 되는지 보여주던 칸을 뺐어요" }]
+  },
+  {
     version: "3.2.171", date: "2026-12-27",
     items: [{ kind: "add", text: "항목별 예산에서 회사 돈 · 상품권으로 쓴 금액도 막대 뒤에 옅게 보여요. 누르면 그 기록이 나와요" }]
   },

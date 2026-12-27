@@ -1,6 +1,6 @@
-// 📮 주간 · 월간 보고서 · 💳 전체 쓴 돈 · 🗓️ 남은 날 하루 · 예약 알림 (v3.2.169)
+// 📮 주간 · 월간 보고서 · 💳 전체 쓴 돈 · 예약 알림 (v3.2.169)
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { computeAllowance, computeSummary, extraPick, extraSpentOf, remainingDaily, totalSpentOf } from "../features/budget/calc";
+import { computeSummary, extraPick, extraSpentOf, totalSpentOf } from "../features/budget/calc";
 import { totalParts } from "../features/budget/TotalSheet";
 import { briefPick, briefPushes, lastWeekKey, mondayOf, monthBrief, parseBriefId, weekBrief, type BriefSource } from "../features/brief/calc";
 import { ZERO_BUDGET, type Budget } from "./categories";
@@ -15,22 +15,6 @@ const tx = (date: string, category: string, amount: number, extra: Partial<Trans
 const budget: Budget = { ...ZERO_BUDGET, income: 5000000, fixedLoan: 1000000, fixedMaintenance: 200000, foodDining: 310000, foodIngredients: 310000, livingOther: 310000 };
 const src = (txs: Transaction[], o: Partial<BriefSource> = {}): BriefSource =>
   ({ txs, budgetOfMonth: () => budget, extraOf: () => 0, inflowOf: () => 0, pendingOf: () => 0, firstRecord: "2026-11-01", ...o });
-
-describe("🗓️ 남은 날 하루", () => {
-  const p = getPeriodInfo("2026-12", new Date(2026, 11, 27));
-  const calc = (txs: Transaction[], monthBudget = 930000) => remainingDaily(computeAllowance(monthBudget, txs, p, "month"), computeAllowance(monthBudget, txs, p, "day").spent, p);
-  it("(예산 − 어제까지 쓴 돈) ÷ 오늘까지 넣은 남은 날", () => {
-    expect(calc([tx("2026-12-05", "foodDining", 800000), tx("2026-12-27", "foodDining", 12000)])).toEqual({ days: 5, daily: 26000, over: 0 });
-  });
-  it("이미 넘었으면 넘은 돈", () => {
-    expect(calc([tx("2026-12-05", "foodDining", 930000), tx("2026-12-27", "foodDining", 12000)])).toEqual({ days: 5, daily: 0, over: 12000 });
-  });
-  it("예산이 없거나 지난 달이면 없음", () => {
-    expect(calc([], 0)).toBeNull();
-    const past = getPeriodInfo("2026-11", new Date(2026, 11, 27));
-    expect(remainingDaily({ monthBudget: 1000, monthSpent: 0 }, 0, past)).toBeNull();
-  });
-});
 
 describe("💳 전체 쓴 돈", () => {
   it("회사 돈 · 상품권 · 자기계발 지원도 더해요 (내 부담은 항목에만)", () => {

@@ -209,18 +209,6 @@ export function computeAllowance(monthBudget: number, txs: Transaction[], period
   return { ...base, days, limit, spent, diff: limit - spent, from, to };
 }
 
-/**
- * 🗓️ 남은 날 하루에 쓸 수 있는 돈 = (이 달 예산 − 오늘 전까지 쓴 돈) ÷ 오늘까지 넣은 남은 날 (100원 단위 내림 · v3.2.169)
- * 하루 기준(예산 ÷ 일수)은 한 달 내내 같아서, 이미 넘은 달에도 '덜 썼어요'로만 보였어요.
- * - 오늘 쓴 돈은 안 빼요 (그래야 오늘 쓴 돈과 바로 견줄 수 있어요)
- * - over: 이미 예산을 넘었으면 넘은 돈 (오늘 쓴 돈까지)
- */
-export function remainingDaily(a: Pick<Allowance, "monthBudget" | "monthSpent">, todaySpent: number, period: PeriodInfo): { days: number; daily: number; over: number } | null {
-  if (period.state !== "current" || a.monthBudget <= 0) return null;
-  const left = a.monthBudget - (a.monthSpent - todaySpent);
-  return { days: period.daysLeft, daily: Math.floor(Math.max(0, left) / period.daysLeft / 100) * 100, over: Math.max(0, a.monthSpent - a.monthBudget) };
-}
-
 /** 💳 그 달 전체 쓴 돈 = 변동지출(경조사비까지) + 고정지출(대출금 · 관리비 · 정기 결제 · 이번 달은 아직 안 나간 것까지) (v3.2.169) */
 export const totalSpentOf = (s: Pick<Summary, "fixedTotal" | "totalVariableSpent">) => s.fixedTotal + s.totalVariableSpent;
 

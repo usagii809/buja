@@ -1,6 +1,6 @@
 import asyncio, os, re, sys
 from playwright.async_api import async_playwright
-# 💳 전체 쓴 돈 도넛 · 🗓️ 남은 날 하루 · 📮 주간 · 월간 보고서 (v3.2.169 · 시계 2026-12-27 일요일)
+# 💳 전체 쓴 돈 도넛 · 📮 주간 · 월간 보고서 (v3.2.169 · 시계 2026-12-27 일요일)
 URL = os.environ.get("BUJA_URL", "http://localhost:4173/")
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "out")
 os.makedirs(OUT, exist_ok=True)
@@ -45,10 +45,9 @@ async def run(width, scheme):
             await pg.evaluate(SEED)
             await pg.evaluate("s=>{const S=window.__store,B='ledgers/shared_household/';S.set(B+'profiles/u1',{name:'태형',prefs:{theme:s}});window.__fire()}", scheme)
             await pg.wait_for_timeout(700)
-            # 🗓️ 남은 날 하루: (1,400,000 − 1,258,000) ÷ 5 = 28,400 / 식비 (900,000 − 768,000) ÷ 5 = 26,400
-            t = await pg.locator(".rest-daily").inner_text()
-            log(f"[{tag}] 남은 5일 하루 지출 · 식비", "28,400원" in t and "26,400원" in t and "남은 5일" in t, t.replace("\n", " "))
-            await pg.locator(".rest-daily").scroll_into_view_if_needed(); await shot("rest_daily")
+            # 홈 '남은 ○일 하루' 칸은 뺐어요 (v3.2.172)
+            log(f"[{tag}] 홈에 남은 날 하루 칸 없음", await pg.locator(".rest-daily").count() == 0 and not re.search(r"남은 \d+일 하루", await pg.locator("body").inner_text()))
+            await pg.get_by_role("button", name="예산 설정").first.evaluate("e=>e.scrollIntoView({block:'center'})"); await shot("home_allowance")
             # 💳 내역 탭 전체 쓴 돈 = 쓴 돈 + 대출금 · 관리비 + 아직 안 나간 정기 결제
             await tab("list")
             listed = won((await pg.locator(".list-summary").inner_text()).split("·")[1]); total = won((await pg.locator(".list-total").inner_text()).split("쓴 돈")[1])
@@ -119,14 +118,7 @@ add('xc',12000,{company:true});add('xg',30000,{gift:true});add('xs',30000,{fullP
             await dlg.locator(".brief-row").first.click(); await pg.wait_for_timeout(500)
             log(f"[{tag}] 많이 쓴 곳 = 내역 합계", "124,000원" in await dlg.locator(".tx-list-summary").inner_text())
             await pg.keyboard.press("Escape"); await pg.wait_for_timeout(300); await pg.keyboard.press("Escape"); await pg.wait_for_timeout(400)
-            # 예산을 넘으면
             await tab("home")
-            await pg.evaluate("()=>{const S=window.__store,B='ledgers/shared_household/';S.set(B+'transactions/over',{date:'2026-12-20',yearMonth:'2026-12',category:'foodDining',amount:500000,spender:'공동',createdAt:2,createdBy:'u1'});window.__fire()}"); await pg.wait_for_timeout(500)
-            if await pg.locator(".rest-daily").count() == 0:
-                await pg.get_by_role("button", name=re.compile("다음 달")).first.click(); await pg.wait_for_timeout(600)
-            t = await pg.locator(".rest-daily").inner_text()
-            log(f"[{tag}] 넘으면 넘은 돈", "지출 예산" in t and "370,000원 넘었어요" in t and "380,000원 넘었어요" in t, t.replace("\n", " "))
-            await pg.locator(".rest-daily").scroll_into_view_if_needed(); await shot("rest_over")
             log(f"[{tag}] 이상한 글자 · 가로 넘침 없음", await wide() <= 1 and not re.search(r"NaN|undefined", await pg.locator("body").inner_text()))
         except Exception as e:
             await shot("brief_fail"); log(f"[{tag}] 끝까지", False, repr(e)[:300])
