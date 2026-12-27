@@ -7,6 +7,7 @@ import { BriefSheet } from "../features/brief/BriefSheet";
 import { briefPick, lastWeekKey } from "../features/brief/calc";
 import { BudgetSheet } from "../features/budget/BudgetSheet";
 import type { Summary } from "../features/budget/calc";
+import { extraSpentOf } from "../features/budget/calc";
 import { TotalSheet } from "../features/budget/TotalSheet";
 import { spendAverage } from "../features/budget/suggest";
 import { ExpenseSheet } from "../features/expenses/ExpenseSheet";
@@ -30,7 +31,7 @@ import { YearSheet } from "../features/yearly/YearSheet";
 import { normalizeCategory, normalizeSpender, type CategoryKey } from "../lib/categories";
 import { shiftMonth, type PeriodInfo } from "../lib/dates";
 import { isSupported } from "../lib/support";
-import { isHousehold, isVariable, type Inflow, type Profile, type Transaction } from "../lib/types";
+import { isGift, isHousehold, isVariable, type Inflow, type Profile, type Transaction } from "../lib/types";
 import { SheetExitContext, SheetNavContext } from "../ui/Sheet";
 import { SheetLayers } from "../ui/SheetLayers";
 import type { useBriefs } from "./useBriefs";
@@ -90,7 +91,13 @@ export function Sheets({ nav, user, me, now, today, ym, setYm, period, month, sh
       onOpenList={(t) => openOver({ type: "txlist", ym, ...t })} onGoMonth={onGoMonth} onClose={closeSheet} />
   )}
   {view.type === "total" && (
-    <TotalSheet budget={month.budget} s={summary} period={period} onClose={closeSheet}
+    <TotalSheet budget={month.budget} s={summary} extra={extraSpentOf(month.txs, refundIndex.totals)} period={period} onClose={closeSheet}
+      onOpenExtra={(key, label) => {
+        const base = { type: "txlist" as const, ym, title: label, subtitle: `${period.m}월` };
+        if (key === "extraSupport") return openOver({ ...base, support: true });
+        const pick = key === "extraCompany" ? (t: Transaction) => !!t.company : isGift;
+        openOver({ ...base, txs: month.txs.filter(pick), pick });
+      }}
       onOpenCategory={(key, label) => openOver({ type: "txlist", ym, title: label, categories: [key], range: { from: 1, to: 31 }, subtitle: `${period.m}월` })}
       onOpenRecurring={() => openOver({ type: "recurring" })} onOpenBudget={() => openOver({ type: "budget" })} />
   )}

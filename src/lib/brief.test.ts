@@ -1,6 +1,6 @@
 // 📮 주간 · 월간 보고서 · 💳 전체 쓴 돈 · 🗓️ 남은 날 하루 · 예약 알림 (v3.2.169)
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { computeAllowance, computeSummary, remainingDaily, totalSpentOf } from "../features/budget/calc";
+import { computeAllowance, computeSummary, extraSpentOf, remainingDaily, totalSpentOf } from "../features/budget/calc";
 import { totalParts } from "../features/budget/TotalSheet";
 import { briefPick, briefPushes, lastWeekKey, mondayOf, monthBrief, parseBriefId, weekBrief, type BriefSource } from "../features/brief/calc";
 import { ZERO_BUDGET, type Budget } from "./categories";
@@ -14,7 +14,7 @@ const tx = (date: string, category: string, amount: number, extra: Partial<Trans
   ({ id: `t${n++}`, date, yearMonth: date.slice(0, 7), category, amount, spender: "공동", ...extra }) as Transaction;
 const budget: Budget = { ...ZERO_BUDGET, income: 5000000, fixedLoan: 1000000, fixedMaintenance: 200000, foodDining: 310000, foodIngredients: 310000, livingOther: 310000 };
 const src = (txs: Transaction[], o: Partial<BriefSource> = {}): BriefSource =>
-  ({ txs, budgetOfMonth: () => budget, inflowOf: () => 0, pendingOf: () => 0, firstRecord: "2026-11-01", ...o });
+  ({ txs, budgetOfMonth: () => budget, extraOf: () => 0, inflowOf: () => 0, pendingOf: () => 0, firstRecord: "2026-11-01", ...o });
 
 describe("🗓️ 남은 날 하루", () => {
   const p = getPeriodInfo("2026-12", new Date(2026, 11, 27));
@@ -33,6 +33,13 @@ describe("🗓️ 남은 날 하루", () => {
 });
 
 describe("💳 전체 쓴 돈", () => {
+  it("회사 돈 · 상품권 · 자기계발 지원도 더해요 (내 부담은 항목에만)", () => {
+    const e = extraSpentOf([tx("2026-12-01", "foodDining", 12000, { company: true }), tx("2026-12-02", "livingOther", 30000, { gift: true }),
+      tx("2026-12-03", "livingOther", 30000, { fullPrice: 100000 }), tx("2026-12-04", "foodDining", 5000)]);
+    expect([e.company, e.gift, e.support, e.total]).toEqual([12000, 30000, 70000, 112000]);
+    const s = computeSummary(budget, [], getPeriodInfo("2026-12", new Date(2026, 11, 27)));
+    expect(totalParts(budget, s, e).reduce((a, p) => a + p.spent, 0)).toBe(totalSpentOf(s) + e.total);
+  });
   it("조각을 다 더하면 전체 (대출금 · 관리비 · 정기 결제 · 경조사비 · 아직 안 나간 정기 결제까지)", () => {
     const txs = [tx("2026-12-03", "foodDining", 50000), tx("2026-12-04", "livingEvents", 100000), tx("2026-12-05", "livingTelecom", 30000, { auto: true }), tx("2026-12-06", "livingOther", -5000)];
     const s = computeSummary(budget, txs, getPeriodInfo("2026-12", new Date(2026, 11, 27)), 20000);
@@ -87,6 +94,10 @@ describe("📮 주간 보고서", () => {
 
 describe("📮 월간 보고서", () => {
   const txs = [tx("2026-12-03", "foodDining", 400000), tx("2026-12-04", "livingEvents", 100000), tx("2026-12-05", "livingTelecom", 30000, { auto: true })];
+  it("월간 전체 쓴 돈엔 가계부 밖에서 쓴 돈도", () => {
+    const a = monthBrief("2026-12", src([])), b = monthBrief("2026-12", src([], { extraOf: () => 112000 }));
+    expect([b.total - a.total, b.spent, b.saved]).toEqual([112000, a.spent, a.saved]);
+  });
   it("전체 쓴 돈 = 끝난 달 화면의 전체 · 모은 돈 = 성적표와 같음", () => {
     const b = monthBrief("2026-12", src(txs));
     const s = computeSummary(budget, txs, getPeriodInfo("2026-12", new Date(2027, 0, 1)));

@@ -5,41 +5,48 @@ import type { PeriodInfo } from "../../lib/dates";
 import { setPref, usePref } from "../../lib/prefs";
 import { Sheet } from "../../ui/Sheet";
 import { CategoryDonut, type DonutCat } from "./CategoryDonut";
-import type { Summary } from "./calc";
+import type { ExtraSpent, Summary } from "./calc";
 
 const FIXED_GROUP = "FIXED";
+const EXTRA_GROUP = "EXTRA";
+export type ExtraKey = "extraCompany" | "extraGift" | "extraSupport";
+const EXTRAS: [ExtraKey, keyof ExtraSpent, string, string][] = [["extraCompany", "company", "회사 돈", "#6366F1"], ["extraGift", "gift", "상품권", "#EC4899"], ["extraSupport", "support", "자기계발 지원", "#A855F7"]];
 export const FIXED_RECURRING = "fixedRecurring";
 /** 고정지출 색: 항목 색(파랑 · 빨강 …)과 안 겹치게 갈색 계열 */
 const FIXED_COLORS: Record<string, string> = { fixedLoan: "#8A7562", fixedMaintenance: "#B09A84", fixedEvents: "#6F5B4A", [FIXED_RECURRING]: "#D3C2B0" };
 
-/** 도넛 조각: 0원인 항목은 빼요. 다 더하면 totalSpentOf(s)와 같아요 */
-export function totalParts(budget: Budget, s: Summary): DonutCat[] {
+/** 도넛 조각: 0원인 항목은 빼요. 다 더하면 totalSpentOf(s) + extra.total과 같아요 */
+export function totalParts(budget: Budget, s: Summary, extra?: ExtraSpent): DonutCat[] {
   const fixed = (key: string, label: string, spent: number): DonutCat => ({ key, label, short: label, group: FIXED_GROUP, spent, budget: 0, color: FIXED_COLORS[key] });
   return [
     ...CATEGORIES.map((c) => ({ key: c.key, label: c.label, short: c.short || c.label, group: c.group as string, spent: s.usage[c.key] || 0, budget: 0, color: categoryColor(c.key) })),
     ...FIXED_FIELDS.map(([k, label]) => fixed(k, label, Number(budget[k]) || 0)),
     ...LEGACY_FIXED_FIELDS.map(([k]) => fixed(k, "경조사비", Number(budget[k]) || 0)),
-    fixed(FIXED_RECURRING, "정기 결제", s.recurring)
+    fixed(FIXED_RECURRING, "정기 결제", s.recurring),
+    ...EXTRAS.map(([key, field, label, color]) => ({ key, label, short: label, group: EXTRA_GROUP, spent: extra?.[field] ?? 0, budget: 0, color }))
   ].filter((c) => c.spent !== 0);
 }
 
-export function TotalSheet({ budget, s, period, onOpenCategory, onOpenRecurring, onOpenBudget, onClose }: {
-  budget: Budget; s: Summary; period: PeriodInfo;
+export function TotalSheet({ budget, s, extra, period, onOpenExtra, onOpenCategory, onOpenRecurring, onOpenBudget, onClose }: {
+  budget: Budget; s: Summary; extra: ExtraSpent; period: PeriodInfo;
+  /** 회사 돈 · 상품권 · 자기계발 지원 조각을 누르면 그 기록 */
+  onOpenExtra: (key: ExtraKey, label: string) => void;
   /** 조각을 누르면: 항목은 쓴 내역 · 정기 결제는 정기 결제 창 · 대출금 · 관리비는 그 달 예산 */
   onOpenCategory: (key: string, label: string) => void; onOpenRecurring: () => void; onOpenBudget: () => void; onClose: () => void;
 }) {
   const off = new Set(usePref("totalOff") || []);
-  const parts = totalParts(budget, s);
+  const parts = totalParts(budget, s, extra);
   const save = (next: Set<string>) => setPref("totalOff", [...next]);
   const pick = (key: string) => {
     if (key === FIXED_RECURRING) return onOpenRecurring();
     const c = parts.find((x) => x.key === key);
     if (c?.group === FIXED_GROUP) return onOpenBudget();
+    if (c?.group === EXTRA_GROUP) return onOpenExtra(key as ExtraKey, c.label);
     onOpenCategory(key, c?.label ?? key);
   };
   return (
     <Sheet title={`${period.m}월 전체 쓴 돈`} onClose={onClose}>
-      <CategoryDonut total cats={parts} groups={[...GROUPS.map((g) => ({ key: g.key as string, label: g.shortLabel })), { key: FIXED_GROUP, label: "고정" }]}
+      <CategoryDonut total cats={parts} groups={[...GROUPS.map((g) => ({ key: g.key as string, label: g.shortLabel })), { key: FIXED_GROUP, label: "고정" }, { key: EXTRA_GROUP, label: "별도" }]}
         selected={new Set(parts.filter((c) => !off.has(c.key)).map((c) => c.key))} showBudget={false}
         onToggle={(k) => { const n = new Set(off); if (!n.delete(k)) n.add(k); save(n); }}
         onToggleGroup={(keys, on) => { const n = new Set(off); keys.forEach((k) => (on ? n.delete(k) : n.add(k))); save(n); }}

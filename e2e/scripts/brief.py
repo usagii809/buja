@@ -54,6 +54,22 @@ async def run(width, scheme):
             listed = won((await pg.locator(".list-summary").inner_text()).split("·")[1]); total = won((await pg.locator(".list-total").inner_text()).split("쓴 돈")[1])
             log(f"[{tag}] 전체 = 내역 합계 + 122만 + 5만", total == listed + 1220000 + 50000 == 2730000, f"{listed:,} → {total:,}")
             await shot("total_line")
+            # 회사 돈 · 상품권 · 자기계발 지원 (12,000 + 30,000 + 70,000): 전체에만 더하고 쓴 돈은 내 부담만
+            await pg.evaluate("""()=>{const S=window.__store,B='ledgers/shared_household/transactions/';
+const add=(id,a,x)=>S.set(B+id,{date:'2026-12-20',yearMonth:'2026-12',category:'livingOther',amount:a,spender:'태형',memo:id,createdAt:1,createdBy:'u1',...x});
+add('xc',12000,{company:true});add('xg',30000,{gift:true});add('xs',30000,{fullPrice:100000});window.__fire()}""")
+            await pg.wait_for_timeout(500)
+            t2 = won((await pg.locator(".list-total").inner_text()).split("쓴 돈")[1])
+            log(f"[{tag}] 전체 += 회사 · 상품권 · 지원 (+ 내 부담 3만)", t2 == total + 142000, f"{total:,} → {t2:,}")
+            await pg.locator(".list-total").click(); await pg.wait_for_timeout(500)
+            await shot("total_extra", full_page=False)
+            log(f"[{tag}] 도넛 '별도' 3개 · 넘침 없음", all([await dlg.locator(".donut-chip", has_text=n).count() == 1 for n in ["회사 돈", "상품권", "자기계발 지원"]]) and await wide() <= 0)
+            await dlg.locator(".donut-seg").last.dispatch_event("click"); await pg.wait_for_timeout(500)
+            log(f"[{tag}] 지원 조각 → 회사가 낸 7만", "70,000원" in await dlg.locator(".tx-list-summary").inner_text())
+            await shot("total_extra_list")
+            await pg.go_back(); await pg.wait_for_timeout(400); await pg.go_back(); await pg.wait_for_timeout(400)
+            await pg.evaluate("()=>{const S=window.__store,B='ledgers/shared_household/transactions/';['xc','xg','xs'].forEach(k=>S.delete(B+k));window.__fire()}")
+            await pg.wait_for_timeout(500)
             await pg.locator("[aria-label=검색]").first.click(); await pg.get_by_placeholder("사용처, 품목으로 찾기").fill("가게3"); await pg.wait_for_timeout(200)
             log(f"[{tag}] 검색 중엔 전체 줄 없음", await pg.locator(".list-total").count() == 0)
             await pg.get_by_placeholder("사용처, 품목으로 찾기").fill(""); await pg.wait_for_timeout(200)

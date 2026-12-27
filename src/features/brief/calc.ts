@@ -17,6 +17,8 @@ export interface BriefSource {
   budgetOfMonth: (ym: string) => Budget;
   /** 💵 그 달 들어온 돈 */
   inflowOf: (ym: string) => number;
+  /** 💳 그 달 가계부 밖에서 쓴 돈 (회사 돈 · 상품권 · 자기계발 지원) · 월간의 전체 쓴 돈에만 더해요 */
+  extraOf: (ym: string) => number;
   /** 🔁 그 달 아직 안 나간 정기 결제 (이번 달만) */
   pendingOf: (ym: string) => number;
   /** 첫 기록 날짜 (중간부터 적은 기간과는 비교하지 않아요) */
@@ -186,7 +188,7 @@ export function monthBrief(ym: string, src: BriefSource): Brief {
   const budget = src.budgetOfMonth(ym);
   const { txs, s } = monthSummary(ym, src);
   const pending = Math.max(0, src.pendingOf(ym));
-  const total = totalSpentOf(s) + pending;
+  const total = totalSpentOf(s) + pending + src.extraOf(ym);
   const saved = s.income > 0 ? s.projectedSavings - pending : null;
   const base = Math.max(0, s.paceBudget), spent = s.paceSpent, diff = base - spent;
   const variable = txs.filter(isVariable);

@@ -17,7 +17,7 @@ import { SettlePanel } from "./features/settle/SettlePanel";
 import { LoginView } from "./features/auth/LoginView";
 import { AllowanceCard } from "./features/budget/AllowanceCard";
 import { CategoryBudgetCard } from "./features/budget/CategoryBudgetCard";
-import { alertFor, computeSummary, totalSpentOf } from "./features/budget/calc";
+import { alertFor, computeSummary, extraSpentOf, totalSpentOf } from "./features/budget/calc";
 import { SavingsCard } from "./features/budget/SavingsCard";
 import { TransactionList } from "./features/expenses/TransactionList";
 import { GoalsCard } from "./features/goals/GoalsCard";
@@ -444,7 +444,7 @@ function Dashboard({ user }: { user: User }) {
       {t === "list" ? (
         <TransactionList loading={!month.txsLoaded} txs={month.txs} inflows={inflows.list} ym={ym} now={now} refundIndex={refundIndex} onEdit={(tx) => setSheet({ type: "expense", tx })}
           onEditInflow={(item) => setSheet({ type: "inflow", item })}
-          total={period.state === "future" ? 0 : totalSpentOf(summary)} onOpenTotal={() => setSheet({ type: "total", ym })}
+          total={period.state === "future" ? 0 : totalSpentOf(summary) + extraSpentOf(month.txs, refundIndex.totals).total} onOpenTotal={() => setSheet({ type: "total", ym })}
           onSearchAll={(query) => setSheet({ type: "search", state: { ...DEFAULT_SEARCH, query } })} />
       ) : booted && !month.txsLoaded ? <MonthSkeleton /> : t === "analysis" ? (
         <>

@@ -2,6 +2,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useInflows, useMonthOverride, type useSharedData } from "../data/hooks";
 import { briefPushes, monthBrief, parseBriefId, weekBrief, type BriefKind, type BriefSource } from "../features/brief/calc";
+import { extraSpentOf } from "../features/budget/calc";
+import { buildRefundIndex } from "../features/expenses/refunds";
 import { inflowTotal } from "../features/inflow/calc";
 import { recurringForMonth } from "../features/recurring/calc";
 import type { Budget } from "../lib/categories";
@@ -26,8 +28,10 @@ export function useBriefs({ shared, defaultBudget, now, today, offline, setSheet
     const pending = recurringForMonth(getPeriodInfo(cur, now), recurring, txs.filter((t) => t.date.slice(0, 7) === cur)).pending;
     const over: Record<string, Budget | null> = { [cur]: curBudget.override, [prev]: prevBudget.override };
     const inflow: Record<string, number> = { [cur]: inflowTotal(curIn.list), [prev]: inflowTotal(prevIn.list) };
+    const refunds = buildRefundIndex(history).totals;
     return {
       txs, firstRecord,
+      extraOf: (ym) => extraSpentOf(history.filter((t) => t.date.slice(0, 7) === ym), refunds).total,
       budgetOfMonth: (ym) => ({ ...defaultBudget, ...(over[ym] || {}) }),
       inflowOf: (ym) => inflow[ym] || 0,
       pendingOf: (ym) => (ym === cur ? pending : 0)

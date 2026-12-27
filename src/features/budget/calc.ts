@@ -1,6 +1,7 @@
+import { netCompanyShare } from "../../lib/support";
 import { CATEGORIES, CATEGORY_MAP, GROUPS, OUTSIDE_ALLOWANCE, RESERVE_KEY, budgetOf, groupPlansOf, isReserveMember, remainderPlanFor, reserveMemberKeys, type Budget, type CategoryKey, type GroupPlan, fixedTotalOf, normalizeCategory, variableBudgetOf } from "../../lib/categories";
 import type { PeriodInfo } from "../../lib/dates";
-import { isFixedRecurring, isVariable, recurringIsFixed, type Transaction } from "../../lib/types";
+import { isFixedRecurring, isGift, isVariable, recurringIsFixed, type Transaction } from "../../lib/types";
 
 export type Usage = Record<CategoryKey, number>;
 
@@ -222,6 +223,19 @@ export function remainingDaily(a: Pick<Allowance, "monthBudget" | "monthSpent">,
 
 /** 💳 그 달 전체 쓴 돈 = 변동지출(경조사비까지) + 고정지출(대출금 · 관리비 · 정기 결제 · 이번 달은 아직 안 나간 것까지) (v3.2.169) */
 export const totalSpentOf = (s: Pick<Summary, "fixedTotal" | "totalVariableSpent">) => s.fixedTotal + s.totalVariableSpent;
+
+/**
+ * 💳 전체 쓴 돈 창 · 보고서에만 더하는, 가계부 밖에서 쓴 돈 (v3.2.170 · 12/27 태형: "싹 다 볼 수 있게")
+ * monthTxs = 그 달 기록 전체 (거르기 전) · support = 📚 자기계발비 중 회사가 내준 몫 (내 부담은 이미 항목에 있어요)
+ */
+export function extraSpentOf(monthTxs: Transaction[], refunds?: Map<string, number>) {
+  const sum = (list: Transaction[]) => list.reduce((s, t) => s + (Number(t.amount) || 0), 0);
+  const company = sum(monthTxs.filter((t) => t.company));
+  const gift = sum(monthTxs.filter(isGift));
+  const support = monthTxs.reduce((s, t) => s + netCompanyShare(t, refunds), 0);
+  return { company, gift, support, total: company + gift + support };
+}
+export type ExtraSpent = ReturnType<typeof extraSpentOf>;
 
 /** 비교할 지난달 기록: 이 달(ym)이 정기 결제를 고정지출로 치면 지난달도 정기 결제를 빼요 (같은 기준으로) */
 export const comparablePrev = (prevTxs: Transaction[], ym: string) => (recurringIsFixed(ym) ? prevTxs.filter((t) => !t.auto) : prevTxs);
