@@ -1,7 +1,7 @@
-import { netCompanyShare } from "../../lib/support";
+import { isSupported, netCompanyShare } from "../../lib/support";
 import { CATEGORIES, CATEGORY_MAP, GROUPS, OUTSIDE_ALLOWANCE, RESERVE_KEY, budgetOf, groupPlansOf, isReserveMember, remainderPlanFor, reserveMemberKeys, type Budget, type CategoryKey, type GroupPlan, fixedTotalOf, normalizeCategory, variableBudgetOf } from "../../lib/categories";
 import type { PeriodInfo } from "../../lib/dates";
-import { isFixedRecurring, isGift, isVariable, recurringIsFixed, type Transaction } from "../../lib/types";
+import { isFixedRecurring, isGift, isHousehold, isVariable, recurringIsFixed, type Transaction } from "../../lib/types";
 
 export type Usage = Record<CategoryKey, number>;
 
@@ -236,6 +236,13 @@ export function extraSpentOf(monthTxs: Transaction[], refunds?: Map<string, numb
   return { company, gift, support, total: company + gift + support };
 }
 export type ExtraSpent = ReturnType<typeof extraSpentOf>;
+
+/** 📊 항목별 예산에 옅게 보여주는 그 항목의 가계부 밖 기록 (회사 돈 · 상품권 · 자기계발비 · range = 이번 주 날짜) (v3.2.171) */
+export const extraPick = (key: string, range?: { from: number; to: number } | null) => (t: Transaction): boolean => {
+  if (normalizeCategory(t.category) !== key || (isHousehold(t) && !isSupported(t))) return false;
+  const d = Number(String(t.date).slice(8, 10)) || 0;
+  return !range || (d >= range.from && d <= range.to);
+};
 
 /** 비교할 지난달 기록: 이 달(ym)이 정기 결제를 고정지출로 치면 지난달도 정기 결제를 빼요 (같은 기준으로) */
 export const comparablePrev = (prevTxs: Transaction[], ym: string) => (recurringIsFixed(ym) ? prevTxs.filter((t) => !t.auto) : prevTxs);

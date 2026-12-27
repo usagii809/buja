@@ -362,7 +362,8 @@ function Dashboard({ user }: { user: User }) {
   const allowanceEl = <AllowanceCard {...budgetProps}
     support={(me?.name ?? emailName) === "태형" && period.state !== "future" ? supportUsed(month.txs, ym, refundIndex.totals) : null}
     onOpenSupport={() => openList({ title: `${period.m}월 자기계발비`, support: true, subtitle: "회사가 내준 돈" })} />;
-  const categoriesEl = <CategoryBudgetCard {...budgetProps} />;
+  const categoriesEl = <CategoryBudgetCard {...budgetProps} monthTxs={month.txs} refunds={refundIndex.totals}
+    onOpenExtra={(title, subtitle, pick, support) => openList({ title, subtitle: `${subtitle} · 별도로 쓴 돈`, txs: month.txs.filter(pick), pick, support })} />;
   // 살짝 보이는 중엔 오래된 달 요약을 안 읽어요 (넘어간 뒤에)
   const catTrend = { period, txs, recentTxs: recentHousehold, pendingBefore: olderPending, today: toDateStr(now), firstRecord: shared.firstRecord, version: cv };
   const trendEl = (peek: boolean) => <div ref={peek ? undefined : trendRef}><TrendCard period={period} spentSoFar={summary.totalVariableSpent} prevTxs={prevTxs} ym={ym} txs={txs} recentTxs={recentHousehold} pendingBefore={olderPending} today={toDateStr(now)}

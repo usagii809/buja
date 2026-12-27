@@ -1,6 +1,6 @@
 // 📮 주간 · 월간 보고서 · 💳 전체 쓴 돈 · 🗓️ 남은 날 하루 · 예약 알림 (v3.2.169)
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { computeAllowance, computeSummary, extraSpentOf, remainingDaily, totalSpentOf } from "../features/budget/calc";
+import { computeAllowance, computeSummary, extraPick, extraSpentOf, remainingDaily, totalSpentOf } from "../features/budget/calc";
 import { totalParts } from "../features/budget/TotalSheet";
 import { briefPick, briefPushes, lastWeekKey, mondayOf, monthBrief, parseBriefId, weekBrief, type BriefSource } from "../features/brief/calc";
 import { ZERO_BUDGET, type Budget } from "./categories";
@@ -47,6 +47,15 @@ describe("💳 전체 쓴 돈", () => {
     expect(totalSpentOf(s)).toBe(1395000);
     expect(parts.reduce((t, c) => t + c.spent, 0)).toBe(1395000);
     expect(parts.filter((c) => c.group === "FIXED").map((c) => [c.label, c.spent])).toEqual([["대출금", 1000000], ["관리비", 200000], ["정기 결제", 50000]]);
+  });
+});
+
+describe("📊 항목별 예산의 옅은 막대", () => {
+  it("그 항목의 회사 돈 · 상품권 · 자기계발비만 · 이번 주면 그 날짜만", () => {
+    const list = [tx("2026-12-01", "foodDining", 12000, { company: true }), tx("2026-12-22", "foodDining", 30000, { gift: true }),
+      tx("2026-12-22", "foodDining", 5000), tx("2026-12-22", "livingOther", 7000, { gift: true }), tx("2026-12-23", "foodDining", 3000, { fullPrice: 10000 })];
+    expect(extraSpentOf(list.filter(extraPick("foodDining")))).toEqual({ company: 12000, gift: 30000, support: 7000, total: 49000 });
+    expect(extraSpentOf(list.filter(extraPick("foodDining", { from: 21, to: 27 }))).total).toBe(37000);
   });
 });
 

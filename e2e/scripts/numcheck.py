@@ -183,6 +183,7 @@ async def main():
                     s = await summ.inner_text()
                     total = amounts(s)[0] if amounts(s) else None
                     shown = amounts(text)
+                    if text.strip().endswith("별도 ›"): shown = [sum(shown)]  # 🏢 · 🎁 · 📚 한 줄은 더한 값 = 내역 합계 (v3.2.171)
                     title = (await pg.locator("[role=dialog] h3").first.inner_text()).strip()
                     checked += 1
                     if total is not None and shown and total not in shown and -total not in shown:

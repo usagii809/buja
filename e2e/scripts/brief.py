@@ -136,4 +136,4 @@ add('xc',12000,{company:true});add('xg',30000,{gift:true});add('xs',30000,{fullP
 async def main():
     for w, s in [(430, "light"), (390, "dark"), (320, "light")]: await run(w, s)
     print("ALL OK" if all(results) else f"실패 {results.count(False)}개"); sys.exit(0 if all(results) else 1)
-asyncio.run(main())
+if __name__ == "__main__": asyncio.run(main())

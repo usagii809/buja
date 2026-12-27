@@ -7,7 +7,7 @@ import type { Transaction } from "../../lib/types";
 import { Card, ProgressBar, Segmented } from "../../ui/controls";
 import type { RecurringMonth } from "../recurring/calc";
 import { budgetView, type BudgetView, type Scoped } from "./budgetView";
-import { getStatus, STATUS, type Summary } from "./calc";
+import { getStatus, STATUS, type ExtraSpent, type Summary } from "./calc";
 import { CategoryDonut } from "./CategoryDonut";
 import { HelpButton, HelpNote, useHelp } from "../../ui/Help";
 
@@ -16,6 +16,10 @@ export interface CategoryBudgetProps {
   /** 🔁 이 달 정기 결제 (고정지출이라 여기 계산에선 빠져요) */
   recurring?: RecurringMonth;
   onOpenRecurring?: () => void;
+  /** 그 달 기록 전체 (회사 돈 · 상품권까지) · 결제 id → 환불 합계: 막대 뒤에 옅게 보여줘요 */
+  monthTxs?: Transaction[]; refunds?: Map<string, number>;
+  /** 옅은 줄을 누르면 그 기록 (support = 자기계발비가 섞여 있어서 회사가 낸 돈으로 보여줘요) */
+  onOpenExtra?: (label: string, subtitle: string, pick: (t: Transaction) => boolean, support: boolean) => void;
   /** ✏️ 예산 설정 창 열기 */
   onEditBudget?: () => void;
   /** 항목(이나 묶음)을 누르면 그 기록 보기 */
@@ -106,8 +110,8 @@ function DonutBlock({ budget, v, onOpenCategory }: { budget: Budget; v: BudgetVi
 }
 
 /** 묶음 하나: 머리(묶음 예산이 있으면 막대) · 항목 줄 · 📦 나머지 */
-function GroupBlock({ g, v, budget, onOpenCategory, onOpenRecurring }: CategoryBudgetProps & { g: GroupInfo; v: BudgetView }) {
-  const cats = v.shownCategories(g.key);
+function GroupBlock({ g, v, budget, onOpenCategory, onOpenRecurring, onOpenExtra }: CategoryBudgetProps & { g: GroupInfo; v: BudgetView }) {
+  const cats = v.shownRows(g.key);
   if (!cats.length) return null;
   const plan = groupPlanOf(budget, g.key);
   const onRemainder = (k: string) => !!plan && (plan.remainderKeys.includes(k) || (isReserveMember(k) && plan.remainderKeys.includes(RESERVE_KEY)));
@@ -126,11 +130,15 @@ function GroupBlock({ g, v, budget, onOpenCategory, onOpenRecurring }: CategoryB
       <div className="space-y-3.5">
         {cats.map((cat) => {
           const sc = v.scopeOf(cat.key);
-          return sc.budget > 0
-            ? <CategoryBarRow key={cat.key} cat={cat} sc={sc} v={v} reserveNames={cat.key === RESERVE_KEY ? v.reserveNames : null}
+          const extra = v.extraBy.get(cat.key)!;
+          const row = sc.budget > 0
+            ? <CategoryBarRow key={cat.key} cat={cat} sc={sc} v={v} extra={extra.total} reserveNames={cat.key === RESERVE_KEY ? v.reserveNames : null}
                 onOpen={() => onOpenCategory?.(cat.key === RESERVE_KEY ? v.expand([cat.key]) : [cat.key], cat.label)} />
             : <NoBudgetRow key={cat.key} cat={cat} sc={sc} v={v} onRemainder={onRemainder(cat.key)}
                 onOpenCategory={onOpenCategory} onOpenRecurring={onOpenRecurring} />;
+          return extra.total > 0
+            ? <div key={cat.key}>{row}<ExtraLine extra={extra} inset={sc.budget <= 0} onOpen={() => onOpenExtra?.(cat.label, v.scopeLabel, v.extraPickOf(cat.key), extra.support > 0)} /></div>
+            : row;
         })}
         {/* 세부 예산이 하나도 없으면 묶음 막대와 같아서 빼요 */}
         {plan && plan.subTotal > 0 && <RemainderRow plan={plan} g={g} v={v} onOpenCategory={onOpenCategory} />}
@@ -143,9 +151,19 @@ const GroupTotal = ({ budget, spent }: { budget: number; spent: number }) => (
   <span className="text-xs text-toss-sub num">{budget > 0 ? `${formatKRW(spent)} / ${formatKRW(budget)}` : `${formatKRW(spent)} 썼어요`}</span>
 );
 
+/** 가계부 밖에서 쓴 돈 한 줄 (있을 때만 · 누르면 그 기록) */
+function ExtraLine({ extra, inset, onOpen }: { extra: ExtraSpent; inset: boolean; onOpen: () => void }) {
+  const parts = [["🏢 회사 돈", extra.company], ["🎁 상품권", extra.gift], ["📚 자기계발 지원", extra.support]] as const;
+  return (
+    <button type="button" onClick={onOpen} className={`budget-extra block text-left text-xs text-toss-sub num py-0.5 active:opacity-60 ${inset ? "px-2" : ""}`}>
+      {parts.filter(([, n]) => n !== 0).map(([l, n]) => `${l} ${formatKRW(n)}`).join(" · ")} 별도 ›
+    </button>
+  );
+}
+
 /** 막대 한 줄 (항목 · 묶음 · 나머지가 같이 써요): 이름 · 남음/넘었어요 · 막대 · 쓴 돈/예산 · % */
-function BarRow({ className, title, sc, statusOf, marker, onOpen, suffix = "", children }: {
-  className: string; suffix?: string; title: React.ReactNode; sc: Scoped; statusOf: (spent: number, budget: number) => ReturnType<typeof getStatus>;
+function BarRow({ className, title, sc, statusOf, marker, onOpen, suffix = "", extra = 0, children }: {
+  className: string; suffix?: string; /** 막대 뒤에 옅게 붙일 금액 */ extra?: number; title: React.ReactNode; sc: Scoped; statusOf: (spent: number, budget: number) => ReturnType<typeof getStatus>;
   marker: number | null; onOpen: () => void; children?: React.ReactNode;
 }) {
   const remain = sc.budget - sc.spent;
@@ -159,7 +177,7 @@ function BarRow({ className, title, sc, statusOf, marker, onOpen, suffix = "", c
           {remain < 0 ? `${formatKRW(-remain)} 넘었어요` : `${formatKRW(remain)} 남음`}
         </span>
       </div>
-      <ProgressBar pct={pct} barClass={st.bar} marker={marker} />
+      <ProgressBar pct={pct} barClass={st.bar} marker={marker} extraPct={sc.budget > 0 ? (extra / sc.budget) * 100 : 0} />
       <div className="flex justify-between items-center text-xs text-toss-sub num mt-1 gap-2">
         <span className="truncate">{formatKRW(sc.spent)} / {formatKRW(sc.budget)}{suffix}</span>
         <span className={`font-bold shrink-0 ${st.text}`}>{st === STATUS.fast ? "빨라요 · " : ""}{pct}%</span>
@@ -181,10 +199,10 @@ function GroupPlanHeader({ g, sc, v, onOpen }: { g: GroupInfo; sc: Scoped; v: Bu
 }
 
 /** 예산이 있는 항목 줄 */
-function CategoryBarRow({ cat, sc, v, reserveNames, onOpen }: { cat: Category; sc: Scoped; v: BudgetView; reserveNames: string[] | null; onOpen: () => void }) {
+function CategoryBarRow({ cat, sc, v, extra, reserveNames, onOpen }: { cat: Category; sc: Scoped; v: BudgetView; extra: number; reserveNames: string[] | null; onOpen: () => void }) {
   const mt = v.momText(cat.key, sc.spent);
   return (
-    <BarRow className="budget-row" sc={sc} marker={cat.paced ? v.rowMarker : null} onOpen={onOpen}
+    <BarRow className="budget-row" sc={sc} extra={extra} marker={cat.paced ? v.rowMarker : null} onOpen={onOpen}
       statusOf={(sp, b) => getStatus(sp, b, v.statusPeriod, cat.paced)}
       title={<span className="font-semibold text-toss-text truncate min-w-0">{cat.label}</span>}>
       {/* 💰 예비비: 어디서 쓴 돈이 들어오는지 */}
@@ -203,7 +221,7 @@ function NoBudgetRow({ cat, sc, v, onRemainder, onOpenCategory, onOpenRecurring 
   const rec = v.recurringBy.get(cat.key);
   // 예비비가 예산 없이 나머지를 쓰면, 예비비에서 쓰는 항목은 각자 줄에 있으니 예비비 줄은 자기 것만
   const own = cat.key === RESERVE_KEY && onRemainder ? v.scopeOf(cat.key, false).spent : null;
-  if (own === 0 && !rec) return null;
+  if (own === 0 && !rec && !(v.extraBy.get(cat.key)!.total > 0)) return null;
   const spent = own ?? sc.spent;
   const recOnly = !!rec && sc.spent === 0;
   const mt = v.momText(cat.key, sc.spent);

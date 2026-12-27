@@ -76,6 +76,11 @@ jobs:
         run: |
           python3 e2e/scripts/brief.py 2>&1 | tee brief.log
           grep -q "ALL OK" brief.log
+      - name: budget_extra.py · 📊 항목별 예산의 회사 돈 · 상품권 옅은 막대
+        if: ${{ !cancelled() }}
+        run: |
+          python3 e2e/scripts/budget_extra.py 2>&1 | tee budget_extra.log
+          grep -q "ALL OK" budget_extra.log
       - name: discount.py · 🎟️ 바우처 · 할인 원래 가격 · 고치기 · 끄기 · 환불
         if: ${{ !cancelled() }}
         run: |

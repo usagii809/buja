@@ -79,12 +79,13 @@ export function Segmented<T extends string>({ options, value, onChange, size = "
   );
 }
 
-/** 진행 막대. marker = 이번 달 '오늘 위치'(%) */
-export function ProgressBar({ pct, barClass, marker, className = "h-2", track = "bg-toss-bg" }:
-  { pct: number; barClass: string; marker?: number | null; className?: string; track?: string }) {
+/** 진행 막대. marker = 이번 달 '오늘 위치'(%) · extraPct = 뒤에 같은 색으로 옅게 이어 붙일 만큼(%) */
+export function ProgressBar({ pct, barClass, marker, extraPct = 0, className = "h-2", track = "bg-toss-bg" }:
+  { pct: number; barClass: string; marker?: number | null; extraPct?: number; className?: string; track?: string }) {
   return (
     <div className={`relative w-full ${className} ${track} rounded-full overflow-hidden`}>
-      <div className={`h-full ${barClass} rounded-full progress-fill`} style={{ width: `${Math.min(Math.max(pct, 0), 100)}%` }} />
+      {extraPct > 0 && pct < 100 && <div className={`progress-extra absolute inset-y-0 left-0 ${barClass} opacity-25 rounded-full`} style={{ width: `${Math.min(Math.max(pct, 0) + extraPct, 100)}%` }} />}
+      <div className={`relative h-full ${barClass} rounded-full progress-fill`} style={{ width: `${Math.min(Math.max(pct, 0), 100)}%` }} />
       {marker != null && <div className="absolute top-0 bottom-0 w-0.5 bg-toss-text/50" style={{ left: `calc(${marker}% - 1px)` }} />}
     </div>
   );

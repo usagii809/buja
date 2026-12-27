@@ -4,7 +4,7 @@ import { CATEGORIES, CATEGORY_MAP, MONTH_ONLY, RESERVE_KEY, budgetOf, isHiddenCa
 import type { PeriodInfo } from "../../lib/dates";
 import type { Transaction } from "../../lib/types";
 import type { RecurringMonth } from "../recurring/calc";
-import { compareWithPrev, computeAllowance, groupSpentOf, pctChange, pooledSpent, remainderSpentOf, type AvailableMode, type Summary } from "./calc";
+import { compareWithPrev, computeAllowance, extraPick, extraSpentOf, groupSpentOf, pctChange, pooledSpent, remainderSpentOf, type AvailableMode, type Summary } from "./calc";
 
 export interface Scoped { spent: number; budget: number }
 export interface RecurringInfo { amount: number; count: number; posted: boolean }
@@ -13,8 +13,10 @@ export interface RecurringInfo { amount: number; count: number; posted: boolean 
  * @param scope 이번 주(week) / 이번 달(month) · 지난 달 화면은 늘 이번 달처럼 한 달 전체
  * 이번 주 = 하루치 예산(월 예산 ÷ 일수) × 이번 주 날수 vs 이번 주 쓴 돈 (홈 가용 예산과 같은 계산)
  */
-export function budgetView({ budget, s, period, txs, prevTxs, recurring, scope }: {
+export function budgetView({ budget, s, period, txs, prevTxs, recurring, scope, monthTxs = [], refunds }: {
   budget: Budget; s: Summary; period: PeriodInfo; txs: Transaction[]; prevTxs: Transaction[]; recurring?: RecurringMonth; scope: "week" | "month";
+  /** 그 달 기록 전체 (회사 돈 · 상품권까지) · 결제 id → 환불 합계 */
+  monthTxs?: Transaction[]; refunds?: Map<string, number>;
 }) {
   const isPast = period.state === "past";
   const catMode: AvailableMode = isPast ? "month" : scope;
@@ -44,6 +46,10 @@ export function budgetView({ budget, s, period, txs, prevTxs, recurring, scope }
   const weekMarker = scoped && period.state === "current" ? Math.round(((period.day - weekRange.from + 1) / weekRange.days) * 100) : null;
   const rowMarker = scoped ? weekMarker : period.state === "current" ? period.elapsedPct : null;
   const statusPeriod: PeriodInfo = scoped && weekMarker !== null ? { ...period, elapsedPct: weekMarker } : period;
+
+  // 회사 돈 · 상품권 · 자기계발 지원: 막대 뒤에 옅게만 (예산 · 남음 · %엔 안 들어가요)
+  const extraPickOf = (key: string) => extraPick(key, scoped ? weekRange : null);
+  const extraBy = new Map(CATEGORIES.map((c) => [c.key as string, extraSpentOf(monthTxs.filter(extraPickOf(c.key)), refunds)]));
 
   // 지난달 비교 (이번 달 보기에서만): 기간을 문구에 그대로 ("지난달 1~15일보다 …")
   const mom = scoped ? null : compareWithPrev(s.usage, prevTxs, period);
@@ -84,9 +90,11 @@ export function budgetView({ budget, s, period, txs, prevTxs, recurring, scope }
   return {
     isPast, scoped, catMode, scopeLabel: scoped ? "이번 주" : `${period.m}월`,
     expand, scopeOf, groupScope, remainderScope,
-    rowMarker, statusPeriod, momText,
+    rowMarker, statusPeriod, momText, extraBy, extraPickOf,
     recurringBy: scoped ? new Map<string, RecurringInfo>() : recurringBy, recurringOnly, showRow, reserveNames,
-    shownCategories: (group?: string) => CATEGORIES.filter((c) => (!group || c.group === group) && showRow(c))
+    shownCategories: (group?: string) => CATEGORIES.filter((c) => (!group || c.group === group) && showRow(c)),
+    /** 막대 줄: 숨긴 항목도 회사 돈 · 상품권으로 썼으면 보여요 (도넛엔 안 넣어요) */
+    shownRows: (group: string) => CATEGORIES.filter((c) => c.group === group && (showRow(c) || extraBy.get(c.key)!.total > 0))
   };
 }
 export type BudgetView = ReturnType<typeof budgetView>;
