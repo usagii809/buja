@@ -22,7 +22,7 @@ async def run(width, scheme):
         await pg.wait_for_timeout(400)
         dlg = pg.locator("[role=dialog]")
         sw = pg.locator(".support-switch"); line = pg.locator(".support-line")
-        company = pg.get_by_role("switch", name="회사 돈으로 썼어요"); gift = pg.locator(".gift-switch")
+        company = pg.locator(".company-switch"); gift = pg.locator(".gift-switch")
         async def shot(n): await pg.screenshot(path=os.path.join(OUT, f"{width}-{scheme}_support_{n}.png"))
         async def save(): await pg.locator("button[type=submit][form=expenseForm]").click(); await pg.wait_for_timeout(900)
         async def open_row():
@@ -46,7 +46,7 @@ async def run(width, scheme):
             log(f"{t} 회사 돈을 끄면 같이 꺼짐", await sw.count() == 0 and await line.count() == 0)
             await company.click(); await sw.click()
             txt = await line.inner_text()
-            log(f"{t} 내 부담 · 회사 금액", "2,079원" in txt and "4,851원" in txt and await gift.count() == 0 and await company.get_attribute("aria-checked") == "true", txt)
+            log(f"{t} 내 부담 · 회사 금액", "2,079원" in txt and "4,851원" in txt and await gift.get_attribute("aria-checked") == "false" and await company.get_attribute("aria-checked") == "true", txt)
             await line.scroll_into_view_if_needed(); await shot("form")
             await save()
             r = await one()

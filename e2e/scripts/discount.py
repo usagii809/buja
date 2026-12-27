@@ -23,7 +23,7 @@ async def run(width, scheme):
         await pg.wait_for_timeout(400)
         dlg = pg.locator("[role=dialog]")
         sw = pg.locator(".discount-switch"); line = pg.locator(".discount-line"); full = pg.locator("#expenseListPrice")
-        company = pg.get_by_role("switch", name="회사 돈으로 썼어요"); gift = pg.locator(".gift-switch")
+        company = pg.locator(".company-switch"); gift = pg.locator(".gift-switch")
         async def shot(n): await pg.screenshot(path=os.path.join(OUT, f"{width}-{scheme}_discount_{n}.png"))
         async def save(): await pg.locator("button[type=submit][form=expenseForm]").click(); await pg.wait_for_timeout(900)
         async def open_row(): await pg.locator(".tx-row", has_text=ITEM).first.click(); await pg.wait_for_timeout(500)
@@ -34,9 +34,18 @@ async def run(width, scheme):
             for who in ("경은", "공동", "태형"):
                 await dlg.get_by_role("button", name=who, exact=True).click()
                 log(f"{t} {who}도 쓸 수 있음", await sw.count() == 1)
-            await company.click(); a = await sw.count(); await company.click()
-            await gift.click(); c = await sw.count(); await gift.click()
-            log(f"{t} 회사 돈 · 상품권이면 안 나옴", a == 0 and c == 0 and await sw.count() == 1)
+            async def on(): return [await x.get_attribute("aria-checked") == "true" for x in (company, gift, sw)]
+            seen = []
+            for x in (company, gift, sw, company, sw, gift): await x.click(); seen.append(await on())
+            T, F = True, False
+            log(f"{t} 회사 · 상품권 · 바우처는 하나만 켜짐", seen == [[T,F,F],[F,T,F],[F,F,T],[T,F,F],[F,F,T],[F,T,F]], str(seen))
+            await gift.click()
+            log(f"{t} 다시 누르면 꺼짐 · 정가 칸 없음", await on() == [F,F,F] and await full.count() == 0)
+            tops = {round((await x.bounding_box())["y"]) for x in (company, gift, sw)}
+            log(f"{t} 세 버튼이 한 줄", len(tops) == 1, str(tops))
+            await company.click(); await dlg.get_by_role("button", name="공동", exact=True).click(); await sw.click()
+            await dlg.get_by_role("button", name="태형", exact=True).click()
+            log(f"{t} 공동에서 바우처로 바꾸면 회사는 꺼짐", await on() == [F,F,T]); await sw.click()
             await pg.locator(".split-open").click(); a = await sw.count()
             await pg.get_by_role("button", name="나눈 항목 1 빼기").click()
             log(f"{t} 나눠 적는 중엔 안 나옴", a == 0 and await sw.count() == 1)

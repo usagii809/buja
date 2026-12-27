@@ -19,6 +19,10 @@ export const PATCH_KIND_LABEL: Record<PatchKind, string> = { add: "추가", chan
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.2.168", date: "2026-12-27",
+    items: [{ kind: "change", text: "지출을 적을 때 회사 · 상품권 · 바우처를 한 줄 버튼으로 골라요" }]
+  },
+  {
     version: "3.2.167", date: "2026-12-27",
     items: [
       { kind: "add", text: "홈에서 이번 달 자기계발비를 한도 중 얼마나 썼는지 볼 수 있어요 (태형만)" },

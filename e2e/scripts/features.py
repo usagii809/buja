@@ -238,9 +238,9 @@ async def main(width=390):
         await pg.fill("#expenseAmount","9000"); await pg.fill("#expenseMemo","경은회사점심")
         dlg = pg.locator("[role=dialog]")
         await dlg.get_by_role("button", name="공동", exact=True).click(); await pg.wait_for_timeout(150)
-        hidden_shared = await dlg.get_by_role("switch", name="회사 돈").count() == 0
+        hidden_shared = await dlg.get_by_role("switch", name="회사").count() == 0
         await dlg.get_by_role("button", name="경은", exact=True).click(); await pg.wait_for_timeout(150)
-        await dlg.get_by_role("switch", name="회사 돈").click()
+        await dlg.get_by_role("switch", name="회사").click()
         await pg.locator("button[type=submit][form=expenseForm]").click(); await pg.wait_for_timeout(900)
         v = await pg.evaluate("()=>[...window.__store.values()].find(v=>v&&v.memo==='경은회사점심')")
         log("경은 회사 돈 저장 · 공동엔 스위치 없음", v and v.get("company") is True and v.get("spender")=="경은" and hidden_shared, str(v and {k: v[k] for k in ("spender","company")}))

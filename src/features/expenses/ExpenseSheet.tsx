@@ -421,6 +421,11 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
 
   const chip = (on: boolean) => `py-2 rounded-xl text-sm font-semibold transition active:scale-95 ${on ? "bg-toss-blue text-white" : "bg-toss-bg text-toss-sub hover:bg-gray-200"}`;
 
+  // 🏢 회사 · 🎁 상품권 · 🎟️ 바우처는 하나만 (다른 걸 누르면 옮겨 가요)
+  const giftOn = gift && !(company && spender !== "공동");
+  const pickPay = (k: "company" | "gift" | "discount" | null) => { setCompany(k === "company"); setSupport(false); setGift(k === "gift"); setDiscount(k === "discount"); };
+  const payChip = (on: boolean) => `flex-1 min-w-0 py-2.5 rounded-xl border text-sm font-bold whitespace-nowrap transition active:scale-95 ${on ? "bg-toss-blueLight border-toss-blue text-toss-blue" : "bg-white border-toss-border text-toss-sub"}`;
+
   const tabs = (
     <span className="expense-tabs inline-flex">
       <Segmented size="md" options={[["spend", "지출 기록"], ["refund", "환불 기록"], ["inflow", "들어온 돈"]]} value={inflowMode ? "inflow" : refund ? "refund" : "spend"}
@@ -599,15 +604,16 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
               <button key={sp} type="button" onClick={() => setSpender(sp)} className={`${chip(sp === spender)} py-2.5 font-bold`}>{sp}</button>
             ))}
           </div>
-          {spender !== "공동" && (
-            <button type="button" role="switch" aria-checked={company} onClick={() => { setCompany(!company); setSupport(false); }}
-              className={`mt-2 w-full flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border transition ${company ? "bg-indigo-50 border-indigo-300" : "bg-white border-toss-border"}`}>
-              <span className="text-left text-sm font-bold text-toss-text">🏢 회사 돈으로 썼어요</span>
-              <span className={`relative w-11 h-6 shrink-0 rounded-full transition ${company ? "bg-indigo-500" : "bg-gray-300"}`}>
-                <span className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow transition-all ${company ? "left-[22px]" : "left-0.5"}`} />
-              </span>
-            </button>
-          )}
+          {/* 🏢 회사 · 🎁 상품권 · 🎟️ 바우처: 한 줄에서 하나만 켜요 (다시 누르면 꺼짐 · v3.2.168) */}
+          <div className="pay-row flex gap-2 mt-2">
+            {spender !== "공동" && (
+              <button type="button" role="switch" aria-checked={company} onClick={() => pickPay(company ? null : "company")} className={`company-switch ${payChip(company)}`}>🏢 회사</button>
+            )}
+            <button type="button" role="switch" aria-checked={giftOn} onClick={() => pickPay(giftOn ? null : "gift")} className={`gift-switch ${payChip(giftOn)}`}>🎁 상품권</button>
+            {!refund && !splitting && (
+              <button type="button" role="switch" aria-checked={discounted} onClick={() => pickPay(discounted ? null : "discount")} className={`discount-switch ${payChip(discounted)}`}>🎟️ 바우처</button>
+            )}
+          </div>
           {spender === "태형" && !refund && company && (
             <button type="button" role="switch" aria-checked={support} onClick={() => setSupport(!support)}
               className={`support-switch mt-2 w-full flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border transition ${support ? "bg-violet-50 border-violet-300" : "bg-white border-toss-border"}`}>
@@ -617,35 +623,15 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
               </span>
             </button>
           )}
-          {!(company && spender !== "공동") && (
-            <button type="button" role="switch" aria-checked={gift} onClick={() => setGift((g) => !g)}
-              className={`gift-switch mt-2 w-full flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border transition ${gift ? "bg-pink-50 border-pink-300" : "bg-white border-toss-border"}`}>
-              <span className="text-left text-sm font-bold text-toss-text">{refund ? "🎁 쿠폰·상품권으로 돌려받았어요" : "🎁 쿠폰·상품권으로 샀어요"}</span>
-              <span className={`relative w-11 h-6 shrink-0 rounded-full transition ${gift ? "bg-pink-500" : "bg-gray-300"}`}>
-                <span className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow transition-all ${gift ? "left-[22px]" : "left-0.5"}`} />
-              </span>
-            </button>
-          )}
-          {canDiscount && !splitting && (
-            <div className={`mt-2 rounded-2xl border transition ${discounted ? "bg-amber-50 border-amber-300" : "bg-white border-toss-border"}`}>
-              <button type="button" role="switch" aria-checked={discounted} onClick={() => setDiscount((d) => !d)}
-                className="discount-switch w-full flex items-center justify-between gap-3 px-4 py-3">
-                <span className="text-left text-sm font-bold text-toss-text">🎟️ 바우처 · 할인 받았어요</span>
-                <span className={`relative w-11 h-6 shrink-0 rounded-full transition ${discounted ? "bg-amber-500" : "bg-gray-300"}`}>
-                  <span className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow transition-all ${discounted ? "left-[22px]" : "left-0.5"}`} />
-                </span>
-              </button>
-              {discounted && (
-                <div className="discount-box px-4 pb-3.5 space-y-2">
-                  <div className="flex items-center gap-3">
-                    <label htmlFor="expenseListPrice" className="shrink-0 text-sm font-medium text-toss-sub">정가</label>
-                    <MoneyInput id="expenseListPrice" value={listPrice} onChange={setListPrice} placeholder="0"
-                      className="flex-1 min-w-0 bg-white text-toss-text text-right text-base font-bold num rounded-xl px-3 py-2.5 outline-none focus:ring-2 focus:ring-toss-blue" />
-                  </div>
-                  {amount > 0 && listPrice > amount && (
-                    <p className="discount-line text-right text-sm text-toss-sub num">낸 돈 {formatKRW(amount)} · 혜택 <b className="text-amber-700">{formatKRW(listPrice - amount)}</b></p>
-                  )}
-                </div>
+          {discounted && (
+            <div className="discount-box mt-2 px-4 py-3 rounded-2xl border border-toss-border bg-white space-y-2">
+              <div className="flex items-center gap-3">
+                <label htmlFor="expenseListPrice" className="shrink-0 text-sm font-medium text-toss-sub">정가</label>
+                <MoneyInput id="expenseListPrice" value={listPrice} onChange={setListPrice} placeholder="0"
+                  className="flex-1 min-w-0 bg-toss-bg text-toss-text text-right text-base font-bold num rounded-xl px-3 py-2.5 outline-none focus:ring-2 focus:ring-toss-blue" />
+              </div>
+              {amount > 0 && listPrice > amount && (
+                <p className="discount-line text-right text-sm text-toss-sub num">낸 돈 {formatKRW(amount)} · 혜택 <b className="text-amber-700">{formatKRW(listPrice - amount)}</b></p>
               )}
             </div>
           )}
