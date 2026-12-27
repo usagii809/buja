@@ -53,7 +53,7 @@ export function useInflowForm({ item, viewedYm, uid, myName, onMovedMonth, onClo
         toast(item ? "수정했어요" : `💵 ${formatShort(amount)} 들어왔어요 · 지출 가용 예산에 더했어요`);
       }
     } catch (err) {
-      console.error("들어온 돈 저장 오류:", err);
+      console.error("부가 수입 저장 오류:", err);
       toast("저장하지 못했어요. 다시 시도해 주세요");
     } finally {
       setBusy(false);
@@ -119,7 +119,7 @@ export function useInflowForm({ item, viewedYm, uid, myName, onMovedMonth, onClo
 /** 들어온 돈 하나 고치기 (또는 목록 창의 '＋ 기록'으로 새로) */
 export function InflowSheet(props: FormOptions) {
   const { form, footer } = useInflowForm(props);
-  return <Sheet title={props.item ? "들어온 돈 수정" : "💵 들어온 돈"} onClose={props.onClose} footer={footer}>{form}</Sheet>;
+  return <Sheet title={props.item ? "부가 수입 수정" : "💵 부가 수입"} onClose={props.onClose} footer={footer}>{form}</Sheet>;
 }
 
 /** 그 달 들어온 돈 목록: 누르면 고치기 */
@@ -134,25 +134,25 @@ export function InflowListSheet({ ym, list, onEdit, onAdd, onClose }: {
   const total = inflowTotal(list);
   const people = inflowByPerson(list);
   return (
-    <Sheet title={<span className="inline-flex items-center gap-2 align-middle">💵 {m}월 들어온 돈<HelpButton open={help} onClick={toggleHelp} label="들어온 돈 설명" /></span>}
+    <Sheet title={<span className="inline-flex items-center gap-2 align-middle">💵 {m}월 부가 수입<HelpButton open={help} onClick={toggleHelp} label="부가 수입 설명" /></span>}
       subtitle={list.length ? `${formatKRW(total)}${people.length > 1 ? ` · ${people.map((p) => `${p.who} ${formatShort(p.total)}`).join(" · ")}` : ""}` : undefined}
       onClose={onClose}
-      footer={<button type="button" onClick={onAdd} className={primaryButton}>＋ 들어온 돈 기록</button>}>
+      footer={<button type="button" onClick={onAdd} className={primaryButton}>＋ 부가 수입 기록</button>}>
       {help && (
         <HelpNote onClose={toggleHelp} className="mb-3">
           <p>그 달 💸 지출 가용 예산에 더해요.</p>
-          <p>예상 저축액 · 성적표 저축률은 기본 수입 + 들어온 돈으로 계산해요. 다 안 쓰면 남은 만큼 저축이에요.</p>
+          <p>예상 저축액 · 성적표 저축률은 기본 수입 + 부가 수입으로 계산해요. 다 안 쓰면 남은 만큼 저축이에요.</p>
         </HelpNote>
       )}
       {list.length === 0 ? (
-        <p className="inflow-empty py-10 text-center text-sm text-toss-sub">이 달엔 들어온 돈이 없어요</p>
+        <p className="inflow-empty py-10 text-center text-sm text-toss-sub">이 달엔 부가 수입이 없어요</p>
       ) : (
         <ul className="divide-y divide-toss-border">
           {list.map((x) => (
             <li key={x.id}>
               <button type="button" onClick={() => onEdit(x)} className="inflow-row w-full flex items-center justify-between gap-3 py-3 text-left active:bg-toss-bg transition">
                 <span className="min-w-0">
-                  <span className="block text-base font-semibold text-toss-text truncate">{x.memo || "들어온 돈"}</span>
+                  <span className="block text-base font-semibold text-toss-text truncate">{x.memo || "부가 수입"}</span>
                   <span className="block text-xs text-toss-sub num mt-0.5">{Number(x.date.slice(5, 7))}/{Number(x.date.slice(8))} · {normalizeInflowPerson(x.who)}</span>
                 </span>
                 <span className="shrink-0 text-base font-bold num text-toss-green">+{formatKRW(Number(x.amount) || 0)}<span className="text-toss-sub font-semibold"> ›</span></span>

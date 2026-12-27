@@ -18,7 +18,7 @@ const budget = { ...ZERO_BUDGET, income: 4000000, fixedLoan: 1000000, foodIngred
 const current = getPeriodInfo("2026-12", new Date(2026, 11, 14));
 const past = getPeriodInfo("2026-11", new Date(2026, 11, 14));
 
-describe("💵 들어온 돈 합계 · 사람별", () => {
+describe("💵 부가 수입 합계 · 사람별", () => {
   const list = [{ amount: 500000, who: "태형" as const }, { amount: 300000, who: "경은" as const }, { amount: 200000, who: "태형" as const }];
   it("합계 · 사람별 (태형 → 경은)", () => {
     expect(inflowTotal(list)).toBe(1000000);
@@ -56,8 +56,8 @@ describe("💵 가용 예산에 더하기", () => {
   });
 });
 
-describe("💵 예상 저축액 · 저축률 (기본 수입 + 들어온 돈)", () => {
-  it("진행 중인 달: 들어온 돈은 다 쓸 거라고 봐서 계획 저축은 그대로, 저축률 분모만 커져요", () => {
+describe("💵 예상 저축액 · 저축률 (기본 수입 + 부가 수입)", () => {
+  it("진행 중인 달: 부가 수입은 다 쓸 거라고 봐서 계획 저축은 그대로, 저축률 분모만 커져요", () => {
     const s = computeSummary(budget, [tx("2026-12-10", "foodIngredients", 120000)], current, 0, 500000);
     // 계획 = 400만 − 100만 − 60만 = 240만
     expect(s.plannedSavings).toBe(2400000);
@@ -67,7 +67,7 @@ describe("💵 예상 저축액 · 저축률 (기본 수입 + 들어온 돈)", (
     expect(s.savingsRate).toBeCloseTo((2400000 / 4500000) * 100, 5);
   });
 
-  it("진행 중인 달: 예산을 넘은 만큼은 들어온 돈이 먼저 메워줘요", () => {
+  it("진행 중인 달: 예산을 넘은 만큼은 부가 수입이 먼저 메워줘요", () => {
     // 식재료 예산 40만인데 70만 씀 → 30만 넘음, 들어온 돈 50만이 메워요
     const s = computeSummary(budget, [tx("2026-12-10", "foodIngredients", 700000)], current, 0, 500000);
     expect(s.projectedSavings).toBe(2400000);
@@ -77,7 +77,7 @@ describe("💵 예상 저축액 · 저축률 (기본 수입 + 들어온 돈)", (
     expect(s2.gap).toBe(-500000);
   });
 
-  it("끝난 달: 안 쓰고 남은 들어온 돈은 그대로 저축 (계획보다 더 모았어요)", () => {
+  it("끝난 달: 안 쓰고 남은 부가 수입은 그대로 저축 (계획보다 더 모았어요)", () => {
     const s = computeSummary(budget, [tx("2026-11-10", "foodIngredients", 400000), tx("2026-11-11", "livingOther", 200000)], past, 0, 500000);
     expect(s.projectedSavings).toBe(4500000 - 1000000 - 600000);
     expect(s.gap).toBe(500000);
@@ -92,12 +92,12 @@ describe("💵 예상 저축액 · 저축률 (기본 수입 + 들어온 돈)", (
     expect(s.savingsRate).toBeCloseTo((3100000 / 4500000) * 100, 5);
   });
 
-  it("정산: 남은 돈 · 실제 남은 돈에 들어온 돈이 들어가요", () => {
+  it("정산: 남은 돈 · 실제 남은 돈에 부가 수입이 들어가요", () => {
     const s = computeSummary(budget, [tx("2026-11-10", "foodIngredients", 400000)], past, 0, 500000);
     expect(settleOptions(s)).toEqual({ leftover: 600000 + 500000 - 400000, actual: 4500000 - 1000000 - 400000 });
   });
 
-  it("연간 결산: 달마다 들어온 돈을 모은 돈에 더해요", () => {
+  it("연간 결산: 달마다 부가 수입을 모은 돈에 더해요", () => {
     const txs = [tx("2026-11-10", "foodIngredients", 400000)];
     const y = buildYearReport(2026, txs, () => budget, new Date(2026, 11, 14), null, [], (ym) => (ym === "2026-11" ? 500000 : 0));
     const nov = y.months.find((m) => m.ym === "2026-11")!;
@@ -106,16 +106,16 @@ describe("💵 예상 저축액 · 저축률 (기본 수입 + 들어온 돈)", (
   });
 });
 
-describe("내역 탭에 들어온 돈 같이 보기 (v3.2.156)", () => {
+describe("내역 탭에 부가 수입 같이 보기 (v3.2.156)", () => {
   const inc = (id: string, date: string, who: "태형" | "경은", memo = "") => ({ id, date, yearMonth: date.slice(0, 7), amount: 1000, who, memo });
   const a = inc("a", "2026-12-25", "태형", "용돈"), b = inc("b", "2026-12-20", "경은");
   it("같은 날은 한 묶음 · 지출 없는 날은 새 묶음 · 최신순", () => {
     const g = withInflows([{ date: "2026-12-24", items: [] }, { date: "2026-12-20", items: [] }], [a, b]);
     expect(g.map((x) => [x.date, x.inflows?.length ?? 0])).toEqual([["2026-12-25", 1], ["2026-12-24", 0], ["2026-12-20", 1]]);
   });
-  it("전체 · 받은 사람 · 들어온 돈 필터에만", () => {
+  it("전체 · 받은 사람 · 부가 수입 필터에만", () => {
     const keys = ["ALL", "INFLOW", "태형", "경은", "공동", "COMPANY", "GIFT", "FOOD", "AUTO"] as const;
     expect(keys.filter((k) => matchInflow(a, k))).toEqual(["ALL", "INFLOW", "태형"]);
-    expect([matchInflow(a, "ALL", "용돈"), matchInflow(b, "ALL", "용돈"), matchInflow(b, "ALL", "들어온")]).toEqual([true, false, true]);
+    expect([matchInflow(a, "ALL", "용돈"), matchInflow(b, "ALL", "용돈"), matchInflow(b, "ALL", "부가")]).toEqual([true, false, true]);
   });
 });

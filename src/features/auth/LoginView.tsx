@@ -31,7 +31,7 @@ export function LoginView() {
       <div className="w-full max-w-md bg-white rounded-3xl p-7 shadow-sm border border-toss-border/60">
         <div className="mb-6">
           <h1 className="text-2xl font-bold text-toss-text">태형이와 경은이의 부자되기 프로젝트!</h1>
-          <p className="text-sm text-toss-sub mt-1.5 leading-relaxed">로그인하면 둘이 쓴 돈이 실시간으로 같이 보여요.</p>
+          <p className="text-sm text-toss-sub mt-1.5 leading-relaxed">로그인하면 둘의 지출이 실시간으로 같이 보여요.</p>
         </div>
         <form onSubmit={submit} className="space-y-4">
           <div>

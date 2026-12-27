@@ -87,7 +87,7 @@ describe("📦 묶음 예산", () => {
     expect(s.pacedSpent).toBe(0);
   });
 
-  it("지난 달은 실제 쓴 돈 그대로", () => {
+  it("지난 달은 실제 지출 그대로", () => {
     const past = getPeriodInfo("2026-11", now);
     const b = normalizeBudget({ ...base, grp_LIVING: 500000 });
     const s = computeSummary(b, [{ ...T("livingOther", 100000), date: "2026-11-05", yearMonth: "2026-11" }], past);

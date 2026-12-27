@@ -247,7 +247,7 @@ function describeActivity(it: ActivityItem, myName: string | undefined, partnerN
     const person = normalizeInflowPerson(it.item.who);
     const recorder = it.mine ? myName : it.who;
     const whose = person === recorder ? "" : person === myName ? "내 " : `${person} 님 `;
-    return { icon: "💵", line: <>{subj} {whose}들어온 돈을 기록했어요 · <b className="num text-toss-green">+{formatKRW(Number(it.item.amount) || 0)}</b></>, sub: it.item.memo || person, tone: "bg-emerald-50" };
+    return { icon: "💵", line: <>{subj} {whose}부가 수입을 기록했어요 · <b className="num text-toss-green">+{formatKRW(Number(it.item.amount) || 0)}</b></>, sub: it.item.memo || person, tone: "bg-emerald-50" };
   }
   if (it.kind === "lottery") {
     // 한 줄 제목 + 작은 설명 한 줄로 짧게 (그림 · 상품 이름은 아래 줄에만)

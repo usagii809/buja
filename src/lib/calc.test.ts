@@ -57,10 +57,10 @@ describe("가용 예산", () => {
     expect(a.daily).toBe(38300);
     expect(a).toMatchObject({ limit: 38300, spent: 200000, diff: -161700 });
   });
-  it("이번 주: 월~일 (16~22일) 7일치 기준 vs 이번 주 쓴 돈", () => {
+  it("이번 주: 월~일 (16~22일) 7일치 기준 vs 이번 주 지출", () => {
     expect(computeAllowance(1150000, list, nov, "week")).toMatchObject({ from: 16, to: 22, days: 7, limit: 268100, spent: 500000, diff: -231900 });
   });
-  it("이번 달: 오늘까지 22일치 기준 vs 지금까지 쓴 돈", () => {
+  it("이번 달: 오늘까지 22일치 기준 vs 지금까지 지출", () => {
     expect(computeAllowance(1150000, list, nov, "month")).toMatchObject({ limit: 842600, spent: 555000, diff: 287600, monthSpent: 555000 });
   });
   it("식비만 따로: 80만 ÷ 30 = 26,600", () => {
@@ -71,7 +71,7 @@ describe("가용 예산", () => {
     expect(computeAllowance(1150000, [], getPeriodInfo("2026-11", new Date(2026, 10, 3)), "week")).toMatchObject({ from: 2, to: 8, days: 7 });
     expect(computeAllowance(1150000, [], getPeriodInfo("2026-11", new Date(2026, 10, 1)), "week")).toMatchObject({ from: 1, to: 1, days: 1 });
   });
-  it("끝난 달: 예산 전체 vs 쓴 돈", () => {
+  it("끝난 달: 예산 전체 vs 지출", () => {
     const oct = getPeriodInfo("2026-10", NOW);
     expect(computeAllowance(1150000, [tx("2026-10-05", "foodDining", 150000)], oct, "day")).toMatchObject({ limit: 1150000, spent: 150000, diff: 1000000 });
   });

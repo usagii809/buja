@@ -26,9 +26,9 @@ describe("🔔 알림 문구 (받는 사람 입장)", () => {
     expect(lotteryMsg("경은", ticket({ tier: "jackpot", rank: 1, symbols: ["🎰", "🎰", "🎰"] }))).toMatchObject({ title: "🎉 경은 님이 복권 1등 당첨! 🍗🍺", body: "🎰🎰🎰 · 치맥 쿠폰" });
     expect(couponMsg("경은", ticket()).body).toBe("💆 어깨 안마 10분 이용권 · 내 차례예요 😇");
   });
-  it("💵 들어온 돈: 누구에게 들어온 돈인지", () => {
-    expect(inflowMsg("경은", { amount: 3000000, memo: "연말 보너스", who: "경은" })).toMatchObject({ kind: "record", title: "💵 경은 님이 들어온 돈을 기록했어요", body: "연말 보너스 3,000,000원" });
-    expect(inflowMsg("경은", { amount: 50000, memo: "", who: "태형" })).toMatchObject({ title: "💵 경은 님이 내 들어온 돈을 기록했어요", body: "50,000원" });
+  it("💵 부가 수입: 누구에게 부가 수입인지", () => {
+    expect(inflowMsg("경은", { amount: 3000000, memo: "연말 보너스", who: "경은" })).toMatchObject({ kind: "record", title: "💵 경은 님이 부가 수입을 기록했어요", body: "연말 보너스 3,000,000원" });
+    expect(inflowMsg("경은", { amount: 50000, memo: "", who: "태형" })).toMatchObject({ title: "💵 경은 님이 내 부가 수입을 기록했어요", body: "50,000원" });
   });
   it("저축", () => {
     const g = { name: "여행", emoji: "✈️", target: 1000000 };

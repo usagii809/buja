@@ -77,7 +77,7 @@ export function TxDayGroups({ groups, now, refundIndex, onEdit, onEditInflow, is
                   <button key={x.id} type="button" onClick={() => onEditInflow?.(x)}
                     className={`inflow-day-row w-[calc(100%+1rem)] text-left py-3 px-2 -mx-2 flex items-center justify-between gap-3 rounded-xl hover:bg-toss-bg active:bg-toss-bg transition ${isFresh?.(x) ? "animate-row-in" : ""}`}>
                     <div className="min-w-0 flex-1">
-                      <p className="text-base font-bold text-toss-text truncate">{x.memo || "들어온 돈"}</p>
+                      <p className="text-base font-bold text-toss-text truncate">{x.memo || "부가 수입"}</p>
                       <div className="flex items-center mt-0.5"><span className={`px-1.5 py-0.5 rounded text-xs font-bold ${SPENDER_BADGE[who]}`}>{who}</span></div>
                     </div>
                     <span className="shrink-0 text-base font-bold num text-toss-green">+{formatKRW(Number(x.amount) || 0)}</span>

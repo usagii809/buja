@@ -56,7 +56,7 @@ export function TrendCard({ period, spentSoFar, prevTxs, ym, txs, recentTxs, pen
           </div>
         </>
       ) : (
-        <p className="text-sm text-toss-sub mt-1">지난달 기록이 쌓이면 오늘까지 쓴 돈을 비교해 드려요</p>
+        <p className="text-sm text-toss-sub mt-1">지난달 기록이 쌓이면 오늘까지 지출을 비교해 드려요</p>
       )}
 
       {/* 2) 일별 · 주별 · 월별 막대 */}

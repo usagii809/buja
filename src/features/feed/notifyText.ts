@@ -65,7 +65,7 @@ export const inflowSummary = (x: Pick<Inflow, "amount" | "memo">) => `${x.memo ?
 
 /** 반응 소식에서 부르는 이름: "들어온 돈" · "복권" · "쿠폰" · "저축" · "저축 목표" · "정산" */
 export function targetLabel(t: ActivityItem) {
-  if (t.kind === "inflow") return "들어온 돈";
+  if (t.kind === "inflow") return "부가 수입";
   if (t.kind === "lottery") return "복권";
   if (t.kind === "coupon") return "쿠폰";
   if (t.kind === "goalNew") return "저축 목표";
@@ -90,7 +90,7 @@ export function activityReactionMsg(who: string, emoji: string, t: ActivityItem)
 /** 💵 들어온 돈 기록 (알림 종류는 '기록' → Worker는 그대로) */
 export function inflowMsg(who: string, x: Pick<Inflow, "amount" | "memo" | "who">): PushMessage {
   const own = normalizeInflowPerson(x.who) === who;
-  return { kind: "record", title: `💵 ${nim(who)}이 ${own ? "" : "내 "}들어온 돈을 기록했어요`, body: inflowSummary(x) };
+  return { kind: "record", title: `💵 ${nim(who)}이 ${own ? "" : "내 "}부가 수입을 기록했어요`, body: inflowSummary(x) };
 }
 
 /** 복권 긁기 */

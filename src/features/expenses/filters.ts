@@ -11,7 +11,7 @@ export const filterOptions = (): [FilterKey, string][] => [
   ["태형", "태형"],
   ["경은", "경은"],
   ["공동", "공동"],
-  ["INFLOW", "💵 들어온 돈"],
+  ["INFLOW", "💵 부가 수입"],
   ["COMPANY", "🏢 회사 돈"],
   ["GIFT", "🎁 상품권"],
   ...GROUPS.map((g): [FilterKey, string] => [g.key, g.filterLabel]),
@@ -41,5 +41,5 @@ export function matchTx(tx: Transaction, key: FilterKey, query = ""): boolean {
 /** 💵 들어온 돈: 전체 · 받은 사람 · 들어온 돈 필터에만 나와요 */
 export function matchInflow(x: Inflow, key: FilterKey, query = ""): boolean {
   if (key !== "ALL" && key !== "INFLOW" && key !== normalizeInflowPerson(x.who)) return false;
-  return `${x.memo || ""} 들어온 돈`.toLowerCase().includes(query.trim().toLowerCase());
+  return `${x.memo || ""} 부가 수입`.toLowerCase().includes(query.trim().toLowerCase());
 }

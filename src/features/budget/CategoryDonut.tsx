@@ -45,7 +45,7 @@ export function CategoryDonut({ cats, pools = [], groups, selected, showBudget, 
     <div className="category-donut mb-4">
       <div className="flex justify-center">
         <div className={`relative shrink-0 ${total ? "w-44 h-44" : "w-36 h-36"}`}>
-          <svg viewBox="0 0 128 128" className="w-full h-full -rotate-90" role="img" aria-label={showBudget ? `고른 항목 예산 ${pct ?? 0}% 사용` : "고른 항목 쓴 돈 비율"}>
+          <svg viewBox="0 0 128 128" className="w-full h-full -rotate-90" role="img" aria-label={showBudget ? `고른 항목 예산 ${pct ?? 0}% 사용` : "고른 항목 지출 비율"}>
             <circle cx="64" cy="64" r={R} fill="none" stroke={REST} strokeWidth="16" />
             {used.filter((c) => c.spent > 0).map((c) => {
               const len = (c.spent / whole) * C;
@@ -69,7 +69,7 @@ export function CategoryDonut({ cats, pools = [], groups, selected, showBudget, 
               <span className="donut-sub text-[11px] leading-tight text-toss-sub num text-center">{won(spent)}<br />/ {won(budget)}</span>
             </> : <>
               <span className="donut-pct text-base font-bold num text-toss-text">{won(spent)}</span>
-              <span className="donut-sub text-[11px] leading-tight text-toss-sub text-center">{used.length ? "쓴 돈" : "항목을 골라주세요"}</span>
+              <span className="donut-sub text-[11px] leading-tight text-toss-sub text-center">{used.length ? "지출" : "항목을 골라주세요"}</span>
             </>}
           </div>
         </div>

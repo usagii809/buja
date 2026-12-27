@@ -425,7 +425,7 @@ export async function loadYearData(year: number, recentYm: string) {
     // 💵 들어온 돈 (못 읽어도 결산은 보여요)
     getDocs(query(refs.inflows(), where("date", ">=", `${y}-01-01`), where("date", "<=", `${y}-12-31`)))
       .then((snap) => snap.docs.map((d) => withId<Inflow>(d.id, d.data())))
-      .catch((err) => { console.warn("들어온 돈 조회 참고:", err); return [] as Inflow[]; })
+      .catch((err) => { console.warn("부가 수입 조회 참고:", err); return [] as Inflow[]; })
   ]);
   const months: Record<string, Budget> = {};
   monthSnap.docs.forEach((d) => { if (d.id.startsWith(y)) months[d.id] = normalizeBudget(d.data()); });

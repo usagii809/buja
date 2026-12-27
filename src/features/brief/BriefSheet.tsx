@@ -24,7 +24,7 @@ export function BriefSheet({ brief: b, loading, isLatest, onKind, onOpenList, on
       {loading ? <SkeletonRows n={4} /> : (
         <div className="brief">
           <button type="button" onClick={() => (week ? onOpenList(b.range) : onOpenTotal())} className="brief-total block text-left active:opacity-70">
-            {!week && <span className="block text-sm text-toss-sub">전체 쓴 돈</span>}
+            {!week && <span className="block text-sm text-toss-sub">전체 지출</span>}
             <span className="text-2xl font-bold num text-toss-text">{formatKRW(b.total)}<b className="ml-1.5 text-base text-toss-blue">›</b></span>
           </button>
           {b.base > 0 && (

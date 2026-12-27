@@ -1,4 +1,4 @@
-// 부자 되기 프로젝트 💰 — Scriptable 위젯 v8 (바뀐 기록만 읽기 · 정기 결제는 고정지출 · ✉️ 경조사비는 그 달 예산만 · 남은 돈 · 오늘/이번 주에서 따로)
+// 부자 되기 프로젝트 💰 — Scriptable 위젯 v9 (문구: 지출 · 바뀐 기록만 읽기 · 정기 결제는 고정지출 · ✉️ 경조사비는 그 달 예산만 · 남은 돈 · 오늘/이번 주에서 따로)
 // 여러 화면을 넘겨 보려면: 위젯을 여러 개 만들고(Parameter만 다르게) 하나를 다른 위젯 위로 끌어다 놓으면 '스택'이 돼요. 위아래로 스와이프.
 // 크기 (홈 화면 앱 아이콘 칸 기준): 2×2 · 4×2 · 4×4(전체 대시보드)
 // 위젯 편집 → Parameter 칸에 보기 모드를 적어요:
@@ -556,9 +556,9 @@ const savingsColor = (s) => (s.income <= 0 ? C.sub : s.projectedSavings < s.plan
 
 function statsRow(w, s) {
   const row = w.addStack();
-  stat(row, "이번 달 쓴 돈", compact(s.spent)); row.addSpacer();
+  stat(row, "이번 달 지출", compact(s.spent)); row.addSpacer();
   stat(row, "저금 가능", savingsText(s), savingsColor(s)); row.addSpacer();
-  stat(row, "오늘 쓴 돈", compact(s.todaySpent), s.todaySpent > 0 ? C.text : C.green); row.addSpacer();
+  stat(row, "오늘 지출", compact(s.todaySpent), s.todaySpent > 0 ? C.text : C.green); row.addSpacer();
   stat(row, "하루 가능", compact(s.perDay), s.perDay > 0 ? C.green : C.red); row.addSpacer();
   stat(row, "🌱 연속", `${s.ns.streak}일`, s.ns.streak > 0 ? C.green : C.sub);
 }
@@ -725,12 +725,12 @@ function small(s, mode) {
   const r1 = w.addStack();
   // 오른쪽 칸은 오른쪽 끝에 붙이고(너비 60) 글자는 왼쪽 정렬 → 두 줄 시작선이 맞고 좌우 균형도 맞아요
   const Rw = 68, L = inner - Rw - 4; // "이번 달 사용량"이 한 줄에 들어가게 68
-  stat(r1, "이번 주 쓴 돈", compact(s.weekSpent), C.text, L);
+  stat(r1, "이번 주 지출", compact(s.weekSpent), C.text, L);
   r1.addSpacer();
   stat(r1, "이번 달 사용량", compact(s.spent), s.remaining < 0 ? C.red : C.text, Rw);
   w.addSpacer(4);
   const r2 = w.addStack();
-  stat(r2, "오늘 쓴 돈", compact(s.todaySpent), C.text, L);
+  stat(r2, "오늘 지출", compact(s.todaySpent), C.text, L);
   r2.addSpacer();
   stat(r2, "무지출", `${s.ns.streak}일 ${stageEmoji(s.ns.streak)}`, s.ns.streak > 0 ? C.green : C.sub, Rw);
   return w;

@@ -272,7 +272,7 @@ export function useRecentInflows() {
   const [since] = useState(() => Date.now() - FEED_DAYS * 86400000);
   useEffect(() => onSnapshot(recentInflowQuery(since), (snap) => {
     setList(snap.docs.map((d) => withId<Inflow>(d.id, d.data())));
-  }, (err) => console.warn("들어온 돈 소식 구독 참고:", err)), [since]);
+  }, (err) => console.warn("부가 수입 소식 구독 참고:", err)), [since]);
   return list;
 }
 
@@ -321,7 +321,7 @@ export function useInflows(ym: string) {
       setList(snap.docs.map((d) => withId<Inflow>(d.id, d.data()))
         .sort((a, b) => (a.date !== b.date ? b.date.localeCompare(a.date) : (b.createdAt || 0) - (a.createdAt || 0))));
       setLoaded(true);
-    }, (err) => { console.warn("들어온 돈 구독 참고:", err); setLoaded(true); });
+    }, (err) => { console.warn("부가 수입 구독 참고:", err); setLoaded(true); });
   }, [ym]);
   return { list, loaded };
 }

@@ -428,7 +428,7 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
 
   const tabs = (
     <span className="expense-tabs inline-flex">
-      <Segmented size="md" options={[["spend", "지출 기록"], ["refund", "환불 기록"], ["inflow", "들어온 돈"]]} value={inflowMode ? "inflow" : refund ? "refund" : "spend"}
+      <Segmented size="md" options={[["spend", "지출 기록"], ["refund", "환불 기록"], ["inflow", "부가 수입"]]} value={inflowMode ? "inflow" : refund ? "refund" : "spend"}
         onChange={(v) => { if (v === "refund" && support) { setSupport(false); setCompany(false); } setInflowMode(v === "inflow"); setRefund(v === "refund"); if (v !== "refund") setLink(null); }} />
     </span>
   );

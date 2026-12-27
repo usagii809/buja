@@ -59,7 +59,7 @@
 - 📦 묶음 예산(`grp_…`): 나머지 = 묶음 − 세부 예산, 넘쳐도 묶음 안에서 메워요 (`groupPlanOf` · `variableBudgetOf`). 💰 예비비는 `reserveFrom` 항목 지출까지 합쳐서 (`pooledSpent`)
 - 📚 자기계발비: `amount` = 내 부담 30%, `fullPrice` = 원래 가격 (`lib/support.ts`). 🏢 회사 돈을 켰을 때만 · 태형만. 회사 지원은 한 달 10만원까지(`SUPPORT_LIMIT`), 넘으면 내 부담
 - 🎟️ 바우처 · 할인: `amount` = 실제로 낸 돈, `listPrice` = 원래 가격 (`lib/discount.ts` · 표시용이라 계산엔 안 써요)
-- 💵 들어온 돈(`inflows`)은 지출과 따로: 💸 지출 예산에 더하고, 저축은 기본 수입 + 들어온 돈
+- 💵 부가 수입(`inflows` · v3.2.176까지 '들어온 돈' · 화면 문구는 '지출' / '부가 수입')은 지출과 따로: 💸 지출 예산에 더하고, 저축은 기본 수입 + 부가 수입
 - ↩️ 환불은 결제에서 시작 (`refundOf`). 같은 날 연결된 환불은 결제 한 줄로, 무지출 상쇄도 같은 날만
 - 🧾 나눠 적기는 따로 된 기록 + 같은 `splitId`. 📝 예산은 기본 예산 / 그 달 예산 두 가지
 - 💳 전체 쓴 돈 = `totalSpentOf()` (변동지출 + 고정지출 전부) + `extraSpentOf().total` (회사 돈 · 상품권 · 자기계발 지원). 📮 보고서 문장 · 숫자는 `features/brief/calc.ts` 한 곳에서 (Worker엔 계산을 넣지 않아요)

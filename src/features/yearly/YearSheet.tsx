@@ -150,7 +150,7 @@ function ReportBody({ r, onOpenMonth, onOpenTx, open }: {
       {/* 달별 막대 */}
       <section>
         <div className="flex items-baseline justify-between mb-2">
-          <h4 className="text-base font-bold text-toss-text">달마다 쓴 돈</h4>
+          <h4 className="text-base font-bold text-toss-text">달마다 지출</h4>
           <span className="text-xs text-toss-sub">막대를 누르면 그 달로 가요</span>
         </div>
         <div className="relative h-40 flex items-end gap-1">

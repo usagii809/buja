@@ -45,7 +45,7 @@ export function TotalSheet({ budget, s, extra, period, onOpenExtra, onOpenCatego
     onOpenCategory(key, c?.label ?? key);
   };
   return (
-    <Sheet title={`${period.m}월 전체 쓴 돈`} onClose={onClose}>
+    <Sheet title={`${period.m}월 전체 지출`} onClose={onClose}>
       <CategoryDonut total cats={parts} groups={[...GROUPS.map((g) => ({ key: g.key as string, label: g.shortLabel })), { key: FIXED_GROUP, label: "고정" }, { key: EXTRA_GROUP, label: "별도" }]}
         selected={new Set(parts.filter((c) => !off.has(c.key)).map((c) => c.key))} showBudget={false}
         onToggle={(k) => { const n = new Set(off); if (!n.delete(k)) n.add(k); save(n); }}

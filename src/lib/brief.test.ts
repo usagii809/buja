@@ -16,7 +16,7 @@ const budget: Budget = { ...ZERO_BUDGET, income: 5000000, fixedLoan: 1000000, fi
 const src = (txs: Transaction[], o: Partial<BriefSource> = {}): BriefSource =>
   ({ txs, budgetOfMonth: () => budget, extraOf: () => 0, inflowOf: () => 0, pendingOf: () => 0, firstRecord: "2026-11-01", ...o });
 
-describe("💳 전체 쓴 돈", () => {
+describe("💳 전체 지출", () => {
   it("회사 돈 · 상품권 · 자기계발 지원도 더해요 (내 부담은 항목에만)", () => {
     const e = extraSpentOf([tx("2026-12-01", "foodDining", 12000, { company: true }), tx("2026-12-02", "livingOther", 30000, { gift: true }),
       tx("2026-12-03", "livingOther", 30000, { fullPrice: 100000 }), tx("2026-12-04", "foodDining", 5000)]);
@@ -87,11 +87,11 @@ describe("📮 주간 보고서", () => {
 
 describe("📮 월간 보고서", () => {
   const txs = [tx("2026-12-03", "foodDining", 400000), tx("2026-12-04", "livingEvents", 100000), tx("2026-12-05", "livingTelecom", 30000, { auto: true })];
-  it("월간 전체 쓴 돈엔 가계부 밖에서 쓴 돈도", () => {
+  it("월간 전체 지출엔 가계부 밖에서 지출도", () => {
     const a = monthBrief("2026-12", src([])), b = monthBrief("2026-12", src([], { extraOf: () => 112000 }));
     expect([b.total - a.total, b.spent, b.saved]).toEqual([112000, a.spent, a.saved]);
   });
-  it("전체 쓴 돈 = 끝난 달 화면의 전체 · 모은 돈 = 성적표와 같음", () => {
+  it("전체 지출 = 끝난 달 화면의 전체 · 모은 돈 = 성적표와 같음", () => {
     const b = monthBrief("2026-12", src(txs));
     const s = computeSummary(budget, txs, getPeriodInfo("2026-12", new Date(2027, 0, 1)));
     expect([b.total, b.saved]).toEqual([totalSpentOf(s), s.projectedSavings]);

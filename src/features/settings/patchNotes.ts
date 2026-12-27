@@ -19,6 +19,10 @@ export const PATCH_KIND_LABEL: Record<PatchKind, string> = { add: "추가", chan
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.2.176", date: "2026-12-27",
+    items: [{ kind: "change", text: "'쓴 돈'은 '지출'로, '들어온 돈'은 '부가 수입'으로 이름을 바꿨어요" }]
+  },
+  {
     version: "3.2.175", date: "2026-12-27",
     items: [
       { kind: "add", text: "홈 가용 예산에서 이번 달 예상 저축액을 바로 볼 수 있어요 (누르면 자세히)" },

@@ -38,7 +38,7 @@ describe("저축 목표 달성 달", () => {
 });
 
 describe("백업", () => {
-  it("💵 들어온 돈도 불러와요 · 잘못된 건 버려요", () => {
+  it("💵 부가 수입도 불러와요 · 잘못된 건 버려요", () => {
     const p = parseBackup({ inflows: [{ id: "a", date: "2026-12-20", amount: 100, who: "태형" }, { id: "b", amount: 5 }, { id: "c", date: "2026-12-20", amount: 0 }] });
     expect(p.inflows.map((x) => x.id)).toEqual(["a"]);
     expect(parseBackup({}).inflows).toEqual([]);
@@ -53,7 +53,7 @@ describe("백업", () => {
 describe("연간 결산: 예산 지킨 달", () => {
   const b: Budget = { ...ZERO_BUDGET, income: 1000000, livingOther: 100000 };
   const tx = { id: "t", date: "2026-10-05", yearMonth: "2026-10", category: "livingOther", spender: "공동", amount: 150000 } as Transaction;
-  it("들어온 돈만큼 더 쓴 건 지킨 달", () => {
+  it("부가 수입만큼 더 쓴 건 지킨 달", () => {
     const now = new Date(2026, 11, 24);
     expect(buildYearReport(2026, [tx], () => b, now, null, []).budgetKept).toEqual({ kept: 0, of: 1 });
     expect(buildYearReport(2026, [tx], () => b, now, null, [], (ym) => (ym === "2026-10" ? 60000 : 0)).budgetKept).toEqual({ kept: 1, of: 1 });

@@ -80,7 +80,7 @@ export function TransactionList({ txs, inflows, ym, now, refundIndex, onEdit, on
   else if (filter === "GIFT") summary = `${gifts.length}건 · 상품권으로 ${formatKRW(sum(gifts))}`;
   else {
     // 같은 날 결제에 합친 환불은 건수에서 빼요 (목록에 따로 안 보여서)
-    summary = `쓴 돈 ${filtered.length - mergedRefundIds(filtered).size}건 · ${formatKRW(sum(household))}`;
+    summary = `지출 ${filtered.length - mergedRefundIds(filtered).size}건 · ${formatKRW(sum(household))}`;
     if (company.length) extras.push(`🏢 회사 돈 ${formatShort(sum(company))}`);
     if (gifts.length) extras.push(`🎁 상품권 ${formatShort(sum(gifts))}`);
   }
@@ -94,7 +94,7 @@ export function TransactionList({ txs, inflows, ym, now, refundIndex, onEdit, on
           <h2 className="text-base font-bold text-toss-text">내역</h2>
           <p className="list-summary text-xs text-toss-sub mt-0.5 num">{summary}</p>
           {!busy && supported.length > 0 && <p className="list-support text-xs text-toss-sub num">{supported.length}건 · 자기계발비 {formatKRW(supported.reduce((s, tx) => s + netCompanyShare(tx, refundIndex?.totals), 0))}</p>}
-          {!busy && filter !== "INFLOW" && income.length > 0 && <p className="list-inflow text-xs text-toss-sub num">들어온 돈 {income.length}건 · <span className="font-semibold text-toss-green">+{formatKRW(inflowTotal(income))}</span></p>}
+          {!busy && filter !== "INFLOW" && income.length > 0 && <p className="list-inflow text-xs text-toss-sub num">부가 수입 {income.length}건 · <span className="font-semibold text-toss-green">+{formatKRW(inflowTotal(income))}</span></p>}
           {extras.length > 0 && <p className="list-extras text-xs text-toss-sub num">{extras.join(" · ")} 별도</p>}
         </div>
         <button type="button" onClick={() => { setSearchOpen((o) => !o); if (searchOpen) setQuery(""); }} aria-label="검색"
@@ -106,7 +106,7 @@ export function TransactionList({ txs, inflows, ym, now, refundIndex, onEdit, on
       {!busy && !!total && filter === "ALL" && !query && (
         <button type="button" onClick={onOpenTotal}
           className="list-total w-full mb-3 flex items-center justify-between gap-2 px-3 py-3 rounded-xl bg-toss-bg text-left active:opacity-70">
-          <span className="text-sm font-semibold text-toss-text whitespace-nowrap">{Number(ym.slice(5))}월 전체 쓴 돈</span>
+          <span className="text-sm font-semibold text-toss-text whitespace-nowrap">{Number(ym.slice(5))}월 전체 지출</span>
           <span className="text-base font-bold num text-toss-text whitespace-nowrap">{formatKRW(total)}<b className="ml-1.5 text-toss-blue">›</b></span>
         </button>
       )}

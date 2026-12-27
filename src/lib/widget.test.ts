@@ -36,8 +36,8 @@ const cases: { name: string; cfg: CategoryConfig; month: Record<string, number |
   { name: "v3.1 전에 저장한 그 달 예산 (기본 예산의 묶음 예산이 안 새요)", cfg: {}, month: oldMonth, txs: [T("b", 3, "livingTransport", 180000), T("c", 4, "livingOther", 60000)] },
   { name: "묶음 예산 없이 (예전 방식)", cfg: {}, month: null, txs: [T("a", 2, "foodIngredients", 500000), T("b", 3, "livingOther", 10000)] },
   // 💵 들어온 돈 (v3.2.123): 가용 예산에 더하고, 넘친 만큼 먼저 메워요
-  { name: "💵 들어온 돈 · 예산 안", cfg, month: null, txs: [T("a", 2, "foodIngredients", 152000)], inflows: [500000, 300000] },
-  { name: "💵 들어온 돈 · 넘친 만큼 메우기", cfg, month: { ...def, grp_LIVING: 400000 }, txs: [T("b", 3, "livingTransport", 600000), T("c", 4, "foodDining", 500000)], inflows: [200000] }
+  { name: "💵 부가 수입 · 예산 안", cfg, month: null, txs: [T("a", 2, "foodIngredients", 152000)], inflows: [500000, 300000] },
+  { name: "💵 부가 수입 · 넘친 만큼 메우기", cfg, month: { ...def, grp_LIVING: 400000 }, txs: [T("b", 3, "livingTransport", 600000), T("c", 4, "foodDining", 500000)], inflows: [200000] }
 ];
 
 describe("📱 위젯 ↔ 앱 같은 숫자", () => {

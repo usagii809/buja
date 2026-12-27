@@ -50,7 +50,7 @@ async def run(width, scheme):
             await pg.get_by_role("button", name="예산 설정").first.evaluate("e=>e.scrollIntoView({block:'center'})"); await shot("home_allowance")
             # 💳 내역 탭 전체 쓴 돈 = 쓴 돈 + 대출금 · 관리비 + 아직 안 나간 정기 결제
             await tab("list")
-            listed = won((await pg.locator(".list-summary").inner_text()).split("·")[1]); total = won((await pg.locator(".list-total").inner_text()).split("쓴 돈")[1])
+            listed = won((await pg.locator(".list-summary").inner_text()).split("·")[1]); total = won((await pg.locator(".list-total").inner_text()).split("지출")[1])
             log(f"[{tag}] 전체 = 내역 합계 + 122만 + 5만", total == listed + 1220000 + 50000 == 2730000, f"{listed:,} → {total:,}")
             await shot("total_line")
             # 회사 돈 · 상품권 · 자기계발 지원 (12,000 + 30,000 + 70,000): 전체에만 더하고 쓴 돈은 내 부담만
@@ -58,7 +58,7 @@ async def run(width, scheme):
 const add=(id,a,x)=>S.set(B+id,{date:'2026-12-20',yearMonth:'2026-12',category:'livingOther',amount:a,spender:'태형',memo:id,createdAt:1,createdBy:'u1',...x});
 add('xc',12000,{company:true});add('xg',30000,{gift:true});add('xs',30000,{fullPrice:100000});window.__fire()}""")
             await pg.wait_for_timeout(500)
-            t2 = won((await pg.locator(".list-total").inner_text()).split("쓴 돈")[1])
+            t2 = won((await pg.locator(".list-total").inner_text()).split("지출")[1])
             log(f"[{tag}] 전체 += 회사 · 상품권 · 지원 (+ 내 부담 3만)", t2 == total + 142000, f"{total:,} → {t2:,}")
             await pg.locator(".list-total").click(); await pg.wait_for_timeout(500)
             await shot("total_extra", full_page=False)
@@ -99,14 +99,14 @@ add('xc',12000,{company:true});add('xg',30000,{gift:true});add('xs',30000,{fullP
             log(f"[{tag}] 월간으로 바꾸기", "11월 보고" in await dlg.inner_text(), (await dlg.locator(".brief-text").inner_text())[:60])
             await shot("brief_month")
             await dlg.locator(".brief-total").click(); await pg.wait_for_timeout(700)
-            log(f"[{tag}] 월간 전체 쓴 돈 → 그 달 도넛", "11월 전체 쓴 돈" in await dlg.inner_text(), await mid())
+            log(f"[{tag}] 월간 전체 지출 → 그 달 도넛", "11월 전체 지출" in await dlg.inner_text(), await mid())
             await pg.keyboard.press("Escape"); await pg.wait_for_timeout(300); await pg.keyboard.press("Escape"); await pg.wait_for_timeout(400)
             # 미리 올리는 문구 (5초 모아서)
             await pg.wait_for_timeout(5200)
             br = {x["id"]: x for x in await pg.evaluate("window.__briefs||[]")}
             log(f"[{tag}] 알림 문구 4개", list(br) == ["week-2026-12-14", "week-2026-12-21", "month-2026-11", "month-2026-12"], list(br))
             log(f"[{tag}] 이번 주 문구", br["week-2026-12-21"]["title"].endswith("284,000원") and "31,700원 덜" in br["week-2026-12-21"]["body"] and "124,000원" in br["week-2026-12-21"]["body"])
-            log(f"[{tag}] 이번 달 문구 = 전체 쓴 돈", "2,730,000원" in br["month-2026-12"]["title"], br["month-2026-12"])
+            log(f"[{tag}] 이번 달 문구 = 전체 지출", "2,730,000원" in br["month-2026-12"]["title"], br["month-2026-12"])
             # 이미 열린 앱에 알림 (서비스 워커 메시지)
             await pg.evaluate("navigator.serviceWorker.dispatchEvent(new MessageEvent('message',{data:{type:'buja-open-report',report:'week-2026-12-21'}}))"); await pg.wait_for_timeout(600)
             t = await dlg.inner_text()

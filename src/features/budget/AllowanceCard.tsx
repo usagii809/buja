@@ -71,7 +71,7 @@ export function AllowanceCard({ s, period, txs, inflows = [], support = null, on
         <button type="button" onClick={onOpenInflows}
           className="inflow-line w-full mt-3 flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-green-50 text-left active:opacity-70">
           <span className="min-w-0">
-            <span className="block text-sm font-semibold text-toss-text">💵 {period.m}월 들어온 돈 <span className="num text-toss-green">+{formatKRW(s.inflow)}</span></span>
+            <span className="block text-sm font-semibold text-toss-text">💵 {period.m}월 부가 수입 <span className="num text-toss-green">+{formatKRW(s.inflow)}</span></span>
             <span className="block text-xs text-toss-sub num leading-snug">{inflowByPerson(inflows).map((p) => `${p.who} ${formatShort(p.total)}`).join(" · ")}</span>
           </span>
           <span className="text-sm font-bold text-toss-blue shrink-0">›</span>
@@ -187,19 +187,19 @@ function CalcHelp({ a, inflow = 0, mode, period, onClose }: { a: Allowance; infl
       </div>
       {inflow > 0 ? <>
         {line("이번 달 지출 예산 (경조사비 빼고)", formatKRW(a.monthBudget - inflow))}
-        {line("+ 💵 들어온 돈", formatKRW(inflow))}
+        {line("+ 💵 부가 수입", formatKRW(inflow))}
       </> : line("이번 달 지출 예산 (경조사비 빼고)", formatKRW(a.monthBudget))}
       {line(`÷ ${period.m}월 일수`, `${period.dim}일`)}
       {line("= 하루 기준 (한 달 내내 같아요)", formatKRW(a.daily), true)}
       <div className="pt-1.5 mt-1 border-t border-toss-border space-y-1">
-        {mode === "day" && <>{line("오늘 기준", formatKRW(a.limit))}{line("− 오늘 쓴 돈", formatKRW(a.spent))}</>}
-        {mode === "week" && <>{line(`× 이번 주 ${a.from}~${a.to}일`, `${a.days}일`)}{line("= 이번 주 기준", formatKRW(a.limit))}{line("− 이번 주 쓴 돈", formatKRW(a.spent))}</>}
-        {mode === "month" && !past && <>{line(`× 오늘까지 (1~${a.to}일)`, `${a.days}일`)}{line("= 오늘까지 기준", formatKRW(a.limit))}{line("− 지금까지 쓴 돈", formatKRW(a.spent))}</>}
-        {mode === "month" && past && <>{line("이 달 예산", formatKRW(a.limit))}{line("− 이 달에 쓴 돈", formatKRW(a.spent))}</>}
+        {mode === "day" && <>{line("오늘 기준", formatKRW(a.limit))}{line("− 오늘 지출", formatKRW(a.spent))}</>}
+        {mode === "week" && <>{line(`× 이번 주 ${a.from}~${a.to}일`, `${a.days}일`)}{line("= 이번 주 기준", formatKRW(a.limit))}{line("− 이번 주 지출", formatKRW(a.spent))}</>}
+        {mode === "month" && !past && <>{line(`× 오늘까지 (1~${a.to}일)`, `${a.days}일`)}{line("= 오늘까지 기준", formatKRW(a.limit))}{line("− 지금까지 지출", formatKRW(a.spent))}</>}
+        {mode === "month" && past && <>{line("이 달 예산", formatKRW(a.limit))}{line("− 이 달 지출", formatKRW(a.spent))}</>}
         {line("= 차이", diffText, true)}
       </div>
       <p className="text-xs text-toss-sub pt-1.5 leading-relaxed">
-        🔁 정기 결제는 고정지출이라 빼고, ✉️ 경조사비도 빼요(이 달 저축은 그만큼 줄어요). 생필품처럼 한 번에 나가는 돈은 그날 쓴 돈으로 쳐요.{" "}
+        🔁 정기 결제는 고정지출이라 빼고, ✉️ 경조사비도 빼요(이 달 저축은 그만큼 줄어요). 생필품처럼 한 번에 나가는 돈은 그날 지출로 쳐요.{" "}
         {mode === "month" && !past ? `이번 달 예산은 ${formatKRW(a.monthBudget - a.monthSpent)} 남았어요.` : "덜 쓴 날이 있어도 하루 기준은 바뀌지 않아요."}
       </p>
     </div>

@@ -49,7 +49,7 @@ async def main(width=390):
         log("도넛 보임", await pg.locator(".category-donut .donut-seg").count() >= 4, str(await pg.locator(".category-donut .donut-seg").count()))
         pct = await pg.locator(".category-donut span.text-xl").inner_text()
         exp = await pg.evaluate("""() => { const t=document.querySelector('.category-donut .donut-sub').textContent; return t; }""")
-        log("도넛 가운데 퍼센트 · 쓴 돈/예산", pct.strip().endswith("%") and "/" in exp, pct+" "+exp)
+        log("도넛 가운데 퍼센트 · 지출/예산", pct.strip().endswith("%") and "/" in exp, pct+" "+exp)
 
         # 🍩 넣고 빼기: 이름을 누르면 빠지고(회색) 다시 누르면 들어가요 · 계정에 저장
         sub0 = await pg.locator(".category-donut .donut-sub").inner_text()
@@ -64,7 +64,7 @@ async def main(width=390):
         center = await pg.locator(".category-donut .donut-sub").inner_text()
         flag = await pg.evaluate("()=>window.__store.get('ledgers/shared_household/profiles/u1').prefs?.donutBudget")
         num = lambda t: int(''.join(ch for ch in t.split()[-1] if ch.isdigit()) or 0)
-        log("예산 빼면 식재료 비율이 커지고(쓴 돈 대비) 가운데는 쓴 돈", num(pct_without) > num(pct_with) and "쓴 돈" in center and flag is False, f"{pct_with} → {pct_without} / {center!r}")
+        log("예산 빼면 식재료 비율이 커지고(지출 대비) 가운데는 지출", num(pct_without) > num(pct_with) and "지출" in center and flag is False, f"{pct_with} → {pct_without} / {center!r}")
         await pg.locator(".category-donut .donut-budget-label").click(); await pg.wait_for_timeout(300)
         log("예산 이름 눌러 다시 넣기", await bchip.get_attribute("aria-pressed")=="true")
         sub0 = await pg.locator(".category-donut .donut-sub").inner_text()
@@ -136,7 +136,7 @@ async def main(width=390):
         await pg.keyboard.press("Escape"); await pg.wait_for_timeout(400)
         await pg.locator(".nospend-day").nth(3).click(); await pg.wait_for_timeout(400)
         t = await pg.locator("[role=dialog]").inner_text()
-        log("4일 빈 날: 쓴 돈 없음", "쓴 돈이 없어요" in t)
+        log("4일 빈 날: 지출 없음", "지출이 없어요" in t)
         await pg.keyboard.press("Escape"); await pg.wait_for_timeout(400)
 
         # 💣 금지 띠: 복권 창 대신 폭탄 · 눈물

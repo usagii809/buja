@@ -97,7 +97,7 @@ export function SavingsCard({ s, period, onEditBudget, onOpenVariable, onOpenInf
         </div>
         {s.inflow > 0 && (
           <button type="button" onClick={onOpenInflows} className="savings-inflow w-full flex items-center justify-between text-xs text-left rounded-lg -mx-1 px-1 active:bg-toss-bg transition">
-            <span className="text-toss-sub font-medium">💵 들어온 돈</span>
+            <span className="text-toss-sub font-medium">💵 부가 수입</span>
             <span className="font-semibold text-toss-green num">+{formatKRW(s.inflow)}{onOpenInflows && <span className="text-toss-sub"> ›</span>}</span>
           </button>
         )}
