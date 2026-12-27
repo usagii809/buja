@@ -8,6 +8,7 @@ import { setPref, usePref } from "../../lib/prefs";
 import type { Inflow, Transaction } from "../../lib/types";
 import { inflowByPerson } from "../inflow/calc";
 import { Card, ProgressBar, Segmented } from "../../ui/controls";
+import { useRevealOnMount } from "../../ui/reveal";
 import { computeAllowance, type Allowance, type AvailableMode, type Summary } from "./calc";
 
 const TITLES: Record<AvailableMode, string> = { day: "하루 가용 예산", week: "이번 주 가용 예산", month: "이번 달 가용 예산" };
@@ -174,13 +175,14 @@ function AllowanceBox({ title, a, mode, period, help, onHelp, onOpen }: {
 
 /** ? 를 누르면 나오는 계산식 */
 function CalcHelp({ a, inflow = 0, mode, period, onClose }: { a: Allowance; inflow?: number; mode: AvailableMode; period: PeriodInfo; onClose: () => void }) {
+  const box = useRevealOnMount();
   const past = period.state !== "current";
   const line = (label: string, value: string, strong = false) => (
     <div className={`flex justify-between gap-2 ${strong ? "font-bold text-toss-text" : "text-toss-sub"}`}><span>{label}</span><span className="num shrink-0">{value}</span></div>
   );
   const diffText = a.diff >= 0 ? `${formatKRW(a.diff)} 덜 씀` : `${formatKRW(-a.diff)} 더 씀`;
   return (
-    <div className="mb-5 -mt-2 p-3.5 rounded-2xl bg-toss-bg text-sm space-y-1 animate-sheet-up">
+    <div ref={box} className="calc-help mt-3 p-3.5 rounded-2xl bg-toss-bg text-sm space-y-1 animate-sheet-up">
       <div className="flex items-center justify-between mb-1">
         <p className="font-bold text-toss-text">지출은 이렇게 계산해요</p>
         <button type="button" onClick={onClose} aria-label="닫기" className="text-toss-sub px-1">✕</button>

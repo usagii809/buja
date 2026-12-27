@@ -1,6 +1,7 @@
 import { forwardRef, useEffect, useLayoutEffect, useRef, useState, type InputHTMLAttributes } from "react";
 import { evalAmount, formatExpr, hasOperator } from "../lib/calcExpr";
 import { formatAmountInput, parseAmount } from "../lib/format";
+import { useReveal } from "./reveal";
 
 type MoneyInputProps = Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange"> & {
   value: number;
@@ -106,6 +107,7 @@ export function CalcMoneyInput({ id, value, onChange }: { id?: string; value: nu
   const [expr, setExpr] = useState(value ? String(value) : "");
   const emitted = useRef(value);
   const inputRef = useRef<HTMLInputElement>(null);
+  const [sumLine, revealSum] = useReveal<HTMLParagraphElement>();
   // 콤마가 붙으며 글자 수가 바뀌어도 커서는 항상 맨 끝 (식을 이어서 쓰기 좋게)
   const toEnd = () => requestAnimationFrame(() => {
     const el = inputRef.current;
@@ -129,7 +131,7 @@ export function CalcMoneyInput({ id, value, onChange }: { id?: string; value: nu
   const result = evalAmount(expr);
   const op = (o: string, label: string) => (
     <button key={o} type="button" onMouseDown={(e) => e.preventDefault()}
-      onClick={() => { inputRef.current?.focus(); update(expr ? expr.replace(/[+\-*/]$/, "") + o : ""); }}
+      onClick={(e) => { inputRef.current?.focus(); update(expr ? expr.replace(/[+\-*/]$/, "") + o : ""); revealSum(e.currentTarget); }}
       className="calc-op flex-1 py-1.5 rounded-lg bg-toss-bg text-base font-bold text-toss-sub active:scale-95 transition">{label}</button>
   );
   return (
@@ -147,7 +149,7 @@ export function CalcMoneyInput({ id, value, onChange }: { id?: string; value: nu
         <button type="button" disabled={!isExpr || result === null} onClick={() => { if (result !== null) { setExpr(String(result)); emitted.current = result; onChange(result); } }}
           className="calc-eq flex-1 py-1.5 rounded-lg bg-toss-blueLight text-base font-bold text-toss-blue disabled:opacity-40 active:scale-95 transition">=</button>
       </div>
-      {isExpr && <p className="mt-1.5 text-sm text-toss-sub num">= <b className="text-toss-text">{(result ?? emitted.current).toLocaleString("ko-KR")}원</b>{result === null && " (계산 중)"}</p>}
+      {isExpr && <p ref={sumLine} className="mt-1.5 text-sm text-toss-sub num">= <b className="text-toss-text">{(result ?? emitted.current).toLocaleString("ko-KR")}원</b>{result === null && " (계산 중)"}</p>}
     </div>
   );
 }

@@ -19,6 +19,10 @@ export const PATCH_KIND_LABEL: Record<PatchKind, string> = { add: "추가", chan
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.2.177", date: "2026-12-27",
+    items: [{ kind: "change", text: "버튼을 눌러 새로 나온 칸이 가려져 있으면 저절로 내려가서 바로 보여요" }]
+  },
+  {
     version: "3.2.176", date: "2026-12-27",
     items: [{ kind: "change", text: "'쓴 돈'은 '지출'로, '들어온 돈'은 '부가 수입'으로 이름을 바꿨어요" }]
   },

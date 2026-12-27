@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { SheetLayerContext } from "./SheetLayers";
+import { toTop } from "./reveal";
 import { clearSwipe, useSwipeBack } from "./useSwipeBack";
 
 interface SheetProps {
@@ -9,6 +10,8 @@ interface SheetProps {
   children: ReactNode;
   /** 하단 고정 영역 (저장 버튼 등) */
   footer?: ReactNode;
+  /** 이 값이 바뀌면 내용이 통째로 바뀐 거라 맨 위부터 보여줘요 (기록 창의 탭 · 결산의 연도) */
+  view?: string | number;
 }
 
 // ── 뒤 화면 스크롤 잠금 ──
@@ -45,7 +48,7 @@ export const SHEET_EXIT_MS = 220;
 export const SheetNavContext = createContext<{ canGoBack: boolean; closeAll: () => void } | null>(null);
 
 /** 아래에서 올라오는 시트. 바깥 탭 · ESC · 손잡이를 아래로 끌기 · 왼쪽 끝에서 오른쪽으로 밀기로 닫기 (모두 한 단계 뒤로) */
-export function Sheet({ title, subtitle, onClose, children, footer }: SheetProps) {
+export function Sheet({ title, subtitle, onClose, children, footer, view }: SheetProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -76,6 +79,13 @@ export function Sheet({ title, subtitle, onClose, children, footer }: SheetProps
     return () => layer.saveScroll(body.scrollTop);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const shownView = useRef(view);
+  useLayoutEffect(() => {
+    if (shownView.current === view) return;
+    shownView.current = view;
+    if (bodyRef.current) toTop(bodyRef.current);
+  }, [view]);
 
   // 뒤 화면 잠금은 열릴 때 한 번만 (onClose가 바뀔 때마다 풀었다 잠그면 화면이 튀어요)
   useEffect(() => {
@@ -134,7 +144,8 @@ export function Sheet({ title, subtitle, onClose, children, footer }: SheetProps
               className="w-8 h-8 shrink-0 rounded-full bg-toss-bg flex items-center justify-center text-toss-sub hover:bg-gray-200 transition">✕</button>
           </div>
         </div>
-        <div ref={bodyRef} style={{ touchAction: "pan-y pinch-zoom" }} className="flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-5 py-4">{children}</div>
+        {/* --room: 새로 나온 칸을 보여줄 때 잠깐 생기는 빈자리 (ui/reveal.ts) */}
+        <div ref={bodyRef} data-scroller style={{ touchAction: "pan-y pinch-zoom", paddingBottom: "calc(1rem + var(--room, 0px))" }} className="flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-5 py-4">{children}</div>
         {footer && <div className="shrink-0 flex gap-2 px-5 py-3.5 border-t border-toss-border bg-white">{footer}</div>}
       </div>
     </div>

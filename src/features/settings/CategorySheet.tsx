@@ -12,6 +12,7 @@ import { ColorPicker } from "../../ui/ColorPicker";
 import type { RecurringRule } from "../../lib/types";
 import { inputClass, primaryButton } from "../../ui/controls";
 import { useFeedback } from "../../ui/feedback";
+import { useReveal } from "../../ui/reveal";
 import { Sheet, useSubmitOnce } from "../../ui/Sheet";
 import { SheetLayers } from "../../ui/SheetLayers";
 import { offlineBlocked } from "../../lib/online";
@@ -58,6 +59,7 @@ export function CategorySheet({ config, rules = [], onClose }: Props) {
   const { toast, confirm } = useFeedback();
   const [draft, setDraft] = useState<Draft | null>(null);
   const [colorOpen, setColorOpen] = useState(false);
+  const [colorBox, revealColor] = useReveal();
   useEffect(() => setColorOpen(false), [draft?.key, !!draft]);
   const [groupDraft, setGroupDraft] = useState<GroupDraft | null>(null);
   const [removing, setRemoving] = useState<{ cat: Category; txs: number; rules: number } | null>(null);
@@ -352,12 +354,12 @@ export function CategorySheet({ config, rules = [], onClose }: Props) {
           </div>
           {/* 🎨 색은 접어두고 '바꾸기'를 눌렀을 때만 (색 고르기가 창의 절반이라 · v3.1.106) */}
           <div>
-            <button type="button" onClick={() => setColorOpen((v) => !v)} aria-expanded={colorOpen}
+            <button type="button" onClick={(e) => { setColorOpen((v) => !v); revealColor(e.currentTarget); }} aria-expanded={colorOpen}
               className="color-toggle w-full flex items-center justify-between px-1 py-1 text-sm font-medium text-toss-sub">
               <span className="flex items-center gap-2">🎨 색 <span className="inline-block w-5 h-5 rounded-full border border-black/10" style={{ background: draft.color || baseColor }} /></span>
               <span className="text-xs font-bold text-toss-blue">{colorOpen ? "접기" : "바꾸기 ›"}</span>
             </button>
-            {colorOpen && <div className="mt-2"><ColorPicker value={draft.color || baseColor} isDefault={!draft.color} onChange={(c) => set("color", c)} onReset={() => set("color", "")} /></div>}
+            {colorOpen && <div ref={colorBox} className="mt-2"><ColorPicker value={draft.color || baseColor} isDefault={!draft.color} onChange={(c) => set("color", c)} onReset={() => set("color", "")} /></div>}
           </div>
           {/* 🔁 예산 없이 정기 결제만: 통신비 · 구독료처럼 매달 그냥 나가는 돈 (예산 설정에서 칸이 잠겨요) */}
           {(!draft.key || canBeNoBudget(draft.key)) && (

@@ -6,6 +6,7 @@ import { formatKRW } from "../../lib/format";
 import type { RecurringRule, Transaction } from "../../lib/types";
 import { MoneyInput } from "../../ui/controls";
 import { useFeedback } from "../../ui/feedback";
+import { useReveal } from "../../ui/reveal";
 import { Sheet, useSubmitOnce } from "../../ui/Sheet";
 import { offlineBlocked } from "../../lib/online";
 
@@ -20,6 +21,7 @@ export function RecurringSheet({ rules, monthTxs, onClose }: { rules: RecurringR
   const { toast, confirm } = useFeedback();
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<RecurringInput>(emptyForm);
+  const [formBox, revealForm] = useReveal<HTMLFormElement>();
   // 이번 달 날짜가 지난 새 정기 결제: 이번 달 것도 기록할지 (null = 알아서: 직접 쓴 같은 기록이 없으면 켜요)
   const [postNow, setPostNow] = useState<boolean | null>(null);
   const set = <K extends keyof RecurringInput>(k: K, v: RecurringInput[K]) => setForm((f) => ({ ...f, [k]: v }));
@@ -47,6 +49,7 @@ export function RecurringSheet({ rules, monthTxs, onClose }: { rules: RecurringR
   const startEdit = (r: RecurringRule) => {
     setEditingId(r.id);
     setForm({ memo: r.memo || "", amount: Number(r.amount) || 0, day: Math.min(31, Number(r.day) || 1), category: normalizeCategory(r.category), spender: normalizeSpender(r.spender) });
+    revealForm(null, true); // 고치는 칸은 목록 아래라 거기까지 내려가요
   };
 
   const submit = useSubmitOnce(async (e: React.FormEvent) => {
@@ -124,7 +127,7 @@ export function RecurringSheet({ rules, monthTxs, onClose }: { rules: RecurringR
           </div>
         )}
 
-        <form onSubmit={submit} className="p-4 rounded-2xl bg-toss-bg space-y-3">
+        <form ref={formBox} onSubmit={submit} className="p-4 rounded-2xl bg-toss-bg space-y-3">
           <p className="text-sm font-bold text-toss-text">{editingId ? "정기 결제 수정" : "새 정기 결제 추가"}</p>
           <input id="recMemo" maxLength={30} placeholder="이름 (예: 휴대폰 요금)" autoComplete="off" value={form.memo} onChange={(e) => set("memo", e.target.value)}
             className="w-full bg-white text-toss-text text-base font-medium rounded-xl px-3.5 py-2.5 outline-none focus:ring-2 focus:ring-toss-blue" />
@@ -134,7 +137,7 @@ export function RecurringSheet({ rules, monthTxs, onClose }: { rules: RecurringR
             <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-sm font-bold text-toss-sub">원</span>
           </div>
           <div className="grid grid-cols-3 gap-2">
-            <select id="recDay" value={form.day} onChange={(e) => set("day", Number(e.target.value))} className={select}>
+            <select id="recDay" value={form.day} onChange={(e) => { set("day", Number(e.target.value)); revealForm(e.currentTarget); }} className={select}>
               {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => <option key={d} value={d}>{d === 31 ? "매달 말일" : `매달 ${d}일`}</option>)}
             </select>
             <select id="recCategory" value={form.category} onChange={(e) => set("category", e.target.value)} className={select}>

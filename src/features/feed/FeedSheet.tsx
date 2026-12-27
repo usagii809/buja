@@ -11,6 +11,7 @@ import { Avatar } from "../../ui/Avatar";
 import { useState } from "react";
 import { Segmented } from "../../ui/controls";
 import { useFeedback } from "../../ui/feedback";
+import { useReveal } from "../../ui/reveal";
 import { Sheet } from "../../ui/Sheet";
 import { REACTIONS, timeAgo, type ActivityItem, type FeedItem } from "./calc";
 import { offlineBlocked } from "../../lib/online";
@@ -180,6 +181,7 @@ function ReactableRow({ className, avatar, children, isNew, mine, reactions, uid
   reactions?: Record<string, Reaction>; uid: string; partner: Profile | null; partnerName: string; onReact: ReactFn;
 }) {
   const [open, setOpen] = useState(false);
+  const [pickerBox, revealPicker] = useReveal();
   const my = reactions?.[uid]?.e;
   const theirs = partner ? reactions?.[partner.uid]?.e : undefined;
   return (
@@ -190,7 +192,7 @@ function ReactableRow({ className, avatar, children, isNew, mine, reactions, uid
         <div className="shrink-0 flex flex-col items-end gap-1.5">
           {isNew && <NewDot />}
           {!mine && (
-            <button type="button" aria-label={open ? "이모지 닫기" : my ? `내 반응 ${my} · 바꾸기` : "이모지로 반응"} aria-expanded={open} onClick={() => setOpen((o) => !o)}
+            <button type="button" aria-label={open ? "이모지 닫기" : my ? `내 반응 ${my} · 바꾸기` : "이모지로 반응"} aria-expanded={open} onClick={(e) => { setOpen((o) => !o); revealPicker(e.currentTarget); }}
               className={`reaction-more w-8 h-8 rounded-full flex items-center justify-center leading-none transition active:scale-90 ${
                 open ? "bg-toss-blue text-white text-lg font-bold" : my ? "bg-toss-blueLight ring-2 ring-toss-blue text-base" : "bg-black/[0.05] dark:bg-white/10 text-toss-sub text-lg font-bold"}`}>
               {open ? "×" : my || "+"}
@@ -200,7 +202,7 @@ function ReactableRow({ className, avatar, children, isNew, mine, reactions, uid
       </div>
       {mine && theirs && <p className="mt-1.5 pl-12 text-xs text-toss-sub flex items-center gap-1"><Avatar profile={partner} size={16} />{partnerName} 님이 {theirs} 반응했어요</p>}
       {!mine && open && (
-        <div className="emoji-picker mt-2 ml-12 p-2 rounded-2xl bg-white dark:bg-toss-card border border-toss-border shadow-sm">
+        <div ref={pickerBox} className="emoji-picker mt-2 ml-12 p-2 rounded-2xl bg-white dark:bg-toss-card border border-toss-border shadow-sm">
           <div role="listbox" aria-label="이모지 고르기" className="grid grid-cols-8 gap-0.5">
             {REACTIONS.map((e) => (
               <button key={e} type="button" role="option" aria-selected={my === e} aria-label={`${e} 반응`}

@@ -15,6 +15,7 @@ import { useFeedback } from "../../ui/feedback";
 import { currentRank, RANK_WHO, RANK_WHOS, type Ranks } from "../rank/calc";
 import { getThemePref, setThemePref, type ThemePref } from "../../lib/theme";
 import { APP_BUILT_AT, APP_SHA, APP_VERSION, builtAtLabel, fetchServerVersion, isNewer, updateToLatest, type ServerVersion } from "../../lib/version";
+import { useReveal } from "../../ui/reveal";
 import { Sheet } from "../../ui/Sheet";
 import { Segmented } from "../../ui/controls";
 import { setPref, usePref } from "../../lib/prefs";
@@ -322,6 +323,7 @@ function NotifyRow({ uid }: { uid: string }) {
   const [here, setHere] = useState<boolean | null>(null);
   const [devices, setDevices] = useState<{ id: string; device: string; here: boolean }[]>([]);
   const [busy, setBusy] = useState(false);
+  const [row, revealRow] = useReveal(); // 켜면 아래에 알림 종류가 나와요
   // 안 받을 알림 종류는 계정에 저장 → 내 폰 · 웹 모든 기기에 똑같이
   const mute = (usePref("pushMute") || []) as PushKind[];
   const refresh = () => {
@@ -335,7 +337,7 @@ function NotifyRow({ uid }: { uid: string }) {
 
   const turnOnHere = async () => {
     const r = await enablePush(uid, mute);
-    if (r === "on") { setPref("pushOn", true); toast("🔔 알림을 켰어요. 상대 소식이 오면 알려줄게요"); }
+    if (r === "on") { setPref("pushOn", true); revealRow(); toast("🔔 알림을 켰어요. 상대 소식이 오면 알려줄게요"); }
     else if (r === "denied") toast("알림을 허락하지 않았어요. 기기 설정에서 켤 수 있어요");
     else toast("알림을 켜지 못했어요. 잠시 후 다시 해주세요");
   };
@@ -353,7 +355,7 @@ function NotifyRow({ uid }: { uid: string }) {
       await turnOnHere();
     } else {
       // 이 기기는 알림을 못 받아도 계정은 켜둘 수 있어요 (다른 기기에서 받게)
-      setPref("pushOn", true);
+      setPref("pushOn", true); revealRow();
       toast("🔔 알림을 켰어요. 알림을 받을 수 있는 기기에서 '이 기기에서도 받기'를 눌러주세요");
     }
   });
@@ -373,7 +375,7 @@ function NotifyRow({ uid }: { uid: string }) {
   const needHere = on && here === false && support === "ok" && !denied;
 
   return (
-    <div id="notifyRow" className="px-4 py-2 rounded-2xl bg-toss-bg">
+    <div ref={row} id="notifyRow" className="px-4 py-2 rounded-2xl bg-toss-bg">
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
           <p className="text-sm font-bold text-toss-text">🔔 알림</p>

@@ -513,7 +513,7 @@ function Dashboard({ user }: { user: User }) {
     <div className={`max-w-lg mx-auto pt-3 flex flex-col ${opened ? "animate-app-in" : "opacity-0"}`}
       style={{ minHeight: "calc(100dvh - env(safe-area-inset-top))", paddingBottom: "calc(5.75rem + env(safe-area-inset-bottom))" }}>
       {offline && (
-        <div role="status" className="offline-banner sticky top-0 z-40 mb-2 px-4 py-2 bg-gray-900 text-white text-xs font-bold text-center" style={{ paddingTop: "max(0.5rem, env(safe-area-inset-top))" }}>
+        <div role="status" data-cover="top" className="offline-banner sticky top-0 z-40 mb-2 px-4 py-2 bg-gray-900 text-white text-xs font-bold text-center" style={{ paddingTop: "max(0.5rem, env(safe-area-inset-top))" }}>
           📴 오프라인 모드 · 보기만 할 수 있어요
         </div>
       )}

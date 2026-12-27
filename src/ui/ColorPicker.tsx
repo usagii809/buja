@@ -1,6 +1,7 @@
 // 🎨 색 고르기: 자주 쓰는 색 동그라미 · 색 원(돌려서 색, 가운데로 갈수록 연하게) · 밝기 · #코드 / RGB 입력 (12/15 태형)
 import { useEffect, useRef, useState } from "react";
 import { inputClass } from "./controls";
+import { useReveal } from "./reveal";
 
 export const SWATCHES = [
   "#F04452", "#FF6B6B", "#F97316", "#FF9F00", "#FFB331", "#FACC15", "#A3E635", "#22C55E",
@@ -49,6 +50,7 @@ export function ColorPicker({ value, isDefault, onChange, onReset }: { value: st
   const [hexText, setHexText] = useState(value);
   const [rgbText, setRgbText] = useState("");
   const [bad, setBad] = useState<"hex" | "rgb" | null>(null);
+  const [badLine, revealBad] = useReveal<HTMLParagraphElement>();
   const wheel = useRef<HTMLDivElement>(null);
   const dragging = useRef(false);
   const last = useRef(value);
@@ -79,9 +81,9 @@ export function ColorPicker({ value, isDefault, onChange, onReset }: { value: st
     const sat = clamp(Math.hypot(dx, dy) / (r.width / 2), 0, 1);
     emit([h, sat, hsv[2] || 1]);
   };
-  const applyText = (kind: "hex" | "rgb", text: string) => {
+  const applyText = (kind: "hex" | "rgb", text: string, from: HTMLElement | null = null) => {
     const hex = parseColor(kind === "hex" && !text.trim().startsWith("#") && /^[0-9a-f]{3,6}$/i.test(text.trim()) ? `#${text.trim()}` : text);
-    if (!hex) { setBad(kind); return; }
+    if (!hex) { setBad(kind); revealBad(from); return; }
     setBad(null);
     setHsv(rgbToHsv(hexToRgb(hex)!));
     last.current = hex;
@@ -139,18 +141,18 @@ export function ColorPicker({ value, isDefault, onChange, onReset }: { value: st
           <span className="block text-[11px] text-toss-sub mb-1"># 코드</span>
           <input id="colorHex" value={hexText} maxLength={7} autoComplete="off" autoCapitalize="characters" spellCheck={false} placeholder="#3182F6"
             onChange={(e) => { setHexText(e.target.value); if (/^#?[0-9a-f]{6}$/i.test(e.target.value.trim())) applyText("hex", e.target.value); }}
-            onBlur={(e) => applyText("hex", e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); applyText("hex", e.currentTarget.value); } }}
+            onBlur={(e) => applyText("hex", e.target.value, e.target)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); applyText("hex", e.currentTarget.value, e.currentTarget); } }}
             className={`${inputClass} !py-2 num text-sm ${bad === "hex" ? "ring-2 ring-toss-red" : ""}`} />
         </label>
         <label className="block min-w-0">
           <span className="block text-[11px] text-toss-sub mb-1">RGB</span>
           <input id="colorRgb" value={rgbText} autoComplete="off" inputMode="text" spellCheck={false} placeholder="49, 130, 246"
             onChange={(e) => setRgbText(e.target.value)}
-            onBlur={(e) => applyText("rgb", e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); applyText("rgb", e.currentTarget.value); } }}
+            onBlur={(e) => applyText("rgb", e.target.value, e.target)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); applyText("rgb", e.currentTarget.value, e.currentTarget); } }}
             className={`${inputClass} !py-2 num text-sm ${bad === "rgb" ? "ring-2 ring-toss-red" : ""}`} />
         </label>
       </div>
-      {bad && <p className="text-xs text-toss-red">{bad === "hex" ? "#과 숫자·영문 6자리로 적어주세요 (예: #3182F6)" : "0~255 숫자 세 개로 적어주세요 (예: 49, 130, 246)"}</p>}
+      {bad && <p ref={badLine} className="text-xs text-toss-red">{bad === "hex" ? "#과 숫자·영문 6자리로 적어주세요 (예: #3182F6)" : "0~255 숫자 세 개로 적어주세요 (예: 49, 130, 246)"}</p>}
     </div>
   );
 }

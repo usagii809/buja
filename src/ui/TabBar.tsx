@@ -35,13 +35,13 @@ export function TabBar({ tab, onTab, onAdd, offline, me, dot }: {
   };
   const meOn = tab === "me";
   return (
-    <nav aria-label="메뉴" className="tab-bar fixed bottom-0 inset-x-0 z-30 bg-white border-t border-toss-border"
+    <nav aria-label="메뉴" data-cover="bottom" className="tab-bar fixed bottom-0 inset-x-0 z-30 bg-white border-t border-toss-border"
       style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
       <div className="max-w-lg mx-auto h-16 grid grid-cols-5">
         {item("home", "홈")}
         {item("list", "내역")}
         <div className="flex justify-center">
-          <button type="button" aria-label="지출 기록" aria-disabled={offline || undefined} onClick={onAdd}
+          <button type="button" data-cover="bottom" aria-label="지출 기록" aria-disabled={offline || undefined} onClick={onAdd}
             className={`tab-add -mt-5 w-14 h-14 rounded-full border-4 border-white dark:border-[rgb(var(--toss-card))] text-white flex items-center justify-center shadow-lg active:scale-95 transition ${offline ? "bg-gray-400 shadow-black/10" : "bg-toss-blue hover:bg-toss-blueDark shadow-blue-500/30"}`}>
             <svg className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth="2.8" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" d="M12 5v14M5 12h14" /></svg>
           </button>

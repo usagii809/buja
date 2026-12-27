@@ -2,6 +2,7 @@ import { signInWithEmailAndPassword } from "firebase/auth";
 import { useState } from "react";
 import { auth } from "../../lib/firebase";
 import { useFeedback } from "../../ui/feedback";
+import { useReveal } from "../../ui/reveal";
 
 export function LoginView() {
   const { toast } = useFeedback();
@@ -9,6 +10,7 @@ export function LoginView() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [errorBox, revealError] = useReveal();
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -20,6 +22,7 @@ export function LoginView() {
     } catch (err) {
       const code = (err as { code?: string }).code;
       setError(code === "auth/too-many-requests" ? "시도가 너무 많았어요. 잠깐 쉬었다가 다시 해주세요." : "이메일이나 비밀번호가 맞지 않아요.");
+      revealError();
     } finally {
       setBusy(false);
     }
@@ -44,7 +47,7 @@ export function LoginView() {
             <input id="loginPassword" type="password" required autoComplete="current-password" placeholder="비밀번호 입력"
               value={password} onChange={(e) => setPassword(e.target.value)} className={field} />
           </div>
-          {error && <div className="p-3.5 rounded-2xl bg-red-50 text-toss-red text-sm font-medium leading-relaxed">{error}</div>}
+          {error && <div ref={errorBox} className="p-3.5 rounded-2xl bg-red-50 text-toss-red text-sm font-medium leading-relaxed">{error}</div>}
           <button type="submit" disabled={busy}
             className="w-full py-3.5 rounded-2xl bg-toss-blue hover:bg-toss-blueDark text-white text-base font-bold shadow-sm active:scale-[0.99] transition disabled:opacity-60">
             {busy ? "로그인 중..." : "로그인"}

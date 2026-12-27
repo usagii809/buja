@@ -126,6 +126,11 @@ jobs:
         run: |
           python3 e2e/scripts/coupon_alert.py 2>&1 | tee coupon_alert.log
           grep -q "FAILED: \[\]" coupon_alert.log
+      - name: reveal.py · 👇 눌러서 새로 나온 칸이 버튼 · 키보드에 안 가리는지
+        if: ${{ !cancelled() }}
+        run: |
+          python3 e2e/scripts/reveal.py 2>&1 | tee reveal.log
+          grep -q "ALL OK" reveal.log
       - name: swipe.py · 👆 옆으로 밀기 · 창 왼쪽 끝에서 뒤로
         if: ${{ !cancelled() }}
         run: |

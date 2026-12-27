@@ -60,7 +60,7 @@ src/
     auth/            로그인
   data/              Firebase 읽기/쓰기 (db.ts), 실시간 구독 (hooks.ts)
   lib/               카테고리, 날짜, 금액 포맷 같은 공통 도구 + 테스트
-  ui/                시트, 토스트, 확인창, 입력칸, 아래 탭(TabBar.tsx), 옆으로 밀기(usePager · useSwipeBack) 같은 공통 부품
+  ui/                시트, 토스트, 확인창, 입력칸, 아래 탭(TabBar.tsx), 옆으로 밀기(usePager · useSwipeBack), 새로 나온 칸 보여주기(reveal.ts) 같은 공통 부품
   app/               App.tsx에서 나눈 것: 창 열고 닫기(sheetNav) · 창 그리기(Sheets) · 머리(AppHeader) · 같이 보기 · 새 버전 · 무지출 기록
   App.tsx            화면 조립 (탭마다 어떤 카드를 보여줄지)
 CLAUDE.md            이어서 작업할 때 먼저 읽는 인수인계 (같이 일하는 방식 · 꼭 지킬 규칙 · 남은 일)

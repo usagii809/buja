@@ -1,6 +1,7 @@
 // ❔ 설명은 화면에 늘 띄우지 않고 '?'를 눌렀을 때만 (v3.1.106 · 설명 줄이기)
 // 쓰는 법: const [open, toggle] = useHelp(); 제목 옆에 <HelpButton open={open} onClick={toggle} />, 아래에 {open && <HelpNote onClose={toggle}>…</HelpNote>}
 import { useState, type ReactNode } from "react";
+import { useRevealOnMount } from "./reveal";
 
 export function useHelp(): [boolean, () => void] {
   const [open, setOpen] = useState(false);
@@ -16,8 +17,9 @@ export function HelpButton({ open, onClick, label = "설명 보기", className =
 
 /** 펼친 설명: 한 줄씩 (• 없이) */
 export function HelpNote({ children, onClose, className = "" }: { children: ReactNode; onClose: () => void; className?: string }) {
+  const box = useRevealOnMount();
   return (
-    <div className={`help-note relative p-3 pr-8 rounded-xl bg-toss-bg text-xs text-toss-sub leading-relaxed space-y-1 animate-sheet-up ${className}`}>
+    <div ref={box} className={`help-note relative p-3 pr-8 rounded-xl bg-toss-bg text-xs text-toss-sub leading-relaxed space-y-1 animate-sheet-up ${className}`}>
       <button type="button" onClick={onClose} aria-label="설명 닫기" className="absolute top-2 right-2 px-1 text-toss-sub">✕</button>
       {children}
     </div>

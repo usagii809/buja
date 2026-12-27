@@ -3,6 +3,7 @@ import { markCouponUsed, userMessage } from "../../data/db";
 import { josa } from "../../lib/josa";
 import type { LotteryTicket, Profile } from "../../lib/types";
 import { useFeedback } from "../../ui/feedback";
+import { useReveal } from "../../ui/reveal";
 import { Sheet } from "../../ui/Sheet";
 import { confetti } from "../fun/confetti";
 import { couponLabel, groupCoupons } from "./coupons";
@@ -23,6 +24,7 @@ const md = (date: string) => `${Number(date.slice(5, 7))}월 ${Number(date.slice
 export function CouponSheet({ uid, coupons, profiles, onClose }: Props) {
   const { toast, confirm } = useFeedback();
   const [showUsed, setShowUsed] = useState(false);
+  const [usedBox, revealUsed] = useReveal();
   const { mine, partner, used } = groupCoupons(coupons, uid);
   const partnerName = profiles.find((p) => p.uid !== uid)?.name || partner[0]?.name || "상대";
   const nameOf = (t: LotteryTicket) => profiles.find((p) => p.uid === t.uid)?.name || t.name || "";
@@ -68,11 +70,11 @@ export function CouponSheet({ uid, coupons, profiles, onClose }: Props) {
 
         {used.length > 0 && (
           <section>
-            <button type="button" onClick={() => setShowUsed((v) => !v)} className="text-sm font-bold text-toss-sub">
+            <button type="button" onClick={(e) => { setShowUsed((v) => !v); revealUsed(e.currentTarget); }} className="used-toggle text-sm font-bold text-toss-sub">
               다 쓴 쿠폰 {used.length}장 {showUsed ? "▲" : "▼"}
             </button>
             {showUsed && (
-              <div className="mt-2 divide-y divide-toss-border">
+              <div ref={usedBox} className="used-coupons mt-2 divide-y divide-toss-border">
                 {used.slice(0, 20).map((t) => (
                   <div key={t.id} className="flex justify-between gap-2 py-2 text-sm">
                     <span className="text-toss-sub truncate">{nameOf(t)} · {couponLabel(t)}</span>

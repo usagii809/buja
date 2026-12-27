@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { formatShort } from "../../lib/format";
 import { ProgressBar } from "../../ui/controls";
+import { useReveal } from "../../ui/reveal";
 import type { InsightRow, Insights } from "./insights";
 
 const TONE = { good: "bg-green-50 text-toss-green", bad: "bg-red-50 text-toss-red", info: "bg-toss-bg text-toss-sub" };
@@ -20,6 +21,7 @@ export function InsightCard({ data, embedded, onOpenCategory }: {
   onOpenCategory?: (key: string, label: string) => void;
 }) {
   const [open, setOpen] = useState(!embedded);
+  const [detail, revealDetail] = useReveal();
   const live = data.elapsedPct !== null;
   const base = data.months === 1 ? "지난달" : `최근 ${data.months}개월 평균`;
   const totalShare = data.avgTotal > 0 ? Math.round((data.curTotal / data.avgTotal) * 100) : null;
@@ -37,11 +39,11 @@ export function InsightCard({ data, embedded, onOpenCategory }: {
         })}
       </div>
 
-      <button type="button" onClick={() => setOpen((v) => !v)} className="mt-3 text-xs font-bold text-toss-sub">
+      <button type="button" onClick={(e) => { setOpen((v) => !v); revealDetail(e.currentTarget); }} className="insight-toggle mt-3 text-xs font-bold text-toss-sub">
         카테고리별로 자세히 {open ? "▲" : "▼"}
       </button>
       {open && (
-        <div className="mt-2 space-y-3">
+        <div ref={detail} className="insight-detail mt-2 space-y-3">
           {data.partialNote && <p className="insight-partial text-[11px] text-toss-amber font-semibold">⚠️ {data.partialNote}</p>}
           <div className="flex items-center gap-3 text-[11px] text-toss-sub">
             <span>막대 끝 = {data.months === 1 ? "지난달 전체" : "한 달 평균"}</span>

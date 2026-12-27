@@ -69,6 +69,7 @@
 - 아래 탭 5칸(홈 · 내역 · ＋ · 분석 · 나), 카드 배치는 `App.tsx` 한 곳에서. 맨 아래 여백도 `App.tsx` 바깥 칸에서만 (body엔 넣지 않기)
 - 창 열고 닫기는 `app/sheetNav.ts`, 한 단계 들어가는 화면은 `openOver`나 `SheetLayers`로. **새로 `history.pushState`를 쓰지 않아요** (아이폰 홈 화면 앱의 탭 밀기를 뺏어가요)
 - 👆 옆으로 밀기는 화면 어디서 시작해도 돼야 해요. 옆으로 끌어 쓰는 그래프만 `data-noswipe`. 뒤에 살짝 보이는 창(`useSheetPeek`)은 서버 읽기 · 저장을 안 해요. `overscroll-behavior: none`은 `html`에만
+- 👇 눌러서 새 칸이 나오는 곳은 `useReveal()` (`ui/reveal.ts` · 아래 버튼 · 키보드에 안 가리게). `scrollIntoView`를 따로 쓰지 않아요 · 점검 `reveal.py`
 - 알림(토스트)은 3~5초 · 버튼 있으면 6초이고 안 덮여요. 🎫 상대가 쓴 쿠폰 창은 [확인]으로만 닫혀요
 - 항목 · 묶음 순서는 `CATEGORIES` · `GROUPS`를 따라가요 (묶음은 4개까지 · 📈 항목별 흐름만 많이 쓴 순서). 색은 `categoryColor()`
 - '오늘'은 `useNow` 하나로

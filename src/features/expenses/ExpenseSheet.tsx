@@ -11,6 +11,7 @@ import { getPrefs, setPref } from "../../lib/prefs";
 import { isHousehold, isRefund, type Spender, type Transaction } from "../../lib/types";
 import { CalcMoneyInput, MoneyInput, QuickAddChips, Segmented, inputClass, primaryButton } from "../../ui/controls";
 import { useFeedback } from "../../ui/feedback";
+import { useReveal } from "../../ui/reveal";
 import { Sheet } from "../../ui/Sheet";
 import { confetti } from "../fun/confetti";
 import { expenseEgg } from "../fun/eggs";
@@ -122,6 +123,11 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
   const cats = visibleCategories();
   if (!cats.some((c) => c.key === category) && CATEGORY_MAP[category]) cats.push(CATEGORY_MAP[category]);
   const [busy, setBusy] = useState(false);
+  // 👇 눌러서 새로 나온 칸이 '기록하기' 버튼 · 키보드 뒤에 가리지 않게 (ui/reveal.ts)
+  const [payBox, revealPay] = useReveal(); // 회사 · 상품권 · 바우처 줄 + 그 아래 칸
+  const [shareLine, revealShare] = useReveal<HTMLParagraphElement>(); // 내 부담 · 회사
+  const [splitBox, revealSplit] = useReveal();
+  const [refundAll, revealRefundAll] = useReveal(); // 전액 ○원
 
   const memoIndex = useMemo(() => buildMemoIndex(history), [history]);
   // ⭐ 자주 쓰는 지출 (새 기록일 때만)
@@ -433,14 +439,14 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
     </span>
   );
   // 💵 들어온 돈 탭: 같은 창(Sheet) 그대로 내용 · 아래 버튼만 바꿔요
-  if (canSwitch && inflowMode) return <Sheet title={tabs} onClose={onClose} footer={inflowForm.footer}>{inflowForm.form}</Sheet>;
+  if (canSwitch && inflowMode) return <Sheet title={tabs} view="inflow" onClose={onClose} footer={inflowForm.footer}>{inflowForm.form}</Sheet>;
 
   return (
     <Sheet title={canSwitch ? tabs : refund ? (tx ? "환불 기록 수정" : "↩️ 환불 · 취소 기록") : tx ? "기록 수정" : "지출 기록"}
       subtitle={original ? `${original.date.slice(5).replace("-", "/")} ${[original.memo, original.items].filter(Boolean).join(" ") || CATEGORY_MAP[normalizeCategory(original.category)].label} · ${formatKRW(Math.abs(Number(original.amount) || 0))} 결제`
         : copyFrom ? `${copyFrom.date.slice(5).replace("-", "/")} 기록을 그대로 가져왔어요 · 날짜만 확인하세요`
         : siblings.length ? `🧾 ${formatKRW([tx!, ...siblings].reduce((s, t) => s + (Number(t.amount) || 0), 0))}을 ${siblings.length + 1}개로 나눠 적었어요` : undefined}
-      onClose={onClose}
+      view={refund ? "refund" : "spend"} onClose={onClose}
       footer={<>
         {tx && <button type="button" onClick={remove} disabled={!refundsReady} className="px-4 py-3.5 rounded-2xl bg-red-50 hover:bg-red-100 text-toss-red text-sm font-bold transition">지우기</button>}
         <button type="submit" form="expenseForm" disabled={busy || !refundsReady} className={primaryButton}>{busy ? "저장하는 중..." : tx ? "수정하기" : refund ? "환불 기록하기" : "기록하기"}</button>
@@ -543,24 +549,24 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
           </div>
           <CalcMoneyInput id="expenseAmount" value={amount} onChange={setAmount} />
           {supported && amount > 0 && (
-            <p className="support-line mt-2 text-sm text-toss-sub num">내 부담 <b className="text-violet-600">{formatKRW(mine)}</b> · 회사 {formatKRW(amount - mine)}{overLimit && <span className="font-semibold text-amber-700"> ({Number(date.slice(5, 7))}월 한도까지)</span>}</p>
+            <p ref={shareLine} className="support-line mt-2 text-sm text-toss-sub num">내 부담 <b className="text-violet-600">{formatKRW(mine)}</b> · 회사 {formatKRW(amount - mine)}{overLimit && <span className="font-semibold text-amber-700"> ({Number(date.slice(5, 7))}월 한도까지)</span>}</p>
           )}
-          {refund && original ? (
+          {refund && original ? <div ref={refundAll}>{
             refundable > 0 ? (
               <button type="button" onClick={() => setAmount(refundable)}
                 className="mt-2 px-3 py-1.5 rounded-full bg-green-50 text-sm font-semibold text-toss-green active:scale-95 transition">
                 {refundable < (Number(original.amount) || 0) ? `남은 금액 ${formatKRW(refundable)}` : `전액 ${formatKRW(refundable)}`}
               </button>
             ) : <p className="mt-2 text-xs font-semibold text-toss-red">이 결제는 이미 전액 환불됐어요</p>
-          ) : (
+          }</div> : (
             <QuickAddChips amounts={[[1000, "+1천"], [5000, "+5천"], [10000, "+1만"], [30000, "+3만"], [50000, "+5만"]]} onAdd={(n) => setAmount((a) => a + n)} />
           )}
           {canSplit && !splits.length && amount > 0 && (
-            <button type="button" onClick={() => setSplits([{ category: "", amount: 0 }])}
+            <button type="button" onClick={(e) => { setSplits([{ category: "", amount: 0 }]); revealSplit(e.currentTarget); }}
               className="split-open mt-2 w-full py-2.5 rounded-xl bg-toss-bg text-sm font-bold text-toss-sub active:scale-[0.99] transition">🧾 항목 나눠 적기</button>
           )}
           {splitting && (
-            <div className="split-box mt-3 p-3.5 rounded-2xl bg-toss-bg space-y-2">
+            <div ref={splitBox} className="split-box mt-3 p-3.5 rounded-2xl bg-toss-bg space-y-2">
               <div className="flex items-center justify-between gap-2 text-sm font-bold">
                 <span className="min-w-0 truncate text-toss-text">{CATEGORY_MAP[category]?.short}</span>
                 <span className={`split-rest num shrink-0 ${splitRest < 0 ? "text-toss-red" : "text-toss-text"}`}>{splitRest < 0 ? "-" : ""}{formatKRW(Math.abs(splitRest))}</span>
@@ -579,14 +585,14 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
                 </div>
               ))}
               {splits.length < 4 && (
-                <button type="button" onClick={() => setSplits((l) => [...l, { category: "", amount: 0 }])}
+                <button type="button" onClick={(e) => { setSplits((l) => [...l, { category: "", amount: 0 }]); revealSplit(e.currentTarget); }}
                   className="split-add w-full py-2 rounded-xl bg-white text-sm font-bold text-toss-blue active:scale-[0.99] transition">＋ 항목 추가</button>
               )}
             </div>
           )}
           {refund && !refundFor && (
-            <RefundPicker memo={memo} candidates={candidates} link={link} onPick={(id) => {
-              setLink(id);
+            <RefundPicker memo={memo} candidates={candidates} link={link} onPick={(id, pressed) => {
+              setLink(id); revealRefundAll(pressed);
               const o = id ? refundIndex?.byId.get(id) : null;
               if (!o) return;
               setGift(!!o.gift && !o.company);
@@ -601,21 +607,22 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
           <span className="block text-sm font-medium text-toss-sub mb-1.5">{refund ? "누가 돌려받았나요?" : "누가 썼나요?"}</span>
           <div className="grid grid-cols-3 gap-2">
             {SPENDERS.map((sp) => (
-              <button key={sp} type="button" onClick={() => setSpender(sp)} className={`${chip(sp === spender)} py-2.5 font-bold`}>{sp}</button>
+              <button key={sp} type="button" onClick={(e) => { setSpender(sp); revealPay(e.currentTarget); }} className={`${chip(sp === spender)} py-2.5 font-bold`}>{sp}</button>
             ))}
           </div>
           {/* 🏢 회사 · 🎁 상품권 · 🎟️ 바우처: 한 줄에서 하나만 켜요 (다시 누르면 꺼짐 · v3.2.168) */}
+          <div ref={payBox}>
           <div className="pay-row flex gap-2 mt-2">
             {spender !== "공동" && (
-              <button type="button" role="switch" aria-checked={company} onClick={() => pickPay(company ? null : "company")} className={`company-switch ${payChip(company)}`}>🏢 회사</button>
+              <button type="button" role="switch" aria-checked={company} onClick={(e) => { pickPay(company ? null : "company"); revealPay(e.currentTarget); }} className={`company-switch ${payChip(company)}`}>🏢 회사</button>
             )}
-            <button type="button" role="switch" aria-checked={giftOn} onClick={() => pickPay(giftOn ? null : "gift")} className={`gift-switch ${payChip(giftOn)}`}>🎁 상품권</button>
+            <button type="button" role="switch" aria-checked={giftOn} onClick={(e) => { pickPay(giftOn ? null : "gift"); revealPay(e.currentTarget); }} className={`gift-switch ${payChip(giftOn)}`}>🎁 상품권</button>
             {!refund && !splitting && (
-              <button type="button" role="switch" aria-checked={discounted} onClick={() => pickPay(discounted ? null : "discount")} className={`discount-switch ${payChip(discounted)}`}>🎟️ 바우처</button>
+              <button type="button" role="switch" aria-checked={discounted} onClick={(e) => { pickPay(discounted ? null : "discount"); revealPay(e.currentTarget); }} className={`discount-switch ${payChip(discounted)}`}>🎟️ 바우처</button>
             )}
           </div>
           {spender === "태형" && !refund && company && (
-            <button type="button" role="switch" aria-checked={support} onClick={() => setSupport(!support)}
+            <button type="button" role="switch" aria-checked={support} onClick={(e) => { setSupport(!support); revealShare(e.currentTarget); }}
               className={`support-switch mt-2 w-full flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border transition ${support ? "bg-violet-50 border-violet-300" : "bg-white border-toss-border"}`}>
               <span className="text-left text-sm font-bold text-toss-text">📚 자기계발비 ({SUPPORT_PERCENT}% 지원)</span>
               <span className={`relative w-11 h-6 shrink-0 rounded-full transition ${support ? "bg-violet-500" : "bg-gray-300"}`}>
@@ -627,7 +634,7 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
             <div className="discount-box mt-2 px-4 py-3 rounded-2xl border border-toss-border bg-white space-y-2">
               <div className="flex items-center gap-3">
                 <label htmlFor="expenseListPrice" className="shrink-0 text-sm font-medium text-toss-sub">정가</label>
-                <MoneyInput id="expenseListPrice" value={listPrice} onChange={setListPrice} placeholder="0"
+                <MoneyInput id="expenseListPrice" value={listPrice} onChange={(v) => { setListPrice(v); revealPay(document.activeElement); }} placeholder="0"
                   className="flex-1 min-w-0 bg-toss-bg text-toss-text text-right text-base font-bold num rounded-xl px-3 py-2.5 outline-none focus:ring-2 focus:ring-toss-blue" />
               </div>
               {amount > 0 && listPrice > amount && (
@@ -635,6 +642,7 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
               )}
             </div>
           )}
+          </div>
         </div>
       </form>
     </Sheet>
@@ -646,7 +654,8 @@ function RefundPicker({ memo, candidates, link, onPick, currentOriginal }: {
   memo: string;
   candidates: { tx: Transaction; remaining: number }[];
   link: string | null;
-  onPick: (id: string | null) => void;
+  /** pressed = 누른 줄 */
+  onPick: (id: string | null, pressed: HTMLElement) => void;
   currentOriginal: Transaction | null;
 }) {
   const md = (d: string) => d.slice(5).replace("-", "/");
@@ -667,7 +676,7 @@ function RefundPicker({ memo, candidates, link, onPick, currentOriginal }: {
           const on = link === c.tx.id;
           const full = c.remaining <= 0 && !("pinned" in c);
           return (
-            <button key={c.tx.id} type="button" disabled={full && !on} onClick={() => onPick(c.tx.id)} className={row(on, full && !on)}>
+            <button key={c.tx.id} type="button" disabled={full && !on} onClick={(e) => onPick(c.tx.id, e.currentTarget)} className={row(on, full && !on)}>
               <span className={`w-4 h-4 rounded-full border-2 shrink-0 ${on ? "border-toss-blue bg-toss-blue" : "border-gray-300"}`} />
               <span className="min-w-0 flex-1">
                 <span className="block text-sm font-semibold text-toss-text truncate">{md(c.tx.date)} {c.tx.memo || c.tx.items || "결제"}{c.tx.memo && c.tx.items ? <span className="font-normal text-toss-sub"> · {c.tx.items}</span> : null}</span>
@@ -679,7 +688,7 @@ function RefundPicker({ memo, candidates, link, onPick, currentOriginal }: {
             </button>
           );
         })}
-        <button type="button" onClick={() => onPick(null)} className={row(link === null)}>
+        <button type="button" onClick={(e) => onPick(null, e.currentTarget)} className={row(link === null)}>
           <span className={`w-4 h-4 rounded-full border-2 shrink-0 ${link === null ? "border-toss-blue bg-toss-blue" : "border-gray-300"}`} />
           <span className="min-w-0 flex-1">
             <span className="block text-sm font-semibold text-toss-text">연결 안 함</span>

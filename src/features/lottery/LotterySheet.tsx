@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { getOrCreateTicket, revealTicket } from "../../data/db";
 import type { LotteryTicket } from "../../lib/types";
 import { useFeedback } from "../../ui/feedback";
+import { useReveal } from "../../ui/reveal";
 import { Sheet } from "../../ui/Sheet";
 import { useSheetPeek } from "../../ui/SheetLayers";
 import { confetti, emojiFloat, emojiPop, emojiRain } from "../fun/confetti";
@@ -28,6 +29,8 @@ export function LotterySheet({ uid, myName, today, onClose, onOpenCoupons }: Pro
   const [ticket, setTicket] = useState<LotteryTicket | null>(() => (peek && lastTicket?.key === `${uid}_${today}` ? lastTicket.t : null));
   const [revealed, setRevealed] = useState(!!ticket?.revealed);
   const [showTable, setShowTable] = useState(false);
+  const [tableBox, revealTable] = useReveal();
+  const [resultBox, revealResult] = useReveal();
 
   useEffect(() => {
     if (peek) return;
@@ -48,6 +51,7 @@ export function LotterySheet({ uid, myName, today, onClose, onOpenCoupons }: Pro
     if (offlineBlocked()) return; // 결과가 서버에 고정돼야 해서 오프라인에선 못 긁어요
     if (!ticket || revealed) return;
     setRevealed(true);
+    revealResult(cardRef.current);
     lastTicket = { key: `${uid}_${today}`, t: { ...ticket, revealed: true } };
     revealTicket(ticket.id).catch((err) => console.warn("복권 저장 참고:", err));
     notify.lottery(ticket); // 🔔
@@ -79,13 +83,13 @@ export function LotterySheet({ uid, myName, today, onClose, onOpenCoupons }: Pro
         <div className="space-y-4">
           {/* ? 를 누르면 당첨표 */}
           <div className="flex justify-end -mb-2">
-            <button type="button" onClick={() => setShowTable((v) => !v)} aria-label="당첨표 보기" aria-expanded={showTable}
+            <button type="button" onClick={(e) => { setShowTable((v) => !v); revealTable(e.currentTarget); }} aria-label="당첨표 보기" aria-expanded={showTable}
               className={`flex items-center gap-1.5 pl-2.5 pr-1 py-1 rounded-full text-xs font-bold transition ${showTable ? "bg-toss-blue text-white" : "bg-toss-bg text-toss-sub"}`}>
               당첨표
               <span className={`w-5 h-5 rounded-full flex items-center justify-center ${showTable ? "bg-white text-toss-blue" : "bg-white text-toss-sub"}`}>?</span>
             </button>
           </div>
-          {showTable && <PrizeTable />}
+          {showTable && <div ref={tableBox}><PrizeTable /></div>}
           <div ref={cardRef}><ScratchCard symbols={symbolsOf(ticket)} revealed={revealed} onReveal={onReveal} /></div>
           {!revealed && (
             <div className="flex items-center justify-between text-xs text-toss-sub">
@@ -94,7 +98,7 @@ export function LotterySheet({ uid, myName, today, onClose, onOpenCoupons }: Pro
             </div>
           )}
           {revealed && (
-            <div className={`p-4 rounded-2xl text-center ${resultBg}`}>
+            <div ref={resultBox} className={`lottery-result p-4 rounded-2xl text-center ${resultBg}`}>
               {ticket.tier === "jackpot" ? (
                 // 금색 글씨 + 🎰은 원래 색 그대로
                 <p className="text-xl font-bold"><span className="gold-text">👑 1등!</span> 🎰🎰🎰 <span className="gold-text">치맥 당첨</span></p>

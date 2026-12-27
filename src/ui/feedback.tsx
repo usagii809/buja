@@ -89,6 +89,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
   const isOpen = !!pending;
   useEffect(() => {
     if (!isOpen) return;
+    (document.activeElement as HTMLElement | null)?.blur?.(); // 키보드가 확인창 버튼을 가리지 않게
     return openBackLayer(() => close(false));
   }, [isOpen, close]);
 
@@ -137,8 +138,8 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
         </div>
       )}
 
-      {/* 아래 탭(4rem) 바로 위 */}
-      <div aria-live="polite" style={{ bottom: "calc(5.5rem + env(safe-area-inset-bottom))" }}
+      {/* 아래 탭(4rem) 바로 위 · 키보드가 떠 있으면 키보드 위 (--kb · ui/reveal.ts) */}
+      <div aria-live="polite" style={{ bottom: "max(calc(5.5rem + env(safe-area-inset-bottom)), calc(var(--kb, 0px) + 1rem))" }}
         className={`fixed left-1/2 -translate-x-1/2 w-max max-w-[calc(100vw-2rem)] z-[70] pointer-events-none transition-opacity duration-200 ${toastVisible ? "opacity-100" : "opacity-0"}`}>
         <div className="flex items-center gap-3 px-4 py-2.5 rounded-2xl bg-gray-900/90 text-white text-sm font-semibold shadow-lg">
           {/* 긴 말은 화면 안에서 두 줄로 (한 줄로 두면 양옆이 잘렸어요 · v3.2.150) */}

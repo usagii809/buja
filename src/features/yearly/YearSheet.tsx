@@ -87,7 +87,7 @@ export function YearSheet({ initialYear, now, defaultBudget, noSpendStart, first
         <span className="num">{year}년 결산</span>
         {nav("다음 해", "M9 5l7 7-7 7", () => setYear((y) => y + 1), year >= thisYear)}
       </span>
-    } subtitle={year === thisYear ? `${now.getMonth() + 1}월 ${now.getDate()}일까지 기준이에요` : undefined} onClose={onClose}
+    } subtitle={year === thisYear ? `${now.getMonth() + 1}월 ${now.getDate()}일까지 기준이에요` : undefined} view={year} onClose={onClose}
       footer={report && report.recordCount > 0 ? <button type="button" onClick={share} className="flex-1 py-3 rounded-2xl bg-toss-bg text-sm font-bold text-toss-sub active:scale-[0.99] transition">결산 공유하기</button> : undefined}>
       {failed && <div className="p-3.5 rounded-2xl bg-red-50 text-toss-red text-sm font-medium">불러오지 못했어요. 인터넷 연결을 확인해 주세요.</div>}
       {!report && !failed && (

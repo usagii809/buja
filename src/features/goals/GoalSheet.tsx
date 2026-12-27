@@ -4,6 +4,7 @@ import { formatKRW, formatShort } from "../../lib/format";
 import type { Goal } from "../../lib/types";
 import { BigMoneyInput, MoneyInput, ProgressBar, inputClass, primaryButton } from "../../ui/controls";
 import { useFeedback } from "../../ui/feedback";
+import { useReveal } from "../../ui/reveal";
 import { Sheet, useOnce, useSubmitOnce } from "../../ui/Sheet";
 import { confetti } from "../fun/confetti";
 import { GOAL_EMOJIS, goalEta, goalPct } from "./calc";
@@ -121,6 +122,7 @@ function EditView({ goal, onClose, onDone }: { goal: Goal | null; onClose: () =>
   const [saved, setSaved] = useState(goal?.saved || 0);
   const [savedAtOpen] = useState(saved);
   const [monthly, setMonthly] = useState(goal?.monthly || 0);
+  const [hint, revealHint] = useReveal<HTMLParagraphElement>(); // "○개월 뒤에"가 한 줄 늘어요
 
   const submit = useSubmitOnce(async (e: React.FormEvent) => {
     e.preventDefault();
@@ -176,8 +178,8 @@ function EditView({ goal, onClose, onDone }: { goal: Goal | null; onClose: () =>
         </div>
         <div>
           <label htmlFor="goalMonthly" className="block text-sm font-medium text-toss-sub mb-1.5">매달 모을 돈 <span className="font-normal">(선택)</span></label>
-          <MoneyInput id="goalMonthly" value={monthly} onChange={setMonthly} className={money} />
-          <p className="text-xs text-toss-sub mt-1.5 leading-relaxed">
+          <MoneyInput id="goalMonthly" value={monthly} onChange={(v) => { setMonthly(v); revealHint(document.activeElement); }} className={money} />
+          <p ref={hint} className="text-xs text-toss-sub mt-1.5 leading-relaxed">
             정해두면 이 돈을 빼고 한 달에 얼마나 쓸 수 있는지 알려드려요
             {monthly > 0 && target > saved && <><br /><b className="text-toss-blue">{Math.ceil((target - saved) / monthly)}개월 뒤에 목표를 이뤄요</b></>}
           </p>
