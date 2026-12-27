@@ -157,6 +157,8 @@ export interface ListTarget {
   /** 이 날짜(일)부터 ~ 까지 · 변동지출만 (가용 예산 칸과 같은 기준) */
   range?: { from: number; to: number };
   spender?: string;
+  /** 📚 그 달 자기계발비만 (금액은 회사가 내준 돈으로) */
+  support?: boolean;
   /** 고른 기록을 그대로 (연간 결산처럼 보고 있는 달 밖의 기록) */
   txs?: Transaction[];
   /** txs를 고른 기준 (기록을 고쳐서 기준에 안 맞게 되면 목록에서도 빼요) */

@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { CATEGORIES, CATEGORY_MAP, OUTSIDE_ALLOWANCE, foodGroupLabel, groupBudgetTotal, inAllowance, normalizeCategory, type Budget } from "../../lib/categories";
 import type { PeriodInfo } from "../../lib/dates";
 import { formatKRW, formatShort } from "../../lib/format";
+import { SUPPORT_LIMIT } from "../../lib/support";
 import { josa } from "../../lib/josa";
 import { setPref, usePref } from "../../lib/prefs";
 import type { Inflow, Transaction } from "../../lib/types";
@@ -12,11 +13,14 @@ import { computeAllowance, type Allowance, type AvailableMode, type Summary } fr
 
 const TITLES: Record<AvailableMode, string> = { day: "하루 가용 예산", week: "이번 주 가용 예산", month: "이번 달 가용 예산" };
 
-export function AllowanceCard({ budget, s, period, txs, inflows = [], onOpenInflows, onOpenCategory, onOpenAllowance, onEditDefault }: {
+export function AllowanceCard({ budget, s, period, txs, inflows = [], support = null, onOpenSupport, onOpenInflows, onOpenCategory, onOpenAllowance, onEditDefault }: {
   budget: Budget; s: Summary; period: PeriodInfo; txs: Transaction[];
   /** 💵 그 달 들어온 돈 (💸 지출 칸 예산에 더해져 있어요) · 줄을 누르면 목록 */
   inflows?: Inflow[];
   onOpenInflows?: () => void;
+  /** 📚 그 달 회사가 내준 자기계발비 (태형 폰만 · 없으면 null) · 줄을 누르면 목록 */
+  support?: number | null;
+  onOpenSupport?: () => void;
   /** ✉️ 경조사비 줄을 누르면 그 기록 */
   onOpenCategory?: (keys: string[], title: string) => void;
   /** 지출 · 식비 칸을 누르면 그 기간(하루 · 이번 주 · 이번 달)에 쓴 내역 */
@@ -81,6 +85,17 @@ export function AllowanceCard({ budget, s, period, txs, inflows = [], onOpenInfl
             <span className="block text-xs text-toss-sub leading-snug">가용 예산 계산에선 빼요 · 이 달 저축은 그만큼 줄어요</span>
           </span>
           <span className="text-sm font-bold text-toss-blue shrink-0">›</span>
+        </button>
+      )}
+
+      {/* 📚 자기계발비: 회사 지원 한도 중 쓴 만큼 (v3.2.167 · 태형만) */}
+      {support !== null && (
+        <button type="button" onClick={onOpenSupport} className="support-limit w-full mt-3 px-3 py-2.5 rounded-xl bg-toss-bg text-left active:opacity-70">
+          <span className="flex items-center justify-between gap-2">
+            <span className="text-sm font-semibold text-toss-text whitespace-nowrap">📚 {period.m}월 자기계발비</span>
+            <span className="text-sm text-toss-sub num whitespace-nowrap"><b className="text-toss-text">{formatKRW(support)}</b> / {formatShort(SUPPORT_LIMIT)}<b className="ml-1.5 text-toss-blue">›</b></span>
+          </span>
+          <span className="block mt-2"><ProgressBar pct={(support / SUPPORT_LIMIT) * 100} barClass="bg-violet-500" track="bg-white" className="h-1.5" /></span>
         </button>
       )}
 

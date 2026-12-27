@@ -1,4 +1,5 @@
 import { CATEGORY_MAP, GROUPS, normalizeCategory, normalizeSpender, type GroupKey } from "../../lib/categories";
+import { isSupported } from "../../lib/support";
 import { isGift, isHousehold, type Inflow, type Transaction } from "../../lib/types";
 import { normalizeInflowPerson } from "../inflow/calc";
 
@@ -25,7 +26,7 @@ export function matchTx(tx: Transaction, key: FilterKey, query = ""): boolean {
     case "ALL": ok = true; break;
     case "태형": case "경은": case "공동": ok = normalizeSpender(tx.spender) === key; break;
     case "INFLOW": ok = false; break; // 지출 기록이 아니에요 (matchInflow)
-    case "COMPANY": ok = !!tx.company; break;
+    case "COMPANY": ok = !!tx.company || isSupported(tx); break; // 📚 자기계발비도 (70%는 회사가 내니까 · v3.2.167)
     case "GIFT": ok = isGift(tx); break;
     case "AUTO": ok = !!tx.auto; break;
     // 카테고리 묶음은 가계부 지출만 (회사 돈 점심 · 상품권으로 산 것은 식비에 안 섞이게)

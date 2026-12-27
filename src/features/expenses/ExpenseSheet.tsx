@@ -4,7 +4,7 @@ import { useRefundFamily } from "../../data/hooks";
 import { addExpense, addSplitExpense, deleteExpense, deleteExpenses, localFirst, restoreExpenses, updateExpense } from "../../data/db";
 import { CATEGORY_MAP, GROUPS, SPENDERS, normalizeCategory, normalizeSpender, visibleCategories, type CategoryKey } from "../../lib/categories";
 import { isDiscounted } from "../../lib/discount";
-import { SUPPORT_PERCENT, isSupported, myShare, paidPrice } from "../../lib/support";
+import { SUPPORT_LIMIT, SUPPORT_PERCENT, isSupported, myShare, paidPrice, supportUsed } from "../../lib/support";
 import { defaultDateForMonth, todayStr } from "../../lib/dates";
 import { formatKRW, formatShort } from "../../lib/format";
 import { getPrefs, setPref } from "../../lib/prefs";
@@ -111,7 +111,13 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
   // 고치는 중이면 같이 나눠 적은 기록들
   const siblings = tx?.splitId && refundIndex ? [...refundIndex.byId.values()].filter((t) => t.splitId === tx.splitId && t.id !== tx.id) : [];
   // 예산 · 통계에 들어가는 금액
-  const mine = supported ? myShare(amount) : amount;
+  // 📚 회사 지원은 한 달 10만원까지: 그 달 다른 자기계발비를 빼고 남은 만큼만, 넘으면 내 부담 (v3.2.167)
+  const supportLeft = useMemo(() => (supported ? SUPPORT_LIMIT - supportUsed(history, date.slice(0, 7), refundIndex?.totals, tx?.id) : 0),
+    [supported, history, date, refundIndex, tx?.id]);
+  // 그 달 기록을 안 받은 아주 오래된 기록은 한도를 알 수 없어서, 가격 · 달이 그대로면 저장된 내 부담을 그대로 둬요
+  const keepShare = !!tx && isSupported(tx) && Number(tx.fullPrice) === amount && tx.date.slice(0, 7) === date.slice(0, 7) && !history.some((t) => t.id === tx.id);
+  const mine = !supported ? amount : keepShare ? Number(tx.amount) : myShare(amount, supportLeft);
+  const overLimit = supported && !keepShare && mine > myShare(amount);
   // 입력 화면 항목: 숨긴 항목은 빼되, 지금 고르고 있는 항목은 보여요
   const cats = visibleCategories();
   if (!cats.some((c) => c.key === category) && CATEGORY_MAP[category]) cats.push(CATEGORY_MAP[category]);
@@ -532,7 +538,7 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
           </div>
           <CalcMoneyInput id="expenseAmount" value={amount} onChange={setAmount} />
           {supported && amount > 0 && (
-            <p className="support-line mt-2 text-sm text-toss-sub num">내 부담 <b className="text-violet-600">{formatKRW(mine)}</b> · 회사 {formatKRW(amount - mine)}</p>
+            <p className="support-line mt-2 text-sm text-toss-sub num">내 부담 <b className="text-violet-600">{formatKRW(mine)}</b> · 회사 {formatKRW(amount - mine)}{overLimit && <span className="font-semibold text-amber-700"> ({Number(date.slice(5, 7))}월 한도까지)</span>}</p>
           )}
           {refund && original ? (
             refundable > 0 ? (

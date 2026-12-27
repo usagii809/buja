@@ -34,6 +34,7 @@ import { DEFAULT_SEARCH } from "./features/search/calc";
 import { CategoryTrendCard } from "./features/trend/CategoryTrend";
 import { TrendCard } from "./features/trend/TrendCard";
 import { CATEGORIES, CATEGORY_MAP, inAllowance, plannedSavingsOf, type CategoryKey } from "./lib/categories";
+import { supportUsed } from "./lib/support";
 import { getPeriodInfo, shiftMonth, toDateStr, todayStr, todayYm } from "./lib/dates";
 import { isHousehold, recurringIsFixed, type Goal, type ListTarget } from "./lib/types";
 import { nameForEmail } from "./lib/people";
@@ -353,7 +354,10 @@ function Dashboard({ user }: { user: User }) {
       openList({ title, range, subtitle,
         // ✉️ 변동지출 칸은 경조사비를 빼고 계산해서 내역도 빼요
         categories: CATEGORIES.filter((c) => (kind === "variable" ? inAllowance(c.key) : c.group === "FOOD")).map((c) => c.key) }) };
-  const allowanceEl = <AllowanceCard {...budgetProps} />;
+  // 📚 자기계발비 한도는 태형 폰에서만 (회사 지원을 태형만 받아요)
+  const allowanceEl = <AllowanceCard {...budgetProps}
+    support={(me?.name ?? emailName) === "태형" && period.state !== "future" ? supportUsed(month.txs, ym, refundIndex.totals) : null}
+    onOpenSupport={() => openList({ title: `${period.m}월 자기계발비`, support: true, subtitle: "회사가 내준 돈" })} />;
   const categoriesEl = <CategoryBudgetCard {...budgetProps} />;
   // 살짝 보이는 중엔 오래된 달 요약을 안 읽어요 (넘어간 뒤에)
   const catTrend = { period, txs, recentTxs: recentHousehold, pendingBefore: olderPending, today: toDateStr(now), firstRecord: shared.firstRecord, version: cv };

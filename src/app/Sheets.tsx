@@ -25,6 +25,7 @@ import { CategoryTrendSheet, type CatTrendData } from "../features/trend/Categor
 import { YearSheet } from "../features/yearly/YearSheet";
 import { normalizeCategory, normalizeSpender, type CategoryKey } from "../lib/categories";
 import type { PeriodInfo } from "../lib/dates";
+import { isSupported } from "../lib/support";
 import { isHousehold, isVariable, type Inflow, type Profile, type Transaction } from "../lib/types";
 import { SheetExitContext, SheetNavContext } from "../ui/Sheet";
 import { SheetLayers } from "../ui/SheetLayers";
@@ -91,6 +92,7 @@ export function Sheets({ nav, user, me, now, today, ym, setYm, period, month, sh
     const list = v.txs ? v.txs.map(nowOf).filter((t): t is Transaction => !!t && (!v.pick || v.pick(t)))
       : v.date
       ? pool.filter((t) => t.date === v.date)
+      : v.support ? pool.filter(isSupported)
       // 가계부 기록 중: 항목 · 기간(가용 예산 칸과 같은 기준: 변동지출만) · 누가
       : pool.filter((t) => isHousehold(t)
         && (!v.categories || v.categories.includes(normalizeCategory(t.category)))
@@ -100,7 +102,7 @@ export function Sheets({ nav, user, me, now, today, ym, setYm, period, month, sh
     return (
       <TxListSheet title={v.date ? v.title : `${v.title} 내역`}
         subtitle={v.date ? (list.length && !list.some((t) => isHousehold(t) && !t.auto) ? "🌱 정기 결제·회사 돈·상품권만 있어서 무지출로 쳐요" : undefined) : v.subtitle ?? `${Number(v.ym.slice(5))}월`}
-        txs={list} now={now} refundIndex={v.txs ? buildRefundIndex(list, [...refundIndex.byId.values()]) : refundIndex} oneDay={oneDay}
+        txs={list} now={now} refundIndex={v.txs ? buildRefundIndex(list, [...refundIndex.byId.values()]) : refundIndex} oneDay={oneDay} support={v.support}
         empty={v.date ? "이날은 쓴 돈이 없어요 🌱" : v.range ? "이 기간엔 쓴 돈이 없어요 🌱" : "이 달엔 아직 기록이 없어요"}
         onEdit={(tx) => setSheet({ type: "expense", tx, back: v })} onClose={closeSheet} />
     );

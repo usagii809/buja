@@ -19,6 +19,14 @@ export const PATCH_KIND_LABEL: Record<PatchKind, string> = { add: "추가", chan
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.2.167", date: "2026-12-27",
+    items: [
+      { kind: "add", text: "홈에서 이번 달 자기계발비를 한도 중 얼마나 썼는지 볼 수 있어요 (태형만)" },
+      { kind: "change", text: "내역의 '회사 돈' 필터에 자기계발비도 나와요" },
+      { kind: "change", text: "자기계발비가 회사 지원 한도를 넘으면 넘은 만큼은 내 부담으로 계산해요" }
+    ]
+  },
+  {
     version: "3.2.166", date: "2026-12-27",
     items: [
       { kind: "change", text: "'업데이트 중이에요'가 앱 아이콘 카드로 바뀌었어요" },

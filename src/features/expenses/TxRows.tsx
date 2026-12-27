@@ -1,7 +1,7 @@
 // 📋 날짜별로 묶은 기록 줄 (지출 내역 · 항목별 내역 · 그날 내역이 같이 써요)
 import { CATEGORY_MAP, categoryColor, normalizeCategory, normalizeSpender } from "../../lib/categories";
 import { isDiscounted } from "../../lib/discount";
-import { isSupported } from "../../lib/support";
+import { companyShare, isSupported, netCompanyShare } from "../../lib/support";
 import { formatDateHeader } from "../../lib/dates";
 import { formatKRW, formatShort, moneyTone } from "../../lib/format";
 import { isGift, isHousehold, isRefund, type Inflow, type Spender, type Transaction } from "../../lib/types";
@@ -40,14 +40,16 @@ export function withInflows(groups: TxDayGroup[], inflows: Inflow[]): TxDayGroup
   return [...byDate.values()].sort((a, b) => b.date.localeCompare(a.date));
 }
 
-export function TxDayGroups({ groups, now, refundIndex, onEdit, onEditInflow, isFresh, showDate = true }: {
+export function TxDayGroups({ groups, now, refundIndex, onEdit, onEditInflow, isFresh, showDate = true, companyView = false }: {
   groups: TxDayGroup[]; now: Date; refundIndex?: RefundIndex; onEdit: (tx: Transaction) => void;
   onEditInflow?: (item: Inflow) => void;
   isFresh?: (x: { createdAt?: number }) => boolean; showDate?: boolean;
+  /** 🏢 회사가 낸 돈으로 보기: 📚 자기계발비를 내 부담 대신 회사 금액으로 (회사 돈 필터 · 홈 자기계발비) */
+  companyView?: boolean;
 }) {
   return <>{groups.map((g) => {
-        const dayHousehold = sum(g.items.filter(isHousehold));
-        const dayCompany = sum(g.items.filter((tx) => tx.company));
+        const dayHousehold = companyView ? 0 : sum(g.items.filter(isHousehold));
+        const dayCompany = sum(g.items.filter((tx) => tx.company)) + (companyView ? g.items.reduce((s, tx) => s + netCompanyShare(tx, refundIndex?.totals), 0) : 0);
         const dayGift = sum(g.items.filter(isGift));
         // ↩️ 같은 날 환불은 결제 줄에 합쳐서 (합계엔 그대로 들어가요)
         const merged = mergedRefundIds(g.items);
@@ -85,6 +87,7 @@ export function TxDayGroups({ groups, now, refundIndex, onEdit, onEditInflow, is
                 const sp = normalizeSpender(tx.spender);
                 // ↩️ 환불 연결: 결제엔 "환불됨", 환불엔 "○/○ 결제 환불"
                 const rs = refundStatus(tx, refundIndex);
+                const byCompany = companyView && isSupported(tx);
                 const orig = tx.refundOf ? refundIndex?.byId.get(tx.refundOf) : undefined;
                 return (
                   <button key={tx.id} type="button" onClick={() => onEdit(tx)}
@@ -111,10 +114,11 @@ export function TxDayGroups({ groups, now, refundIndex, onEdit, onEditInflow, is
                       </div>
                     </div>
                     <span className="shrink-0 text-right">
-                      <span className={`block text-base font-bold num ${isRefund(tx) ? "text-toss-sub" : rs?.full ? "text-toss-muted line-through" : tx.company ? "text-indigo-500" : isGift(tx) ? "text-pink-500" : moneyTone(Number(tx.amount))}`}>{isRefund(tx) ? "+" : "-"}{formatKRW(Math.abs(Number(tx.amount) || 0))}</span>
+                      <span className={`block text-base font-bold num ${isRefund(tx) ? "text-toss-sub" : rs?.full ? "text-toss-muted line-through" : tx.company || byCompany ? "text-indigo-500" : isGift(tx) ? "text-pink-500" : moneyTone(Number(tx.amount))}`}>{isRefund(tx) ? "+" : "-"}{formatKRW(byCompany ? companyShare(tx) : Math.abs(Number(tx.amount) || 0))}</span>
+                      {byCompany && <span className="block text-xs text-toss-sub num">내 부담 {formatKRW(Number(tx.amount) || 0)}</span>}
                       {isSupported(tx) && <span className="block text-xs text-toss-sub num">정가 {formatKRW(Number(tx.fullPrice))}</span>}
                       {isDiscounted(tx) && <span className="block text-xs text-toss-sub num">정가 {formatKRW(Number(tx.listPrice))}</span>}
-                      {rs && !rs.full && <span className="block text-xs text-toss-sub num">실제 {formatKRW(rs.remaining)}</span>}
+                      {rs && !rs.full && <span className="block text-xs text-toss-sub num">실제 {formatKRW(byCompany ? netCompanyShare(tx, refundIndex?.totals) : rs.remaining)}</span>}
                     </span>
                   </button>
                 );
