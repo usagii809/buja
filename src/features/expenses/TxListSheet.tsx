@@ -27,7 +27,7 @@ export function TxListSheet({ title, subtitle, txs, now, refundIndex, onEdit, on
   const onlyExtra = household.length === 0 && recurringTotal === 0 && !support && (company.length > 0 || giftTotal > 0);
   return (
     <Sheet title={title} subtitle={subtitle} onClose={onClose}>
-      <div className="tx-list-summary flex items-baseline justify-between mb-3 px-1">
+      <div className="tx-list-summary flex items-baseline justify-between mb-3">
         <span className="text-sm text-toss-sub">{sorted.length}건</span>
         <span className="text-lg font-bold num text-toss-text">
           {/* 🔁 정기 결제만 있는 목록(통신비 · 구독료)은 0원 대신 정기 결제 합계를 크게 (12/15 태형: "0원이 무슨 뜻이지?") */}
@@ -43,7 +43,7 @@ export function TxListSheet({ title, subtitle, txs, now, refundIndex, onEdit, on
       </div>
       {sorted.length === 0
         ? <p className="py-10 text-center text-sm text-toss-sub">{empty}</p>
-        : <TxDayGroups groups={groupByDate(sorted)} now={now} refundIndex={refundIndex} onEdit={onEdit} showDate={!oneDay} companyView={support} />}
+        : <TxDayGroups groups={groupByDate(sorted)} now={now} refundIndex={refundIndex} onEdit={onEdit} showDate={!oneDay} companyView={support} plainAmount={support} />}
     </Sheet>
   );
 }

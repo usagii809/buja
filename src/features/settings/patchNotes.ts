@@ -19,6 +19,13 @@ export const PATCH_KIND_LABEL: Record<PatchKind, string> = { add: "추가", chan
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.2.174", date: "2026-12-27",
+    items: [
+      { kind: "change", text: "자기계발비 내역의 금액에서 마이너스를 빼고, 내역 금액들의 오른쪽 줄을 맞췄어요" },
+      { kind: "remove", text: "자기계발비 내역 제목 아래 '회사가 내준 돈' 문구를 뺐어요" }
+    ]
+  },
+  {
     version: "3.2.173", date: "2026-12-27",
     items: [{ kind: "change", text: "'업데이트 중이에요'가 따로 뜨지 않고 첫 로딩 화면에 나와요" }]
   },

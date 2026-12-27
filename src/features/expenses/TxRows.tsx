@@ -40,12 +40,14 @@ export function withInflows(groups: TxDayGroup[], inflows: Inflow[]): TxDayGroup
   return [...byDate.values()].sort((a, b) => b.date.localeCompare(a.date));
 }
 
-export function TxDayGroups({ groups, now, refundIndex, onEdit, onEditInflow, isFresh, showDate = true, companyView = false }: {
+export function TxDayGroups({ groups, now, refundIndex, onEdit, onEditInflow, isFresh, showDate = true, companyView = false, plainAmount = false }: {
   groups: TxDayGroup[]; now: Date; refundIndex?: RefundIndex; onEdit: (tx: Transaction) => void;
   onEditInflow?: (item: Inflow) => void;
   isFresh?: (x: { createdAt?: number }) => boolean; showDate?: boolean;
   /** 🏢 회사가 낸 돈으로 보기: 📚 자기계발비를 내 부담 대신 회사 금액으로 (회사 돈 필터 · 홈 자기계발비) */
   companyView?: boolean;
+  /** 📚 자기계발비 내역 창: 회사가 내준 돈이라 줄 금액에 마이너스를 안 붙여요 */
+  plainAmount?: boolean;
 }) {
   return <>{groups.map((g) => {
         const dayHousehold = companyView ? 0 : sum(g.items.filter(isHousehold));
@@ -73,7 +75,7 @@ export function TxDayGroups({ groups, now, refundIndex, onEdit, onEditInflow, is
                 const who = normalizeInflowPerson(x.who);
                 return (
                   <button key={x.id} type="button" onClick={() => onEditInflow?.(x)}
-                    className={`inflow-day-row w-full text-left py-3 px-2 -mx-2 flex items-center justify-between gap-3 rounded-xl hover:bg-toss-bg active:bg-toss-bg transition ${isFresh?.(x) ? "animate-row-in" : ""}`}>
+                    className={`inflow-day-row w-[calc(100%+1rem)] text-left py-3 px-2 -mx-2 flex items-center justify-between gap-3 rounded-xl hover:bg-toss-bg active:bg-toss-bg transition ${isFresh?.(x) ? "animate-row-in" : ""}`}>
                     <div className="min-w-0 flex-1">
                       <p className="text-base font-bold text-toss-text truncate">{x.memo || "들어온 돈"}</p>
                       <div className="flex items-center mt-0.5"><span className={`px-1.5 py-0.5 rounded text-xs font-bold ${SPENDER_BADGE[who]}`}>{who}</span></div>
@@ -91,7 +93,7 @@ export function TxDayGroups({ groups, now, refundIndex, onEdit, onEditInflow, is
                 const orig = tx.refundOf ? refundIndex?.byId.get(tx.refundOf) : undefined;
                 return (
                   <button key={tx.id} type="button" onClick={() => onEdit(tx)}
-                    className={`tx-row w-full text-left py-3 px-2 -mx-2 flex items-center justify-between gap-3 rounded-xl hover:bg-toss-bg active:bg-toss-bg transition ${isFresh?.(tx) ? "animate-row-in" : ""}`}>
+                    className={`tx-row w-[calc(100%+1rem)] text-left py-3 px-2 -mx-2 flex items-center justify-between gap-3 rounded-xl hover:bg-toss-bg active:bg-toss-bg transition ${isFresh?.(tx) ? "animate-row-in" : ""}`}>
                     <div className="min-w-0 flex-1">
                       <p className="text-base font-bold text-toss-text truncate">{tx.memo || tx.items || cat.label}</p>
                       {tx.memo && tx.items && <p className="text-sm text-toss-sub truncate">{tx.items}</p>}
@@ -114,7 +116,7 @@ export function TxDayGroups({ groups, now, refundIndex, onEdit, onEditInflow, is
                       </div>
                     </div>
                     <span className="shrink-0 text-right">
-                      <span className={`block text-base font-bold num ${isRefund(tx) ? "text-toss-sub" : rs?.full ? "text-toss-muted line-through" : tx.company || byCompany ? "text-indigo-500" : isGift(tx) ? "text-pink-500" : moneyTone(Number(tx.amount))}`}>{isRefund(tx) ? "+" : "-"}{formatKRW(byCompany ? companyShare(tx) : Math.abs(Number(tx.amount) || 0))}</span>
+                      <span className={`block text-base font-bold num ${isRefund(tx) ? "text-toss-sub" : rs?.full ? "text-toss-muted line-through" : tx.company || byCompany ? "text-indigo-500" : isGift(tx) ? "text-pink-500" : moneyTone(Number(tx.amount))}`}>{isRefund(tx) ? "+" : byCompany && plainAmount ? "" : "-"}{formatKRW(byCompany ? companyShare(tx) : Math.abs(Number(tx.amount) || 0))}</span>
                       {byCompany && <span className="block text-xs text-toss-sub num">내 부담 {formatKRW(Number(tx.amount) || 0)}</span>}
                       {isSupported(tx) && <span className="block text-xs text-toss-sub num">정가 {formatKRW(Number(tx.fullPrice))}</span>}
                       {isDiscounted(tx) && <span className="block text-xs text-toss-sub num">정가 {formatKRW(Number(tx.listPrice))}</span>}

@@ -361,7 +361,7 @@ function Dashboard({ user }: { user: User }) {
   // 📚 자기계발비 한도는 태형 폰에서만 (회사 지원을 태형만 받아요)
   const allowanceEl = <AllowanceCard {...budgetProps}
     support={(me?.name ?? emailName) === "태형" && period.state !== "future" ? supportUsed(month.txs, ym, refundIndex.totals) : null}
-    onOpenSupport={() => openList({ title: `${period.m}월 자기계발비`, support: true, subtitle: "회사가 내준 돈" })} />;
+    onOpenSupport={() => openList({ title: `${period.m}월 자기계발비`, support: true, subtitle: "" })} />;
   const categoriesEl = <CategoryBudgetCard {...budgetProps} monthTxs={month.txs} refunds={refundIndex.totals}
     onOpenExtra={(title, subtitle, pick, support) => openList({ title, subtitle: `${subtitle} · 별도로 쓴 돈`, txs: month.txs.filter(pick), pick, support })} />;
   // 살짝 보이는 중엔 오래된 달 요약을 안 읽어요 (넘어간 뒤에)
