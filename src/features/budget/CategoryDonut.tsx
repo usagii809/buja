@@ -2,7 +2,7 @@
 // - 아래 항목 이름을 누르면 도넛에 넣고 빼요 (뺀 항목은 회색 글씨) · 묶음 이름을 누르면 묶음째로
 // - 도넛 조각을 누르면 그 항목 기록을 보여줘요
 // - 고른 항목은 계정에 저장돼서 폰 · 웹이 같아요
-import { compactKRW, formatShort } from "../../lib/format";
+import { compactKRW, formatKRW, formatShort } from "../../lib/format";
 
 export interface DonutCat {
   key: string;
@@ -20,13 +20,15 @@ const REST = "rgb(var(--toss-border))";
 
 const won = (n: number) => `${compactKRW(n)}원`;
 
-export function CategoryDonut({ cats, pools = [], groups, selected, showBudget, onToggle, onToggleGroup, onToggleBudget, onPick }: {
+export function CategoryDonut({ cats, pools = [], groups, selected, showBudget, onToggle, onToggleGroup, onToggleBudget, onPick, total }: {
   cats: DonutCat[]; groups: DonutGroup[]; selected: Set<string>;
   /** 📦 여러 항목이 같이 쓰는 예산 (묶음 나머지): 그 항목이 하나라도 들어가면 예산에 더해요 */
   pools?: { keys: string[]; budget: number }[];
   /** 남은 예산(회색)까지 넣어서 볼지: 넣으면 비율이 '예산 대비', 빼면 '쓴 돈 대비' */
   showBudget: boolean;
-  onToggle: (key: string) => void; onToggleGroup: (keys: string[], on: boolean) => void; onToggleBudget: () => void; onPick?: (key: string) => void;
+  /** 💳 '전체 쓴 돈' 창: 예산 줄 없이 가운데에 고른 항목 합계를 원 단위까지 (환불이 더 많은 항목은 합계에서만 빼요) */
+  total?: boolean;
+  onToggle: (key: string) => void; onToggleGroup: (keys: string[], on: boolean) => void; onToggleBudget?: () => void; onPick?: (key: string) => void;
 }) {
   const used = cats.filter((c) => selected.has(c.key));
   const spent = used.reduce((s, c) => s + Math.max(0, c.spent), 0);
@@ -42,7 +44,7 @@ export function CategoryDonut({ cats, pools = [], groups, selected, showBudget, 
   return (
     <div className="category-donut mb-4">
       <div className="flex justify-center">
-        <div className="relative w-36 h-36 shrink-0">
+        <div className={`relative shrink-0 ${total ? "w-44 h-44" : "w-36 h-36"}`}>
           <svg viewBox="0 0 128 128" className="w-full h-full -rotate-90" role="img" aria-label={showBudget ? `고른 항목 예산 ${pct ?? 0}% 사용` : "고른 항목 쓴 돈 비율"}>
             <circle cx="64" cy="64" r={R} fill="none" stroke={REST} strokeWidth="16" />
             {used.filter((c) => c.spent > 0).map((c) => {
@@ -59,7 +61,10 @@ export function CategoryDonut({ cats, pools = [], groups, selected, showBudget, 
             })}
           </svg>
           <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-            {showBudget && pct !== null ? <>
+            {total ? <>
+              <span className="donut-pct text-base font-bold num text-toss-text">{formatKRW(used.reduce((s, c) => s + c.spent, 0))}</span>
+              <span className="donut-sub text-[11px] leading-tight text-toss-sub text-center">{!used.length ? "항목을 골라주세요" : used.length === cats.length ? "전체" : "고른 항목"}</span>
+            </> : showBudget && pct !== null ? <>
               <span className={`donut-pct text-xl font-bold num ${over ? "text-toss-red" : "text-toss-text"}`}>{pct}%</span>
               <span className="donut-sub text-[11px] leading-tight text-toss-sub num text-center">{won(spent)}<br />/ {won(budget)}</span>
             </> : <>
@@ -97,7 +102,7 @@ export function CategoryDonut({ cats, pools = [], groups, selected, showBudget, 
             </div>
           );
         })}
-        <div className="flex items-start gap-1">
+        {!total && <div className="flex items-start gap-1">
           <button type="button" onClick={onToggleBudget} aria-pressed={showBudget}
             className={`donut-group donut-budget-label shrink-0 w-12 py-1 text-left text-xs font-bold active:opacity-60 ${showBudget ? "text-toss-text" : "text-toss-muted"}`}>남은<br />예산</button>
           <div className="flex flex-wrap items-center gap-x-1.5 min-w-0">
@@ -109,7 +114,7 @@ export function CategoryDonut({ cats, pools = [], groups, selected, showBudget, 
             {showBudget && !over && budget > 0 && <span className="text-toss-sub num">{share(rest)}</span>}
           </button>
           </div>
-        </div>
+        </div>}
       </div>
     </div>
   );

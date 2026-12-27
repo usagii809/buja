@@ -16,7 +16,9 @@ import { groupByDate, TxDayGroups, withInflows, type TxDayGroup } from "./TxRows
 const PAGE = 15;
 const sum = (list: Transaction[]) => list.reduce((s, tx) => s + (Number(tx.amount) || 0), 0);
 
-export function TransactionList({ txs, inflows, ym, now, refundIndex, onEdit, onEditInflow, onSearchAll, loading = false }: { txs: Transaction[]; inflows: Inflow[]; ym: string; now: Date; refundIndex?: RefundIndex; onEdit: (tx: Transaction) => void; onEditInflow: (item: Inflow) => void; onSearchAll?: (query: string) => void; loading?: boolean }) {
+export function TransactionList({ txs, inflows, ym, now, refundIndex, onEdit, onEditInflow, onSearchAll, total, onOpenTotal, loading = false }: { txs: Transaction[]; inflows: Inflow[]; ym: string; now: Date; refundIndex?: RefundIndex; onEdit: (tx: Transaction) => void; onEditInflow: (item: Inflow) => void; onSearchAll?: (query: string) => void; loading?: boolean;
+  /** 💳 이 달 전체 쓴 돈 (대출금 · 관리비 · 정기 결제까지) · 누르면 넣고 빼는 도넛 */
+  total?: number; onOpenTotal?: () => void }) {
   const { toast } = useFeedback();
   const [filter, setFilter] = useState<FilterKey>("ALL");
   const chipsRef = useRef<HTMLDivElement>(null);
@@ -100,6 +102,14 @@ export function TransactionList({ txs, inflows, ym, now, refundIndex, onEdit, on
           <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.4" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" /><path strokeLinecap="round" d="M20 20l-3.5-3.5" /></svg>
         </button>
       </div>
+
+      {!busy && !!total && filter === "ALL" && !query && (
+        <button type="button" onClick={onOpenTotal}
+          className="list-total w-full mb-3 flex items-center justify-between gap-2 px-3 py-3 rounded-xl bg-toss-bg text-left active:opacity-70">
+          <span className="text-sm font-semibold text-toss-text whitespace-nowrap">{Number(ym.slice(5))}월 전체 쓴 돈</span>
+          <span className="text-base font-bold num text-toss-text whitespace-nowrap">{formatKRW(total)}<b className="ml-1.5 text-toss-blue">›</b></span>
+        </button>
+      )}
 
       {searchOpen && (
         <div className="mb-2">

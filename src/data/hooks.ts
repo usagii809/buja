@@ -325,3 +325,11 @@ export function useInflows(ym: string) {
   }, [ym]);
   return { list, loaded };
 }
+
+/** 어떤 달의 예산만 (📮 보고서용 · 보고 있는 달과 상관없이 · 같은 문서를 이미 받고 있으면 따로 읽지 않아요) */
+export function useMonthOverride(ym: string) {
+  const [state, setState] = useState<{ ym: string; override: Budget | null } | null>(null);
+  useEffect(() => onSnapshot(refs.month(ym), (snap) => setState({ ym, override: snap.exists() ? normalizeBudget(snap.data()) : null }),
+    (err) => console.warn("보고서 예산 구독 참고:", err)), [ym]);
+  return state?.ym === ym ? { override: state.override, loaded: true } : { override: null, loaded: false };
+}

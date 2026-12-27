@@ -17,7 +17,7 @@ import { SettlePanel } from "./features/settle/SettlePanel";
 import { LoginView } from "./features/auth/LoginView";
 import { AllowanceCard } from "./features/budget/AllowanceCard";
 import { CategoryBudgetCard } from "./features/budget/CategoryBudgetCard";
-import { alertFor, computeSummary } from "./features/budget/calc";
+import { alertFor, computeSummary, totalSpentOf } from "./features/budget/calc";
 import { SavingsCard } from "./features/budget/SavingsCard";
 import { TransactionList } from "./features/expenses/TransactionList";
 import { GoalsCard } from "./features/goals/GoalsCard";
@@ -43,6 +43,8 @@ import { isOurDay } from "./features/fun/eggs";
 import { useFeedback } from "./ui/feedback";
 import { useSheetNav } from "./app/sheetNav";
 import { Sheets } from "./app/Sheets";
+import { useBriefs } from "./app/useBriefs";
+import { lastWeekKey } from "./features/brief/calc";
 import { useAppUpdate } from "./app/useAppUpdate";
 import { useFeedInbox } from "./app/useFeedInbox";
 import { useNoSpendRecord } from "./app/useNoSpendRecord";
@@ -241,6 +243,8 @@ function Dashboard({ user }: { user: User }) {
   const inflowSum = useMemo(() => inflowTotal(inflows.list), [inflows.list]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const summary = useMemo(() => computeSummary(month.budget, txs, period, recMonth.pending, inflowSum), [month.budget, txs, period, recMonth.pending, inflowSum, cv]);
+  // 📮 주간 · 월간 보고서 (알림 문구를 미리 올려두고 · 알림을 눌러 들어오면 열어요)
+  const briefs = useBriefs({ shared, defaultBudget: month.defaultBudget, now, today, offline, setSheet });
   /** 보고 있는 달에 기록하면: 이 금액으로 항목 예산 80% · 100%를 처음 넘는지 */
   const budgetAlertFor = useCallback((category: CategoryKey, date: string, added: number) =>
     date.slice(0, 7) === ym ? alertFor(month.budget, summary.usage, category, added) : null, [ym, month.budget, summary]);
@@ -374,6 +378,14 @@ function Dashboard({ user }: { user: User }) {
       <span className="text-sm font-bold text-toss-blue">보기 →</span>
     </button>
   );
+  // 📮 알림을 안 받아도 여기서 볼 수 있게
+  const briefEl = (
+    <button type="button" id="openBriefBtn" onClick={() => setSheet({ type: "brief", kind: "week", key: lastWeekKey(today) })}
+      className="w-full mb-4 px-5 py-4 rounded-3xl bg-white shadow-sm border border-toss-border/60 flex items-center justify-between active:scale-[0.99] transition">
+      <span className="text-base font-bold text-toss-text">📮 주간 · 월간 보고서</span>
+      <span className="text-sm font-bold text-toss-blue">보기 →</span>
+    </button>
+  );
   // 🌱 무지출 · 💪 운동 · 🍺 금주 챌린지 (탭으로)
   const noSpendEl = <ChallengeCard uid={user.uid} profiles={shared.profiles} period={period} txs={txs} prevTxs={prevTxs} now={now} start={noSpendStart} best={best}
     onOpenDay={(date) => setSheet({ type: "txlist", title: `${Number(date.slice(5, 7))}월 ${Number(date.slice(8))}일`, ym, date })} />;
@@ -398,6 +410,7 @@ function Dashboard({ user }: { user: User }) {
             <span className="text-sm font-bold text-toss-blue">보기 →</span>
           </button>
         )}
+        {briefEl}
         {yearEl}
       </>}
     </>
@@ -431,6 +444,7 @@ function Dashboard({ user }: { user: User }) {
       {t === "list" ? (
         <TransactionList loading={!month.txsLoaded} txs={month.txs} inflows={inflows.list} ym={ym} now={now} refundIndex={refundIndex} onEdit={(tx) => setSheet({ type: "expense", tx })}
           onEditInflow={(item) => setSheet({ type: "inflow", item })}
+          total={period.state === "future" ? 0 : totalSpentOf(summary)} onOpenTotal={() => setSheet({ type: "total", ym })}
           onSearchAll={(query) => setSheet({ type: "search", state: { ...DEFAULT_SEARCH, query } })} />
       ) : booted && !month.txsLoaded ? <MonthSkeleton /> : t === "analysis" ? (
         <>
@@ -517,7 +531,7 @@ function Dashboard({ user }: { user: User }) {
 
       <Sheets nav={nav} user={user} me={me} now={now} today={today} ym={ym} setYm={setYm} period={period} month={month} shared={shared} recMonth={recMonth}
         history={history} refundIndex={refundIndex} bans={bans} nameOf={nameOf} budgetAlertFor={budgetAlertFor} pinIfNeeded={pinIfNeeded}
-        noSpendStart={noSpendStart} coupons={coupons} feed={feed} feedLoaded={feedLoaded} markFeedSeen={markFeedSeen} planned={planned} inflows={inflows.list} catTrend={catTrend} onGoMonth={goMonthList} />
+        noSpendStart={noSpendStart} coupons={coupons} feed={feed} feedLoaded={feedLoaded} markFeedSeen={markFeedSeen} planned={planned} inflows={inflows.list} catTrend={catTrend} onGoMonth={goMonthList} summary={summary} briefs={briefs} />
 
       {alerts[0] && <CouponAlert key={alerts[0].id} ticket={alerts[0]} more={alerts.length - 1}
         who={shared.profiles.find((p) => p.uid === alerts[0].uid)?.name || alerts[0].name || "상대"} onOk={() => okCoupon(alerts[0].id)} />}

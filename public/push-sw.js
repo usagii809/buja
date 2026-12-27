@@ -15,6 +15,8 @@ self.addEventListener("push", (event) => {
       data: { url: data.url || "./?feed=1" }
     });
     // 앱을 보고 있으면 앱 안에서 아래에 살짝 보여주니까, 폰 알림은 바로 치워요
+    // (📮 보고서는 앱 안에서 따로 안 보여주니까 그대로 둬요)
+    if (data.kind === "report") return;
     const wins = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
     if (wins.some((w) => w.visibilityState === "visible")) {
       const shown = await self.registration.getNotifications({ tag });
@@ -23,7 +25,7 @@ self.addEventListener("push", (event) => {
   })());
 });
 
-// 알림을 누르면 앱을 열고 같이 보기로
+// 알림을 누르면 앱을 열고 같이 보기로 (📮 보고서 알림이면 그 보고서로)
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const target = new URL((event.notification.data && event.notification.data.url) || "./?feed=1", self.registration.scope).href;
@@ -32,7 +34,8 @@ self.addEventListener("notificationclick", (event) => {
     const win = wins.find((w) => w.url.startsWith(self.registration.scope));
     if (win) {
       await win.focus();
-      win.postMessage({ type: "buja-open-feed" });
+      const report = new URL(target).searchParams.get("report");
+      win.postMessage(report ? { type: "buja-open-report", report } : { type: "buja-open-feed" });
       return;
     }
     await self.clients.openWindow(target);

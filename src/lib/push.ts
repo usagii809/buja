@@ -11,7 +11,8 @@ export const PUSH_KINDS = [
   ["reaction", "반응"],
   ["lottery", "복권"],
   ["coupon", "쿠폰"],
-  ["goal", "저축"]
+  ["goal", "저축"],
+  ["report", "보고서"]
 ] as const;
 export type PushKind = (typeof PUSH_KINDS)[number][0];
 
@@ -93,6 +94,7 @@ export async function enablePush(uid: string, mute: PushKind[] = (getPrefs().pus
     const id = await subId(sub.endpoint);
     await setDoc(refs.pushSub(id), { uid, endpoint: sub.endpoint, p256dh: j.keys?.p256dh || "", auth: j.keys?.auth || "", device: deviceName(), mute, createdAt: Date.now() });
     store.set(SUB_ID_KEY, id);
+    resendBriefs();
     return "on";
   } catch (err) {
     console.error("알림 켜기 오류:", err);
@@ -131,6 +133,7 @@ export async function disableAllPush(uid: string) {
   await disablePush();
   const snap = await getDocs(query(refs.pushSubs(), where("uid", "==", uid)));
   await Promise.all(snap.docs.map((d) => deleteDoc(d.ref)));
+  resendBriefs();
 }
 
 /** 알림 받는 내 기기 이름들 (설정에 보여줘요) */
@@ -144,6 +147,7 @@ export async function myPushDevices(uid: string): Promise<{ id: string; device: 
 export async function setPushMute(uid: string, mute: PushKind[]) {
   const snap = await getDocs(query(refs.pushSubs(), where("uid", "==", uid)));
   await Promise.all(snap.docs.map((d) => updateDoc(d.ref, { mute })));
+  resendBriefs();
 }
 
 // ── 보내기 ──
@@ -176,3 +180,37 @@ export async function notifyPartner(msg: PushMessage) {
     console.warn("알림 보내기 참고:", err);
   }
 }
+
+// ── 📮 주간 · 월간 보고서 (v3.2.169) ──
+// 월요일 · 1일 아침엔 앱이 꺼져 있으니, 보낼 문구를 미리 Worker에 올려둬요 (Worker가 정해진 시간에 보내요)
+export interface BriefPush { id: string; title: string; body: string }
+let lastBriefs: BriefPush[] | null = null;
+let lastSent = "";
+
+/** 문구가 바뀌었을 때만 올려요 (앱을 열면 한 번 · 기록을 고칠 때마다 조금 모아서). 실패해도 앱 사용엔 영향 없게 조용히 */
+export async function uploadBriefs(briefs: BriefPush[], force = false) {
+  lastBriefs = briefs;
+  const body = JSON.stringify({ briefs });
+  if (!force && body === lastSent) return;
+  if (import.meta.env.MODE === "e2e") {
+    (window as unknown as { __briefs?: BriefPush[] }).__briefs = briefs;
+    lastSent = body;
+    return;
+  }
+  if (!PUSH_WORKER_URL || !navigator.onLine) return;
+  try {
+    const token = await auth.currentUser?.getIdToken();
+    if (!token) return;
+    const res = await fetch(`${PUSH_WORKER_URL.replace(/\/$/, "")}/report`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body
+    });
+    if (res.ok) lastSent = body;
+    else console.warn("보고서 올리기 참고:", res.status);
+  } catch (err) {
+    console.warn("보고서 올리기 참고:", err);
+  }
+}
+/** 알림 받을 기기 · 종류가 바뀌면 Worker가 가진 기기 목록도 새로 */
+function resendBriefs() { if (lastBriefs) void uploadBriefs(lastBriefs, true); }

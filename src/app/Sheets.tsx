@@ -3,7 +3,11 @@ import type { User } from "firebase/auth";
 import { withLocalEdit } from "../data/db";
 import type { useCoupons, useMonthData, useSharedData } from "../data/hooks";
 import { useMemo } from "react";
+import { BriefSheet } from "../features/brief/BriefSheet";
+import { briefPick, lastWeekKey } from "../features/brief/calc";
 import { BudgetSheet } from "../features/budget/BudgetSheet";
+import type { Summary } from "../features/budget/calc";
+import { TotalSheet } from "../features/budget/TotalSheet";
 import { spendAverage } from "../features/budget/suggest";
 import { ExpenseSheet } from "../features/expenses/ExpenseSheet";
 import { buildRefundIndex } from "../features/expenses/refunds";
@@ -24,11 +28,12 @@ import { PatchNotesSheet } from "../features/settings/PatchNotesSheet";
 import { CategoryTrendSheet, type CatTrendData } from "../features/trend/CategoryTrend";
 import { YearSheet } from "../features/yearly/YearSheet";
 import { normalizeCategory, normalizeSpender, type CategoryKey } from "../lib/categories";
-import type { PeriodInfo } from "../lib/dates";
+import { shiftMonth, type PeriodInfo } from "../lib/dates";
 import { isSupported } from "../lib/support";
 import { isHousehold, isVariable, type Inflow, type Profile, type Transaction } from "../lib/types";
 import { SheetExitContext, SheetNavContext } from "../ui/Sheet";
 import { SheetLayers } from "../ui/SheetLayers";
+import type { useBriefs } from "./useBriefs";
 import { sheetDepth, type OpenSheet, type SheetKind, type useSheetNav } from "./sheetNav";
 
 export interface SheetsProps {
@@ -52,11 +57,15 @@ export interface SheetsProps {
   inflows: Inflow[];
   /** 📈 항목별 흐름 그래프에 쓰는 기록 */
   catTrend: CatTrendData;
+  /** 보고 있는 달 예산 · 쓴 돈 요약 */
+  summary: Summary;
+  /** 📮 주간 · 월간 보고서 만들기 */
+  briefs: ReturnType<typeof useBriefs>;
   /** 그 달 내역 탭으로 */
   onGoMonth: (ym: string) => void;
 }
 
-export function Sheets({ nav, user, me, now, today, ym, setYm, period, month, shared, recMonth, history, refundIndex, bans, nameOf, budgetAlertFor, pinIfNeeded, noSpendStart, coupons, feed, feedLoaded, markFeedSeen, planned, inflows, catTrend, onGoMonth }: SheetsProps) {
+export function Sheets({ nav, user, me, now, today, ym, setYm, period, month, shared, recMonth, history, refundIndex, bans, nameOf, budgetAlertFor, pinIfNeeded, noSpendStart, coupons, feed, feedLoaded, markFeedSeen, planned, inflows, catTrend, onGoMonth, summary, briefs }: SheetsProps) {
   const { sheet, view, setSheet, closeSheet, openOver, sheetNav } = nav;
   // 📊 예산 채우기용 평균 (예산 창을 열 때만 계산 · 카테고리가 바뀌면 다시)
   const budgetOpen = view?.type === "budget";
@@ -80,6 +89,21 @@ export function Sheets({ nav, user, me, now, today, ym, setYm, period, month, sh
     <CategoryTrendSheet key={view.key} {...catTrend} catKey={view.key} prevTxs={prevTxs} realFrom={shared.historyStart.slice(0, 7)}
       onOpenList={(t) => openOver({ type: "txlist", ym, ...t })} onGoMonth={onGoMonth} onClose={closeSheet} />
   )}
+  {view.type === "total" && (
+    <TotalSheet budget={month.budget} s={summary} period={period} onClose={closeSheet}
+      onOpenCategory={(key, label) => openOver({ type: "txlist", ym, title: label, categories: [key], range: { from: 1, to: 31 }, subtitle: `${period.m}월` })}
+      onOpenRecurring={() => openOver({ type: "recurring" })} onOpenBudget={() => openOver({ type: "budget" })} />
+  )}
+  {view.type === "brief" && (() => {
+    const v = view;
+    const b = briefs.make(v.kind, v.key);
+    return (
+      <BriefSheet key={v.kind} brief={b} loading={!briefs.ready} isLatest={v.key === lastWeekKey(today)} onClose={closeSheet}
+        onKind={(kind) => setSheet({ ...v, kind, key: kind === "week" ? lastWeekKey(today) : shiftMonth(today.slice(0, 7), -1) })}
+        onOpenList={(title, category) => { const pick = briefPick(b, category); openOver({ type: "txlist", ym, title, subtitle: category ? b.range : "정기 결제 · 경조사비 빼고", txs: shared.history.filter(pick), pick }); }}
+        onOpenTotal={() => { setYm(b.key); openOver({ type: "total", ym: b.key }); }} />
+    );
+  })()}
   {view.type === "txlist" && (() => {
     const v = view;
     // 그 달 기록에서 골라요 (보고 있는 달이 바뀌면 닫혀요)

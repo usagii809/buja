@@ -1,5 +1,6 @@
 // 🪟 창(시트) 열고 닫기: 한 단계 뒤로 · 닫힐 때 스르륵 · 휴대폰 '뒤로가기'로 한 단계씩 (App.tsx에서 옮겨옴 · v3.1.105)
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { BriefKind } from "../features/brief/calc";
 import type { SearchState } from "../features/search/SearchSheet";
 import type { Inflow, ListTarget, Transaction } from "../lib/types";
 import { isIosHomeApp } from "../lib/homeApp";
@@ -25,6 +26,10 @@ export type SheetKind =
   | { type: "inflow"; item?: Inflow }
   /** 📈 분석 › 흐름에서 항목 하나 크게 */
   | { type: "catTrend"; ym: string; key: string }
+  /** 💳 보고 있는 달 전체 쓴 돈 (대출금 · 관리비까지 넣고 빼는 도넛) */
+  | { type: "total"; ym: string }
+  /** 📮 주간 · 월간 보고서 (key: 그 주 월요일 YYYY-MM-DD · 그 달 YYYY-MM) */
+  | { type: "brief"; kind: BriefKind; key: string }
   /** 골라 본 내역: 항목(categories) 또는 하루(date) */
   | ({ type: "txlist"; ym: string } & ListTarget);
 /** back: 닫으면(‹ 뒤로) 돌아갈 창 (예: 설정 → 카테고리 관리, 검색 → 기록) */

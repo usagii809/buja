@@ -7,6 +7,11 @@
  * - 보낸 사람 본인 기기와, 그 종류 알림을 꺼둔 기기는 빼요.
  * - 더 이상 없는 기기(앱 삭제 · 알림 끔)는 목록에서 지워요.
  *
+ * 📮 주간 · 월간 보고서 (예약 발송): 앱이 만든 문구를 /report로 받아 저장소(REPORTS)에 두고,
+ *   매일 아침 8시 30분에 깨어나서 월요일이면 지난주 · 1일이면 지난달 보고서를 두 사람 모두에게 보내요.
+ *   - Settings → Bindings → KV namespace : 변수 이름 REPORTS
+ *   - Settings → Triggers → Cron Triggers : 30 23 * * *  (UTC 23:30 = 한국 아침 8:30)
+ *
  * Cloudflare 대시보드 → 이 Worker → Settings → Variables and Secrets 에 넣을 값
  *   FIREBASE_PROJECT_ID  (Text)   keth-buza-gogo
  *   VAPID_PUBLIC         (Text)   앱의 src/lib/pushConfig.ts 에 있는 공개키와 같은 값
@@ -18,15 +23,17 @@
  */
 
 const LEDGER = "ledgers/shared_household";
-const KINDS = ["record", "reaction", "lottery", "coupon", "goal"];
+const VERSION = "2026-12-27 · 보고서";
+const KINDS = ["record", "reaction", "lottery", "coupon", "goal", "report"];
+const BRIEF_ID = /^(week-\d{4}-\d{2}-\d{2}|month-\d{4}-\d{2})$/;
 
 export default {
   async fetch(request, env) {
     const cors = corsHeaders(request, env);
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     const url = new URL(request.url);
-    if (request.method === "GET" && url.pathname === "/") return json({ ok: true, service: "buja-push" }, 200, cors);
-    if (request.method !== "POST" || url.pathname !== "/notify") return json({ error: "not found" }, 404, cors);
+    if (request.method === "GET" && url.pathname === "/") return json({ ok: true, service: "buja-push", version: VERSION, reportStore: !!env.REPORTS }, 200, cors);
+    if (request.method !== "POST" || !["/notify", "/report"].includes(url.pathname)) return json({ error: "not found" }, 404, cors);
     if (!cors["Access-Control-Allow-Origin"]) return json({ error: "origin not allowed" }, 403, cors);
 
     const missing = ["FIREBASE_PROJECT_ID", "VAPID_PUBLIC", "VAPID_PRIVATE", "VAPID_SUBJECT"].filter((k) => !env[k]);
@@ -37,17 +44,15 @@ export default {
 
     let msg;
     try { msg = await request.json(); } catch { return json({ error: "bad json" }, 400, cors); }
+    if (url.pathname === "/report") return saveBriefs(msg, token, env, cors);
     const kind = KINDS.includes(msg.kind) ? msg.kind : "record";
     const title = String(msg.title || "").slice(0, 120);
     const body = String(msg.body || "").slice(0, 240);
     if (!title) return json({ error: "title required" }, 400, cors);
 
     // 1) 내 토큰으로 기기 목록 읽기 → Firestore가 토큰과 보안 규칙을 확인해줘요
-    const base = `https://firestore.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents`;
-    const list = await fetch(`${base}/${LEDGER}/pushSubs?pageSize=100`, { headers: { Authorization: `Bearer ${token}` } });
-    if (list.status === 401 || list.status === 403) return json({ error: "not allowed" }, 403, cors);
-    if (!list.ok) return json({ error: `firestore ${list.status}` }, 502, cors);
-    const docs = ((await list.json()).documents || []).map(readSub).filter(Boolean);
+    const { docs, error, status } = await loadSubs(token, env);
+    if (!docs) return json({ error }, status, cors);
 
     // 2) Firestore가 받아준 토큰이라 안의 uid를 믿을 수 있어요 → 보낸 사람 기기는 빼요
     const sender = jwtPayload(token).user_id || jwtPayload(token).sub;
@@ -71,8 +76,62 @@ export default {
       }
     }));
     return json({ sent, removed, skipped: docs.length - targets.length, errors }, 200, cors);
+  },
+
+  /** ⏰ Cron Trigger가 매일 아침 불러요 */
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(sendBriefs(new Date(event.scheduledTime), env));
   }
 };
+
+// ── 📮 보고서 ──
+
+/** 앱이 올린 문구 + 알림 받을 기기를 저장해요 (예약 시간엔 로그인 토큰이 없어서 기기 목록도 같이 둬요) */
+async function saveBriefs(msg, token, env, cors) {
+  if (!env.REPORTS) return json({ error: "저장소(REPORTS)가 연결되지 않았어요" }, 501, cors);
+  const { docs, error, status } = await loadSubs(token, env);
+  if (!docs) return json({ error }, status, cors);
+  const briefs = {};
+  (Array.isArray(msg.briefs) ? msg.briefs : []).slice(0, 8).forEach((b) => {
+    if (!b || !BRIEF_ID.test(String(b.id)) || !b.title) return;
+    briefs[b.id] = { title: String(b.title).slice(0, 120), body: String(b.body || "").slice(0, 240) };
+  });
+  const subs = docs.map(({ uid, endpoint, p256dh, auth, mute }) => ({ uid, endpoint, p256dh, auth, mute }));
+  await env.REPORTS.put("state", JSON.stringify({ at: Date.now(), briefs, subs }));
+  return json({ saved: Object.keys(briefs).length, devices: subs.length }, 200, cors);
+}
+
+/** 오늘(한국 날짜) 보낼 보고서: 월요일 = 지난주 · 1일 = 지난달 (Worker 파일은 default 말고 export하지 않아요 · Cloudflare가 막을 수 있어서) */
+function dueBriefs(at) {
+  const kst = new Date(at.getTime() + 9 * 3600000);
+  const out = [];
+  if (kst.getUTCDay() === 1) out.push(`week-${new Date(kst.getTime() - 7 * 86400000).toISOString().slice(0, 10)}`);
+  if (kst.getUTCDate() === 1) out.push(`month-${new Date(kst.getTime() - 86400000).toISOString().slice(0, 7)}`);
+  return out;
+}
+
+async function sendBriefs(at, env) {
+  const due = dueBriefs(at);
+  if (!due.length || !env.REPORTS) return;
+  const state = await env.REPORTS.get("state", "json");
+  if (!state) return;
+  const vapid = { publicKey: env.VAPID_PUBLIC, privateKey: env.VAPID_PRIVATE, subject: env.VAPID_SUBJECT };
+  const targets = (state.subs || []).filter((d) => !(d.mute || []).includes("report"));
+  for (const id of due) {
+    // 같은 보고서는 한 번만 (예약이 두 번 불려도)
+    if (await env.REPORTS.get(`sent:${id}`)) continue;
+    await env.REPORTS.put(`sent:${id}`, "1", { expirationTtl: 40 * 86400 });
+    // 그 주 · 그 달에 앱을 한 번도 안 열었으면 문구가 없어요 → 누르면 앱이 그때 계산해요
+    const b = (state.briefs || {})[id] || { title: id.startsWith("week") ? "📮 지난주 보고" : `📮 ${Number(id.slice(-2))}월 보고`, body: "눌러서 확인해 주세요." };
+    const payload = JSON.stringify({ title: b.title, body: b.body, tag: id, url: `./?report=${id}`, kind: "report" });
+    await Promise.all(targets.map(async (d) => {
+      try {
+        const res = await sendPush(d, payload, vapid);
+        if (!res.ok) console.log("보고서 알림 실패", res.status);
+      } catch (err) { console.log("보고서 알림 실패", String(err && err.message || err)); }
+    }));
+  }
+}
 
 // ── 도우미 ──
 
@@ -90,6 +149,15 @@ function corsHeaders(request, env) {
 }
 
 const json = (data, status, headers) => new Response(JSON.stringify(data), { status, headers: { ...headers, "Content-Type": "application/json" } });
+
+/** 로그인 토큰으로 알림 받을 기기 목록 읽기 (우리 둘이 아니면 Firestore 규칙이 막아요) */
+async function loadSubs(token, env) {
+  const base = `https://firestore.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents`;
+  const list = await fetch(`${base}/${LEDGER}/pushSubs?pageSize=100`, { headers: { Authorization: `Bearer ${token}` } });
+  if (list.status === 401 || list.status === 403) return { error: "not allowed", status: 403 };
+  if (!list.ok) return { error: `firestore ${list.status}`, status: 502 };
+  return { docs: ((await list.json()).documents || []).map(readSub).filter(Boolean) };
+}
 
 /** Firestore REST 문서 → { name, uid, endpoint, p256dh, auth, mute } */
 function readSub(doc) {

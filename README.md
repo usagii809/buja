@@ -105,6 +105,7 @@ public/push-sw.js    🔔 알림 받기 · 누르면 같이 보기 열기 (서�
 3. 보낸 사람 기기와, 그 종류를 꺼둔 기기를 빼고 웹 푸시를 보내요. 없어진 기기는 목록에서 지워요.
 
 - 코드: `worker/push-worker.js` (라이브러리 없이 파일 하나). 고치면 Cloudflare 대시보드에 다시 붙여넣고 Deploy 해주세요.
+- 📮 **보고서 예약 발송** (v3.2.169): 앱이 `/report`로 올린 문구 + 기기 목록을 KV에 두고, Cron이 깨우면 월요일엔 지난주 · 1일엔 지난달 보고서를 보내요. Cloudflare 대시보드에서 한 번 해둘 것: ① KV namespace 만들기 → Worker Settings › Bindings에 변수 이름 `REPORTS`로 연결 ② Settings › Triggers › Cron Triggers에 `30 23 * * *` (UTC · 한국 아침 8:30). Worker 주소를 열어 `"reportStore":true`면 연결된 거예요
 - Worker 설정값: `FIREBASE_PROJECT_ID` · `VAPID_PUBLIC` · `VAPID_PRIVATE`(Secret) · `VAPID_SUBJECT` · `ALLOWED_ORIGINS`
 - 앱 설정값: `src/lib/pushConfig.ts`의 `PUSH_WORKER_URL`(Worker 주소)과 `VAPID_PUBLIC_KEY`(공개키)
 - 아이폰은 iOS 16.4 이상, **홈 화면에 추가한 앱**에서만 알림을 받을 수 있어요.
