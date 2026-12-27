@@ -19,6 +19,10 @@ export const PATCH_KIND_LABEL: Record<PatchKind, string> = { add: "추가", chan
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.2.173", date: "2026-12-27",
+    items: [{ kind: "change", text: "'업데이트 중이에요'가 따로 뜨지 않고 첫 로딩 화면에 나와요" }]
+  },
+  {
     version: "3.2.172", date: "2026-12-27",
     items: [{ kind: "remove", text: "홈에서 남은 날 하루에 얼마까지 쓰면 되는지 보여주던 칸을 뺐어요" }]
   },

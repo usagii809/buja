@@ -30,8 +30,11 @@ export const isNewer = (server: ServerVersion | null) => !!server && server.vers
 const JUST_UPDATED = "buja_justUpdated";
 const TRIED = "buja_autoUpdateTried";
 
-/** 새 버전을 받는 데 기다리는 시간. 넘으면 카드를 닫고 지금 버전을 그대로 써요 */
+/** 새 버전을 받는 데 기다리는 시간. 넘으면 로딩 화면을 걷고 지금 버전을 그대로 써요 */
 export const UPDATE_TIMEOUT = 10_000;
+
+/** 앱을 열 때 새 버전이 있는지 확인을 기다리는 시간. 넘으면 앱을 열고, 늦게 알게 된 새 버전은 빨간 점만 */
+export const FIRST_CHECK_TIMEOUT = 3_000;
 
 /** 지금 새로고침해도 되는지: 창이 열려 있거나 글자를 쓰는 중이면 false (닫히는 중인 창은 빼요) */
 export function canReloadNow(): boolean {
@@ -40,7 +43,7 @@ export function canReloadNow(): boolean {
     && !(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement);
 }
 
-// ⏳ 받는 중인지 (화면의 '업데이트 중이에요' 카드가 봐요). 새 버전이 있는지 확인만 할 때는 false
+// ⏳ 받는 중인지 (로딩 화면의 '업데이트 중이에요'가 봐요). 새 버전이 있는지 확인만 할 때는 false
 let updating = false;
 let stop: (() => void) | null = null;
 const listeners = new Set<() => void>();
@@ -48,7 +51,7 @@ const setUpdating = (v: boolean) => { updating = v; listeners.forEach((f) => f()
 const subscribe = (f: () => void) => { listeners.add(f); return () => { listeners.delete(f); }; };
 export const useUpdating = () => useSyncExternalStore(subscribe, () => updating);
 
-/** 받는 도중에 쓰기 시작했어요 → 카드를 닫고 새로고침하지 않아요 */
+/** 받는 도중에 쓰기 시작했어요 → 로딩 화면을 걷고 새로고침하지 않아요 */
 export const stopUpdate = () => stop?.();
 
 /** 새 서비스 워커를 받아서 켜요. 켜졌으면 true, 받다가 깨지면 false (오류를 던지기도 해요) */
@@ -112,23 +115,28 @@ export function builtAtLabel(at: number): string {
  * 🔴 새 버전이 올라왔는지 (프로필 사진 오른쪽 위 빨간 점) + 🔄 자동 업데이트
  * - 앱을 열 때 · 다시 볼 때(탭/앱 전환)에 새 버전이 있으면 바로 새 버전으로 바꿔요
  *   단, 창이 열려 있거나 글자를 쓰는 중이면(canAuto가 false) 건드리지 않고 빨간 점만
+ * - 앱을 열 때 첫 확인은 checked가 true가 될 때까지 로딩 화면이 기다려요 (최대 3초 · 오프라인이면 안 기다려요).
+ *   3초가 넘은 뒤에 알게 된 새 버전은 빨간 점만 (홈이 보이다가 로딩 화면이 다시 뜨지 않게)
  * - 쓰는 도중(30분마다 확인)에 올라온 건 빨간 점만 → 다음에 다시 열 때 자동으로
  * - 받다가 실패하거나 10초가 넘으면 새로고침 없이 빨간 점만 (onFailed로 알려줘요)
  * - 같은 버전으로 두 번 바꾸려 하면(캐시가 안 풀렸을 때) 무한 새로고침이 안 되게 빨간 점만
  */
-/** 새 버전 번호 (없으면 null) */
-export function useUpdateAvailable(canAuto: () => boolean = canReloadNow, onFailed?: (version: string) => void): string | null {
+export function useUpdateAvailable(canAuto: () => boolean = canReloadNow, onFailed?: (version: string) => void): { newer: string | null; checked: boolean } {
+  /** 새 버전 번호 (없으면 null) */
   const [newer, setNewer] = useState<string | null>(null);
+  /** 열 때 첫 확인이 끝났는지 */
+  const [checked, setChecked] = useState(() => !navigator.onLine);
   const canAutoRef = useRef(canAuto);
   canAutoRef.current = canAuto;
   useEffect(() => {
     let alive = true;
-    const check = (auto: boolean) => {
-      if (!navigator.onLine) return;
+    let late = false;
+    const check = (auto: boolean, first = false) => {
+      if (!navigator.onLine) { if (first) setChecked(true); return; }
       fetchServerVersion().then((v) => {
         if (!alive || updating) return; // 받는 중이면 끝난 뒤에 정해요
         const yes = isNewer(v);
-        if (yes && v && auto && canAutoRef.current()) {
+        if (yes && v && auto && !(first && late) && canAutoRef.current()) {
           let tried = "";
           try { tried = sessionStorage.getItem(TRIED) || ""; } catch { /* 저장 못 해도 괜찮아요 */ }
           if (tried !== v.version) {
@@ -141,15 +149,16 @@ export function useUpdateAvailable(canAuto: () => boolean = canReloadNow, onFail
           }
         }
         setNewer(yes ? v!.version : null);
-      });
+      }).finally(() => { if (alive && first) setChecked(true); }); // 새 버전을 받기 시작했으면 updating이 먼저 켜져 있어요
     };
-    check(true);
+    const wait = window.setTimeout(() => { late = true; setChecked(true); }, FIRST_CHECK_TIMEOUT);
+    check(true, true);
     const onVisible = () => { if (document.visibilityState === "visible") check(true); };
     document.addEventListener("visibilitychange", onVisible);
     const timer = window.setInterval(() => check(false), 30 * 60 * 1000);
-    return () => { alive = false; document.removeEventListener("visibilitychange", onVisible); window.clearInterval(timer); };
+    return () => { alive = false; document.removeEventListener("visibilitychange", onVisible); window.clearInterval(timer); window.clearTimeout(wait); };
   }, []);
-  return newer;
+  return { newer, checked };
 }
 
 /** 방금 업데이트돼서 새로 열린 거면 { auto } (한 번만 알려줘요) */
