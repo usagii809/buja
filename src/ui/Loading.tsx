@@ -66,11 +66,17 @@ export function MonthSkeleton() {
   );
 }
 
-/** 새 버전을 받는 동안: 화면 가운데에 띄우고 누르기를 막아요 (로딩 화면보다 위 · 곧 새로고침돼요) */
+/**
+ * 새 버전을 받는 동안: 화면 가운데에 앱 아이콘 카드 (로딩 화면보다 위 · 누르기 막음).
+ * role="dialog"로 바꾸지 않기: 새로고침 전 '창이 열려 있나' 확인(canReloadNow)에 걸려요
+ */
 export function UpdatingOverlay() {
   return (
-    <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/40">
-      <LoadingDots className="bg-white rounded-3xl px-8 py-6 shadow-lg font-bold">업데이트 중이에요</LoadingDots>
+    <div className="fixed inset-0 z-[110] flex touch-none items-center justify-center bg-black/20 backdrop-blur-[2px]">
+      <div role="status" className="flex flex-col items-center gap-3.5 rounded-3xl bg-white px-9 py-7 shadow-xl">
+        <img src="./icon-192.png" alt="" className="h-16 w-16 rounded-2xl" />
+        <p className="text-base font-bold text-toss-text">업데이트 중이에요</p>
+      </div>
     </div>
   );
 }

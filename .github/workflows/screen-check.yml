@@ -56,6 +56,11 @@ jobs:
         run: |
           python3 e2e/scripts/features.py 2>&1 | tee features.log
           grep -q "ALL OK" features.log
+      - name: updating.py · ⏳ 업데이트 중 카드 · 실패 · 10초 · 쓰는 중
+        if: ${{ !cancelled() }}
+        run: |
+          python3 e2e/scripts/updating.py 2>&1 | tee updating.log
+          grep -q "ALL OK" updating.log
       - name: inflow.py · 💵 들어온 돈 기록 · 가용 예산 · 고치기 · 지우기
         if: ${{ !cancelled() }}
         run: |

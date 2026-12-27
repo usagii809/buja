@@ -19,6 +19,13 @@ export const PATCH_KIND_LABEL: Record<PatchKind, string> = { add: "추가", chan
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.2.166", date: "2026-12-27",
+    items: [
+      { kind: "change", text: "'업데이트 중이에요'가 앱 아이콘 카드로 바뀌었어요" },
+      { kind: "change", text: "새 버전을 못 받으면 카드를 닫고 그대로 쓸 수 있어요. 쓰는 중에는 새로고침하지 않아요" }
+    ]
+  },
+  {
     version: "3.2.165", date: "2026-12-27",
     items: [{ kind: "add", text: "앱을 열 때 새 버전을 받는 동안 '업데이트 중이에요'가 떠요" }]
   },
