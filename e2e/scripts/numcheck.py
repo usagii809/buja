@@ -1,7 +1,7 @@
 import asyncio, os, re, sys
 from playwright.async_api import async_playwright
 # 🔢 숫자 맞추기 점검: 화면에 보이는 금액끼리, 그리고 저장된 기록으로 따로 계산한 값과 맞는지 봐요.
-#  1) 홈 '💸 지출' · 식비 · ✉️ 경조사비 = 저장된 기록으로 직접 센 값 (회사 돈 · 상품권 · 12월부터 정기 결제는 빼고, 환불은 빼서)
+#  1) 홈 '💸 지출' · ✉️ 경조사비 = 저장된 기록으로 직접 센 값 (회사 돈 · 상품권 · 12월부터 정기 결제는 빼고, 환불은 빼서)
 #  2) 다른 기기에서 기록이 들어오면(추가 · 회사 돈 · 상품권 · 경조사비 · 환불 · 예비비 항목) 숫자가 정확히 그만큼만 움직이는지
 #  3) 🧾 금액이 보이는 곳을 누르면 나오는 내역의 합계가 누른 곳에 보이던 금액 중 하나인지 (홈 · 내역 · 분석 4칸 · 지난 달)
 #  4) 내역 탭 '○건 · ○원' = 직접 센 값
@@ -63,10 +63,9 @@ READ_HOME_JS = r"""() => {
   const box = (pred) => [...document.querySelectorAll('[aria-label$="쓴 내역 보기"]')].find(pred);
   const spent = (el) => { if (!el) return null; const m = el.innerText.match(/([\d,]+)원 썼어요/); return m ? Number(m[1].replace(/,/g, '')) : null; };
   const all = box((e) => e.getAttribute('aria-label').startsWith('지출'));
-  const food = box((e) => !e.getAttribute('aria-label').startsWith('지출'));
   const ev = [...document.querySelectorAll('button')].find((b) => /경조사비 [\d,]+원/.test(b.innerText) && b.innerText.includes('✉️'));
   const evm = ev && ev.innerText.match(/경조사비 ([\d,]+)원/);
-  return { all: spent(all), food: spent(food), events: evm ? Number(evm[1].replace(/,/g, '')) : 0, title: document.querySelector('h2')?.innerText };
+  return { all: spent(all), events: evm ? Number(evm[1].replace(/,/g, '')) : 0, title: document.querySelector('h2')?.innerText };
 }"""
 
 async def main():
@@ -101,7 +100,7 @@ async def main():
             month_btn = pg.get_by_role("button", name="이번 달", exact=True)
             if await month_btn.count(): await month_btn.first.click(); await pg.wait_for_timeout(300)
             h = await pg.evaluate(READ_HOME_JS); o = await pg.evaluate(ORACLE_JS, ym)
-            for k, name in (("all", "💸 지출"), ("food", "식비"), ("events", "✉️ 경조사비")):
+            for k, name in (("all", "💸 지출"), ("events", "✉️ 경조사비")):
                 if h[k] is None: bad(f"[{label}] 홈 {name} 칸을 못 읽었어요", str(h)); continue
                 (ok if h[k] == o[k] else bad)(f"[{label}] 홈 {name} = 직접 센 값", f"화면 {h[k]:,} · 기록 {o[k]:,}")
             return h, o
@@ -112,13 +111,13 @@ async def main():
         ADD = """([id, cat, amt, extra]) => { const n=new Date(), ym=n.getFullYear()+'-'+String(n.getMonth()+1).padStart(2,'0'), d=ym+'-'+String(n.getDate()).padStart(2,'0');
           window.__store.set('ledgers/shared_household/transactions/'+id, {date:d, yearMonth:ym, category:cat, amount:amt, memo:id, spender:'경은', createdBy:'u2', createdAt:Date.now(), ...extra}); window.__fire(); }"""
         cases = [
-            ("외식 +5,000", ["n_dine", "foodDining", 5000, {}], {"all": 5000, "food": 5000, "events": 0}),
-            ("🏢 회사 돈 +5,000", ["n_comp", "foodDining", 5000, {"company": True}], {"all": 0, "food": 0, "events": 0}),
-            ("🎁 상품권 +5,000", ["n_gift", "foodCafe", 5000, {"gift": True}], {"all": 0, "food": 0, "events": 0}),
-            ("✉️ 경조사비 +50,000", ["n_evt", "livingEvents", 50000, {}], {"all": 0, "food": 0, "events": 50000}),
-            ("↩️ 식재료 환불 -3,000", ["n_ref", "foodIngredients", -3000, {"refundOf": "마트"}], {"all": -3000, "food": -3000, "events": 0}),
-            ("💰 도서(예비비에서) +7,000", ["n_book", "c_book1", 7000, {}], {"all": 7000, "food": 0, "events": 0}),
-            ("🔁 정기 결제 기록 +9,900", ["n_auto", "c_pet01", 9900, {"auto": True, "recurringId": "x"}], {"all": 0, "food": 0, "events": 0}),
+            ("외식 +5,000", ["n_dine", "foodDining", 5000, {}], {"all": 5000, "events": 0}),
+            ("🏢 회사 돈 +5,000", ["n_comp", "foodDining", 5000, {"company": True}], {"all": 0, "events": 0}),
+            ("🎁 상품권 +5,000", ["n_gift", "foodCafe", 5000, {"gift": True}], {"all": 0, "events": 0}),
+            ("✉️ 경조사비 +50,000", ["n_evt", "livingEvents", 50000, {}], {"all": 0, "events": 50000}),
+            ("↩️ 식재료 환불 -3,000", ["n_ref", "foodIngredients", -3000, {"refundOf": "마트"}], {"all": -3000, "events": 0}),
+            ("💰 도서(예비비에서) +7,000", ["n_book", "c_book1", 7000, {}], {"all": 7000, "events": 0}),
+            ("🔁 정기 결제 기록 +9,900", ["n_auto", "c_pet01", 9900, {"auto": True, "recurringId": "x"}], {"all": 0, "events": 0}),
         ]
         prev = await pg.evaluate(READ_HOME_JS)
         for name, args, want in cases:
@@ -130,11 +129,11 @@ async def main():
         # 고치기 · 지우기도 (금액 바꾸기 → 그 차이만, 지우기 → 원래대로)
         await pg.evaluate("()=>{const k='ledgers/shared_household/transactions/n_dine';const t=window.__store.get(k);window.__store.set(k,{...t,amount:8000});window.__fire()}"); await pg.wait_for_timeout(500)
         cur = await pg.evaluate(READ_HOME_JS)
-        (ok if (cur["all"] - prev["all"], cur["food"] - prev["food"]) == (3000, 3000) else bad)("기록 고치기: 외식 5,000 → 8,000", f"{cur['all'] - prev['all']:,} · {cur['food'] - prev['food']:,}")
+        (ok if cur["all"] - prev["all"] == 3000 else bad)("기록 고치기: 외식 5,000 → 8,000", f"{cur['all'] - prev['all']:,}")
         prev = cur
         await pg.evaluate("()=>{['n_dine','n_comp','n_gift','n_evt','n_ref','n_book','n_auto'].forEach(i=>window.__store.delete('ledgers/shared_household/transactions/'+i));window.__fire()}"); await pg.wait_for_timeout(500)
         cur = await pg.evaluate(READ_HOME_JS)
-        (ok if (cur["all"], cur["food"], cur["events"]) == (h0["all"], h0["food"], h0["events"]) else bad)("넣은 기록을 다 지우면 처음 숫자로", f"{(cur['all'], cur['food'], cur['events'])} · 처음 {(h0['all'], h0['food'], h0['events'])}")
+        (ok if (cur["all"], cur["events"]) == (h0["all"], h0["events"]) else bad)("넣은 기록을 다 지우면 처음 숫자로", f"{(cur['all'], cur['events'])} · 처음 {(h0['all'], h0['events'])}")
 
         # ── 4) 내역 탭 머리 '○건 · ○원' ──
         async def list_vs_oracle(ym, label):
@@ -155,6 +154,7 @@ async def main():
           document.querySelectorAll('[data-nb]').forEach(e => e.removeAttribute('data-nb'));
           const out = [];
           document.querySelectorAll('main button, #root button, button').forEach((e) => {
+            if (e.closest('.savings-line')) return; // 🐷 다른 탭으로 가는 줄 (features.py에서 봐요)
             if (e.closest('.tab-bar') || e.closest('[role=dialog]') || e.closest('[data-nb]')) return;
             const t = e.innerText.replace(/\s+/g, ' ').trim();
             if (!/원/.test(t) || e.disabled) return;

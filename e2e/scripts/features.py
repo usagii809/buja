@@ -151,13 +151,16 @@ async def main(width=390):
         # 3. 문구
         # ✂️ v3.1.106 설명 줄이기: '이번 달 지출 예산보다' 줄 없이 '○원 덜/더 썼어요' 한 줄
         diffs = await pg.evaluate("()=>[...document.querySelectorAll('.allowance-diff')].map(e=>e.textContent)")
-        log("가용 예산 칸: 한 줄 (예산보다 줄 없음)", len(diffs) == 2 and all("썼어요" in d or "맞게" in d for d in diffs) and not any("예산보다" in d for d in diffs), str(diffs))
-        # 🏠 변동지출 · 식비 칸을 누르면 그 기간에 쓴 내역 (회사 돈은 빼고) · ? 는 계산 방법 그대로
-        await pg.get_by_role("button", name="식비 쓴 내역 보기").click(); await pg.wait_for_timeout(500)
-        t = await pg.locator("[role=dialog]").inner_text()
-        log("식비 칸 → 식비 내역 (마트 · 카페 · 치킨, 회사 점심 · 지하철 빼고)", all(x in t for x in ["식비 내역","마트","카페","치킨"]) and "회사점심" not in t and "지하철" not in t, t[:90].replace("\n"," "))
-        await pg.screenshot(path=f"{OUT}/{tag}_allowance_food.png")
-        await pg.keyboard.press("Escape"); await pg.wait_for_timeout(400)
+        log("가용 예산 칸: 한 줄 (예산보다 줄 없음)", len(diffs) == 1 and all("썼어요" in d or "맞게" in d for d in diffs) and not any("예산보다" in d for d in diffs), str(diffs))
+        # 🏠 지출 칸을 누르면 그 기간에 쓴 내역 (회사 돈은 빼고) · ? 는 계산 방법 그대로
+        # 🐷 식비 칸 대신 예상 저축액 한 줄 → 누르면 분석 › 예산의 저축액 카드가 화면 안에 · 금액이 같아요 (v3.2.175)
+        won = lambda t: t.split("저축액")[-1].split("원")[0].replace("예산 설정", "").strip()
+        line = await pg.locator(".savings-line").inner_text()
+        await pg.locator(".savings-line").click(); await pg.wait_for_timeout(600)
+        card = await pg.locator("#savingsCard").inner_text(); bb = await pg.locator("#savingsCard").bounding_box()
+        log("예상 저축액 줄 = 분석 저축액 카드 · 그 카드까지 내려감 · 식비 칸 없음", won(line) == won(card) != "" and bb["y"] >= 0 and bb["y"] + bb["height"] <= 844 - 64 and await pg.get_by_role("button", name="식비 쓴 내역 보기").count() == 0, f"{won(line)} · {won(card)} · {bb}")
+        await pg.screenshot(path=f"{OUT}/{tag}_savings.png")
+        await tab("home")
         await pg.get_by_role("button", name="지출 쓴 내역 보기", exact=True).click(); await pg.wait_for_timeout(500)
         t = await pg.locator("[role=dialog]").inner_text()
         log("지출 칸 → 지하철 · 다이소까지", all(x in t for x in ["지출 내역","지하철","다이소","치킨"]) and "회사점심" not in t, t[:90].replace("\n"," "))

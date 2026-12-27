@@ -1,10 +1,9 @@
-// 🏠 홈: 이번 달 가용 예산 두 칸 (💸 지출 · 🍽️ 식비) · 하루 / 이번 주 / 이번 달 (BudgetCard part="allowance"에서 나눔 · v3.1.105)
+// 🏠 홈: 이번 달 가용 예산 (💸 지출) · 하루 / 이번 주 / 이번 달 + 🐷 예상 저축액 한 줄 (BudgetCard part="allowance"에서 나눔 · v3.1.105)
 import { useEffect, useState } from "react";
-import { CATEGORIES, CATEGORY_MAP, OUTSIDE_ALLOWANCE, foodGroupLabel, groupBudgetTotal, inAllowance, normalizeCategory, type Budget } from "../../lib/categories";
+import { OUTSIDE_ALLOWANCE, inAllowance, normalizeCategory } from "../../lib/categories";
 import type { PeriodInfo } from "../../lib/dates";
 import { formatKRW, formatShort } from "../../lib/format";
 import { SUPPORT_LIMIT } from "../../lib/support";
-import { josa } from "../../lib/josa";
 import { setPref, usePref } from "../../lib/prefs";
 import type { Inflow, Transaction } from "../../lib/types";
 import { inflowByPerson } from "../inflow/calc";
@@ -13,8 +12,8 @@ import { computeAllowance, type Allowance, type AvailableMode, type Summary } fr
 
 const TITLES: Record<AvailableMode, string> = { day: "하루 가용 예산", week: "이번 주 가용 예산", month: "이번 달 가용 예산" };
 
-export function AllowanceCard({ budget, s, period, txs, inflows = [], support = null, onOpenSupport, onOpenInflows, onOpenCategory, onOpenAllowance, onEditDefault }: {
-  budget: Budget; s: Summary; period: PeriodInfo; txs: Transaction[];
+export function AllowanceCard({ s, period, txs, inflows = [], support = null, onOpenSupport, onOpenInflows, onOpenCategory, onOpenAllowance, onOpenSavings, onEditDefault }: {
+  s: Summary; period: PeriodInfo; txs: Transaction[];
   /** 💵 그 달 들어온 돈 (💸 지출 칸 예산에 더해져 있어요) · 줄을 누르면 목록 */
   inflows?: Inflow[];
   onOpenInflows?: () => void;
@@ -23,8 +22,10 @@ export function AllowanceCard({ budget, s, period, txs, inflows = [], support = 
   onOpenSupport?: () => void;
   /** ✉️ 경조사비 줄을 누르면 그 기록 */
   onOpenCategory?: (keys: string[], title: string) => void;
-  /** 지출 · 식비 칸을 누르면 그 기간(하루 · 이번 주 · 이번 달)에 쓴 내역 */
-  onOpenAllowance?: (kind: "variable" | "food", range: { from: number; to: number }, title: string, subtitle: string) => void;
+  /** 🐷 예상 저축액 줄을 누르면 분석 › 예산의 저축액 카드 */
+  onOpenSavings?: () => void;
+  /** 지출 칸을 누르면 그 기간(하루 · 이번 주 · 이번 달)에 쓴 내역 */
+  onOpenAllowance?: (range: { from: number; to: number }, title: string, subtitle: string) => void;
   /** 🏠 '예산 설정' → 기본 예산 설정 */
   onEditDefault?: () => void;
 }) {
@@ -36,18 +37,13 @@ export function AllowanceCard({ budget, s, period, txs, inflows = [], support = 
   // 다른 기기에서 바꾸면 따라가요
   useEffect(() => { if (saved && saved !== mode) setMode(saved); }, [saved]); // eslint-disable-line react-hooks/exhaustive-deps
   const changeMode = (m: AvailableMode) => { setMode(m); setPref("periodMode", m); };
-  const [help, setHelp] = useState<"variable" | "food" | null>(null);
-  const toggleHelp = (k: "variable" | "food") => setHelp((h) => (h === k ? null : k));
+  const [help, setHelp] = useState(false);
 
   const isPast = period.state === "past";
   const effective: AvailableMode = isPast ? "month" : mode;
-  // 📦 식비 묶음 예산이 있으면 그것, 없으면 항목 합계
-  const foodBudget = groupBudgetTotal(budget, "FOOD");
-  const isFood = (t: Transaction) => CATEGORY_MAP[normalizeCategory(t.category)].group === "FOOD";
   // ✉️ 지출 칸은 경조사비를 빼고 (한 번에 큰돈이라 페이스를 흐려요 · 아래 한 줄로 따로)
   const all = computeAllowance(s.paceBudget, txs, period, effective, (t) => inAllowance(normalizeCategory(t.category)));
   const outsideSpent = s.totalVariableSpent - s.paceSpent;
-  const food = computeAllowance(foodBudget, txs, period, effective, isFood);
   const segmented = !isPast && <Segmented<AvailableMode> options={[["day", "하루"], ["week", "이번 주"], ["month", "이번 달"]]} value={mode} onChange={changeMode} />;
   return (
     <Card>
@@ -56,13 +52,19 @@ export function AllowanceCard({ budget, s, period, txs, inflows = [], support = 
         {segmented}
       </div>
 
-      <div className={`grid grid-cols-2 gap-3 items-stretch `}>
-        {/* 홈은 그냥 '지출' (정기 결제 · 경조사비를 뺀 매일 쓰는 돈 · 12/15 태형). 예상 저축액 · 예산 설정은 고정지출과 나란히라 '변동지출' 그대로 */}
-        <AllowanceBox title="💸 지출" a={all} mode={effective} period={period} help={help === "variable"} onHelp={() => toggleHelp("variable")}
-          onOpen={onOpenAllowance && (() => onOpenAllowance("variable", { from: all.from, to: all.to }, `${scopeWord(effective, period)} 지출`, rangeLabel(all, period)))} />
-        <AllowanceBox title={foodGroupLabel()} a={food} mode={effective} period={period} help={help === "food"} onHelp={() => toggleHelp("food")} blue
-          onOpen={onOpenAllowance && (() => onOpenAllowance("food", { from: food.from, to: food.to }, `${scopeWord(effective, period)} ${plainName(foodGroupLabel())}`, rangeLabel(food, period)))} />
-      </div>
+      {/* 홈은 그냥 '지출' (정기 결제 · 경조사비를 뺀 매일 쓰는 돈 · 12/15 태형). 예상 저축액 · 예산 설정은 고정지출과 나란히라 '변동지출' 그대로 */}
+      <AllowanceBox title="💸 지출" a={all} mode={effective} period={period} help={help} onHelp={() => setHelp((h) => !h)}
+        onOpen={onOpenAllowance && (() => onOpenAllowance({ from: all.from, to: all.to }, `${scopeWord(effective, period)} 지출`, rangeLabel(all, period)))} />
+
+      {/* 🐷 예상 저축액: 식비 칸 대신 (v3.2.175 · 태형). 한 달 기준이라 하루 · 이번 주 버튼과 상관없이 그대로.
+          지난 달 · 다음 달 홈엔 저축액 카드가 따로 있어서 이번 달만 · 수입을 안 적었으면 숨겨요 */}
+      {period.state === "current" && s.income > 0 && (
+        <button type="button" onClick={onOpenSavings}
+          className="savings-line w-full mt-3 flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-toss-blueLight/80 text-left active:opacity-70">
+          <span className="text-sm font-semibold text-toss-text whitespace-nowrap">🐷 {period.m}월 예상 저축액</span>
+          <span className="text-sm num whitespace-nowrap"><b className={s.projectedSavings >= 0 ? "text-toss-blue" : "text-toss-red"}>{formatKRW(s.projectedSavings)}</b><b className="ml-1.5 text-toss-blue">›</b></span>
+        </button>
+      )}
 
       {/* 💵 이 달 들어온 돈 (보너스 · 성과급): 💸 지출 칸 예산에 더했어요 (v3.2.123) */}
       {s.inflow > 0 && (
@@ -99,7 +101,7 @@ export function AllowanceCard({ budget, s, period, txs, inflows = [], support = 
         </button>
       )}
 
-      {help && <CalcHelp kind={help} a={help === "food" ? food : all} inflow={help === "variable" ? s.inflow : 0} mode={effective} period={period} onClose={() => setHelp(null)} />}
+      {help && <CalcHelp a={all} inflow={s.inflow} mode={effective} period={period} onClose={() => setHelp(false)} />}
 
       {/* 🏠 홈에선 기본 예산 설정 (이 달 예산에도 적용할 수 있어요) */}
       {onEditDefault && (
@@ -114,9 +116,6 @@ export function AllowanceCard({ budget, s, period, txs, inflows = [], support = 
   );
 }
 
-/** 이모지를 뗀 이름 ("🍽️ 식비" → "식비") */
-const plainName = (title: string) => title.replace(/^\P{L}+/u, "").trim();
-
 const PERIOD_WORD: Record<AvailableMode, string> = { day: "하루", week: "이번 주", month: "이번 달" };
 /** 내역 창 제목: 오늘 · 이번 주 · 이번 달 (지난 달은 "12월") */
 const scopeWord = (mode: AvailableMode, period: PeriodInfo) =>
@@ -125,9 +124,9 @@ const scopeWord = (mode: AvailableMode, period: PeriodInfo) =>
 const rangeLabel = (a: Allowance, period: PeriodInfo) =>
   a.from === a.to ? `${period.m}월 ${a.from}일` : `${period.m}월 ${a.from}~${a.to}일`;
 
-/** 위쪽 두 칸: 기준 금액 · 쓴 돈 · 더/덜 썼는지 */
-function AllowanceBox({ title, a, mode, period, help, onHelp, blue, onOpen }: {
-  title: string; a: Allowance; mode: AvailableMode; period: PeriodInfo; help: boolean; onHelp: () => void; blue?: boolean;
+/** 위쪽 지출 칸: 기준 금액 · 쓴 돈 · 더/덜 썼는지 */
+function AllowanceBox({ title, a, mode, period, help, onHelp, onOpen }: {
+  title: string; a: Allowance; mode: AvailableMode; period: PeriodInfo; help: boolean; onHelp: () => void;
   /** 칸을 누르면 그 기간 내역 (? 는 계산 방법) */
   onOpen?: () => void;
 }) {
@@ -143,15 +142,15 @@ function AllowanceBox({ title, a, mode, period, help, onHelp, blue, onOpen }: {
   return (
     <div className="relative">
     <Box {...(onOpen ? { type: "button" as const, onClick: onOpen, "aria-label": `${title.replace(/^\P{L}+/u, "").trim()} 쓴 내역 보기` } : {})}
-      className={`allowance block w-full h-full text-left rounded-2xl p-3.5 max-[359px]:p-3 ${blue ? "bg-toss-blueLight/80" : "bg-toss-bg"} ${onOpen ? "active:scale-[0.98] transition" : ""}`}>
-      <span className={`text-sm block pr-6 ${blue ? "font-semibold text-toss-blue" : "font-medium text-toss-sub"}`}>
+      className={`allowance block w-full h-full text-left rounded-2xl p-3.5 max-[359px]:p-3 bg-toss-bg ${onOpen ? "active:scale-[0.98] transition" : ""}`}>
+      <span className="text-sm block pr-6 font-medium text-toss-sub">
         {title}
       </span>
       <span className="text-[11px] text-toss-sub block mt-0.5">{PERIOD_WORD[mode]} {mode === "month" ? "예산" : "기준"}</span>
       <span className="text-lg max-[359px]:text-base font-bold num block text-toss-text leading-tight">{formatKRW(big)}</span>
       <div className="mt-2">
-        <ProgressBar pct={pct} barClass={pct > 100 ? "bg-toss-red" : blue ? "bg-toss-blue" : "bg-gray-500"}
-          marker={mode === "month" && !past ? period.elapsedPct : null} track={blue ? "bg-white/70" : "bg-white"} />
+        <ProgressBar pct={pct} barClass={pct > 100 ? "bg-toss-red" : "bg-gray-500"}
+          marker={mode === "month" && !past ? period.elapsedPct : null} track="bg-white" />
       </div>
       <span className="text-xs text-toss-sub num mt-1.5 block leading-snug">{spentLabel} {formatKRW(a.spent)} 썼어요{onOpen && <b className="ml-0.5 text-toss-blue">›</b>}</span>
       <span className={`allowance-diff text-sm font-bold num block mt-0.5 leading-snug ${over ? "text-toss-red" : "text-toss-green"}`}>
@@ -174,10 +173,8 @@ function AllowanceBox({ title, a, mode, period, help, onHelp, blue, onOpen }: {
 }
 
 /** ? 를 누르면 나오는 계산식 */
-function CalcHelp({ kind, a, inflow = 0, mode, period, onClose }: { kind: "variable" | "food"; a: Allowance; inflow?: number; mode: AvailableMode; period: PeriodInfo; onClose: () => void }) {
+function CalcHelp({ a, inflow = 0, mode, period, onClose }: { a: Allowance; inflow?: number; mode: AvailableMode; period: PeriodInfo; onClose: () => void }) {
   const past = period.state !== "current";
-  const name = kind === "food" ? plainName(foodGroupLabel()) : "지출";
-  const foodCats = CATEGORIES.filter((c) => c.group === "FOOD").map((c) => c.short).join(" + ");
   const line = (label: string, value: string, strong = false) => (
     <div className={`flex justify-between gap-2 ${strong ? "font-bold text-toss-text" : "text-toss-sub"}`}><span>{label}</span><span className="num shrink-0">{value}</span></div>
   );
@@ -185,13 +182,13 @@ function CalcHelp({ kind, a, inflow = 0, mode, period, onClose }: { kind: "varia
   return (
     <div className="mb-5 -mt-2 p-3.5 rounded-2xl bg-toss-bg text-sm space-y-1 animate-sheet-up">
       <div className="flex items-center justify-between mb-1">
-        <p className="font-bold text-toss-text">{kind === "food" ? josa(foodGroupLabel(), "은", "는") : "지출은"} 이렇게 계산해요</p>
+        <p className="font-bold text-toss-text">지출은 이렇게 계산해요</p>
         <button type="button" onClick={onClose} aria-label="닫기" className="text-toss-sub px-1">✕</button>
       </div>
       {inflow > 0 ? <>
-        {line(`이번 달 ${name} 예산 (경조사비 빼고)`, formatKRW(a.monthBudget - inflow))}
+        {line("이번 달 지출 예산 (경조사비 빼고)", formatKRW(a.monthBudget - inflow))}
         {line("+ 💵 들어온 돈", formatKRW(inflow))}
-      </> : line(`이번 달 ${name} 예산${kind === "variable" ? " (경조사비 빼고)" : ""}`, formatKRW(a.monthBudget))}
+      </> : line("이번 달 지출 예산 (경조사비 빼고)", formatKRW(a.monthBudget))}
       {line(`÷ ${period.m}월 일수`, `${period.dim}일`)}
       {line("= 하루 기준 (한 달 내내 같아요)", formatKRW(a.daily), true)}
       <div className="pt-1.5 mt-1 border-t border-toss-border space-y-1">
@@ -202,7 +199,7 @@ function CalcHelp({ kind, a, inflow = 0, mode, period, onClose }: { kind: "varia
         {line("= 차이", diffText, true)}
       </div>
       <p className="text-xs text-toss-sub pt-1.5 leading-relaxed">
-        {kind === "food" ? `${josa(foodCats || name, "을", "를")} 합쳐서 계산해요. ` : "🔁 정기 결제는 고정지출이라 빼고, ✉️ 경조사비도 빼요(이 달 저축은 그만큼 줄어요). 생필품처럼 한 번에 나가는 돈은 그날 쓴 돈으로 쳐요. "}
+        🔁 정기 결제는 고정지출이라 빼고, ✉️ 경조사비도 빼요(이 달 저축은 그만큼 줄어요). 생필품처럼 한 번에 나가는 돈은 그날 쓴 돈으로 쳐요.{" "}
         {mode === "month" && !past ? `이번 달 예산은 ${formatKRW(a.monthBudget - a.monthSpent)} 남았어요.` : "덜 쓴 날이 있어도 하루 기준은 바뀌지 않아요."}
       </p>
     </div>

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { applyCategoryConfig, CATEGORY_MAP, foodGroupLabel, GROUPS } from "./categories";
+import { applyCategoryConfig, CATEGORY_MAP, GROUPS } from "./categories";
 import { filterOptions } from "../features/expenses/filters";
 import { countInMonth, drinkMarkOf, readHabits, setDrinkMark, toggleDate } from "../features/noSpend/habits";
 
@@ -10,14 +10,13 @@ describe("묶음 이름 바꾸기 · 4번째 묶음 (v3.0.95)", () => {
     expect(CATEGORY_MAP.essentialConsumables.label).toBe("정기 소모품");
   });
 
-  it("기본 묶음 이름을 바꾸면 목록 · 필터 · 식비 칸이 따라가요", () => {
+  it("기본 묶음 이름을 바꾸면 목록 · 필터가 따라가요", () => {
     applyCategoryConfig({ groups: [{ key: "ESSENTIALS", label: "쇼핑" }, { key: "FOOD", label: "먹거리" }] });
     expect(GROUPS.map((g) => g.label)).toEqual(["먹거리", "생활", "쇼핑"]);
     expect(GROUPS[2]).toMatchObject({ shortLabel: "쇼핑", renamed: true });
     expect(filterOptions().find(([k]) => k === "ESSENTIALS")?.[1]).toBe("쇼핑");
-    expect(foodGroupLabel()).toBe("먹거리");
     applyCategoryConfig({});
-    expect(foodGroupLabel()).toBe("🍽️ 식비");
+    expect(filterOptions().find(([k]) => k === "FOOD")?.[1]).toBe("🍽️ 식비");
     expect(filterOptions().find(([k]) => k === "LIVING")?.[1]).toBe("🚌 생활");
   });
 

@@ -169,8 +169,6 @@ export const builtinGroup = (key: string) => BUILTIN_GROUPS.find((g) => g.key ==
 /** 지금 쓰는 묶음 (이름을 바꾸거나 4번째를 추가하면 applyCategoryConfig가 그 자리에서 바꿔요) */
 export const GROUPS: GroupInfo[] = [...BUILTIN_GROUPS];
 const hasGroup = (k: unknown): k is GroupKey => GROUPS.some((g) => g.key === k);
-/** 🍽️ 식비 묶음 이름 (가용 예산 칸 제목에 써요) */
-export const foodGroupLabel = () => { const g = GROUPS.find((x) => x.key === "FOOD")!; return g.renamed ? g.label : "🍽️ 식비"; };
 
 export const CATEGORY_MAP: Record<CategoryKey, Category> = Object.fromEntries(CATEGORIES.map((c) => [c.key, c]));
 

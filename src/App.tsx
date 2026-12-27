@@ -331,6 +331,11 @@ function Dashboard({ user }: { user: User }) {
   );
   const openInflows = () => setSheet({ type: "inflows", ym });
   const savingsEl = <SavingsCard s={summary} period={period} onEditBudget={() => setSheet({ type: "budget" })} onOpenVariable={monthVariable} onOpenInflows={openInflows} />;
+  // 🐷 홈의 예상 저축액 → 분석 › 예산의 저축액 카드 (항목별 예산 아래라 거기까지 내려가요 · 화면이 바뀐 뒤에)
+  const openSavings = () => {
+    pager.flush(); setTab("analysis", "budget");
+    requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById("savingsCard")?.scrollIntoView({ block: "center" })));
+  };
   const openRecurring = () => setSheet({ type: "recurring" });
 
   // 🚀 '나' 탭의 바로 가기 (탭으로 한 번에 가는 건 빼고, 창을 여는 것만)
@@ -348,19 +353,20 @@ function Dashboard({ user }: { user: User }) {
       plan={period.state === "future" ? null : monthlyPlan(goalsForPlan, summary.income > 0 ? summary.totalIncome : 0, summary.fixedTotal, summary.totalVariableBudget + summary.inflow, summary.totalVariableSpent, period.state === "current" ? period.daysLeft : null)} onOpen={(g) => openGoal(g)}
       onNew={() => setSheet({ type: "goal", goalId: null, mode: "edit" })} />
   );
-  // 홈 탭: 가용 예산 두 칸 / 분석 탭: 항목별 예산 (하루 · 이번 주 · 이번 달은 계정에 저장돼서 둘이 같이 움직여요)
+  // 홈 탭: 가용 예산 / 분석 탭: 항목별 예산 (하루 · 이번 주 · 이번 달은 계정에 저장돼서 둘이 같이 움직여요)
   const budgetProps = { budget: month.budget, s: summary, period, txs, prevTxs, inflows: inflows.list, onOpenInflows: openInflows,
     onOpenCategory: (categories: string[], title: string) => setSheet({ type: "txlist", title, ym, categories }),
     onEditBudget: () => setSheet({ type: "budget" }), recurring: recMonth, onOpenRecurring: openRecurring,
     // 🏠 홈 가용 예산의 '예산 설정' = 기본 예산 (+ 이 달 예산에도 적용)
     onEditDefault: () => setSheet({ type: "budget", mode: "default" }),
-    onOpenAllowance: (kind: "variable" | "food", range: { from: number; to: number }, title: string, subtitle: string) =>
+    onOpenAllowance: (range: { from: number; to: number }, title: string, subtitle: string) =>
       openList({ title, range, subtitle,
         // ✉️ 변동지출 칸은 경조사비를 빼고 계산해서 내역도 빼요
-        categories: CATEGORIES.filter((c) => (kind === "variable" ? inAllowance(c.key) : c.group === "FOOD")).map((c) => c.key) }) };
+        categories: CATEGORIES.filter((c) => inAllowance(c.key)).map((c) => c.key) }) };
   // 📚 자기계발비 한도는 태형 폰에서만 (회사 지원을 태형만 받아요)
   const allowanceEl = <AllowanceCard {...budgetProps}
     support={(me?.name ?? emailName) === "태형" && period.state !== "future" ? supportUsed(month.txs, ym, refundIndex.totals) : null}
+    onOpenSavings={openSavings}
     onOpenSupport={() => openList({ title: `${period.m}월 자기계발비`, support: true, subtitle: "" })} />;
   const categoriesEl = <CategoryBudgetCard {...budgetProps} monthTxs={month.txs} refunds={refundIndex.totals}
     onOpenExtra={(title, subtitle, pick, support) => openList({ title, subtitle: `${subtitle} · 별도로 쓴 돈`, txs: month.txs.filter(pick), pick, support })} />;
@@ -393,7 +399,7 @@ function Dashboard({ user }: { user: User }) {
   /** 분석 안의 작은 탭 하나 (peek = 옆으로 미는 동안 살짝 보이는 쪽) */
   const analysisView = (sub: AnalysisTab, peek: boolean) => (
     <>
-      {sub === "budget" && <>{categoriesEl}{savingsEl}</>}
+      {sub === "budget" && <>{categoriesEl}<div id={peek ? undefined : "savingsCard"} className="scroll-mt-20">{savingsEl}</div></>}
       {sub === "compare" && (insights ? <InsightCard data={insights} onOpenCategory={openCategory} /> : (
         <div className="insight-empty mb-4 p-5 rounded-3xl bg-white text-sm text-toss-sub leading-relaxed">
           {period.state === "future" ? "다음 달은 아직 비교할 게 없어요" : "비교할 지난 달 기록이 아직 없어요. 한 달 쓰고 나면 여기서 같이 봐요"}

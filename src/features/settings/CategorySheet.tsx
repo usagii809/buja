@@ -3,7 +3,7 @@ import { useCrossDragSort, useDragSort, type CrossDrop } from "../../ui/dragSort
 import { categoryInUse, moveRecurringToCategory, removeCategory, saveCategoryConfig, saveCategoryOrder, saveGroupOrder } from "../../data/db";
 import {
   moveInOrder, groupedOrder, moveAcrossGroups, sortGroups, withCategoryGroup, DEFAULT_NO_BUDGET, isNoBudget, canBeNoBudget,
-  builtinGroup, builtinOriginal, canUseReserve, CATEGORY_PALETTE, categoryColor, defaultCategoryColor, isReserveMember, CATEGORIES, CATEGORY_MAP, FALLBACK_CATEGORY, foodGroupLabel, GROUP_NAME_MAX, GROUPS, isBuiltinKey, isHiddenCategory,
+  builtinGroup, builtinOriginal, canUseReserve, CATEGORY_PALETTE, categoryColor, defaultCategoryColor, isReserveMember, CATEGORIES, CATEGORY_MAP, FALLBACK_CATEGORY, GROUP_NAME_MAX, GROUPS, isBuiltinKey, isHiddenCategory,
   MAX_GROUPS, newCategoryKey, normalizeCategory, type Category, type CategoryConfig, type GroupKey
 } from "../../lib/categories";
 import { formatKRW } from "../../lib/format";
@@ -280,7 +280,6 @@ export function CategorySheet({ config, rules = [], onClose }: Props) {
           <p className="text-xs text-toss-sub leading-relaxed">
             {orig ? <>기본 묶음이에요 (원래 이름: <b>{orig.label}</b>). 이름만 바뀌고 들어 있는 항목 · 기록 · 예산은 그대로예요.</>
               : `묶음은 ${MAX_GROUPS}개까지 만들 수 있어요. 항목을 만들거나 고칠 때 이 묶음을 고르면 들어가요.`}
-            {groupDraft.key === "FOOD" && " 홈의 식비 가용 예산 칸에도 이 이름이 나와요."}
           </p>
         </form>
       </Sheet>
@@ -339,7 +338,6 @@ export function CategorySheet({ config, rules = [], onClose }: Props) {
                   className={`py-2.5 rounded-xl text-sm font-bold transition ${draft.group === g.key ? "bg-toss-blue text-white" : "bg-toss-bg text-toss-sub"}`}>{g.shortLabel}</button>
               ))}
             </div>
-            {draft.group === "FOOD" && <p className="text-xs text-toss-sub mt-1.5">홈의 '{foodGroupLabel()}' 칸에도 같이 잡혀요</p>}
           </div>
           <div>
             <span className="block text-sm font-medium text-toss-sub mb-1.5">어떻게 쓰는 돈인가요?</span>

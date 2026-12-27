@@ -19,6 +19,13 @@ export const PATCH_KIND_LABEL: Record<PatchKind, string> = { add: "추가", chan
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.2.175", date: "2026-12-27",
+    items: [
+      { kind: "add", text: "홈 가용 예산에서 이번 달 예상 저축액을 바로 볼 수 있어요 (누르면 자세히)" },
+      { kind: "remove", text: "홈 가용 예산의 식비 칸을 뺐어요 (이번 달 식비는 분석 › 예산에서)" }
+    ]
+  },
+  {
     version: "3.2.174", date: "2026-12-27",
     items: [
       { kind: "change", text: "자기계발비 내역의 금액에서 마이너스를 빼고, 내역 금액들의 오른쪽 줄을 맞췄어요" },
