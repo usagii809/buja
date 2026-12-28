@@ -49,7 +49,9 @@ export function useSheetNav() {
   }
   useEffect(() => {
     if (!exitingSheet) return;
-    const t = window.setTimeout(() => setExitingSheet(null), SHEET_EXIT_MS);
+    // 👈 밀어서 닫은 창은 이미 화면 밖이라 바로 빼요 (남겨두면 안 보이는 판이 누른 걸 삼켜서 다시 안 열렸어요 · v3.2.178)
+    const swiped = !!document.querySelector("[data-swiped]");
+    const t = window.setTimeout(() => setExitingSheet(null), swiped ? 0 : SHEET_EXIT_MS);
     return () => window.clearTimeout(t);
   }, [exitingSheet]);
   /** 화면에 그릴 시트 (닫히는 중이면 방금 닫은 시트) */

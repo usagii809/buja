@@ -39,6 +39,7 @@ export function LotterySheet({ uid, myName, today, onClose, onOpenCoupons }: Pro
       .then((t) => { if (alive) { lastTicket = { key: `${uid}_${today}`, t }; setTicket(t); setRevealed(t.revealed); } })
       .catch((err) => {
         console.error("복권 오류:", err);
+        if (!alive) return; // 이미 닫은 창의 늦은 실패가 새로 연 창까지 닫지 않게
         toast(isOffline() ? OFFLINE_MSG : "복권을 불러오지 못했어요. 잠시 후 다시 해주세요");
         onClose();
       });

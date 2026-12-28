@@ -19,6 +19,10 @@ export const PATCH_KIND_LABEL: Record<PatchKind, string> = { add: "추가", chan
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.2.178", date: "2026-12-28",
+    items: [{ kind: "change", text: "창을 밀어서 닫은 뒤 바로 다시 눌러도 열려요. 느릴 때 다시 연 복권이 저절로 닫히던 것도 고쳤어요" }]
+  },
+  {
     version: "3.2.177", date: "2026-12-27",
     items: [{ kind: "change", text: "버튼을 눌러 새로 나온 칸이 가려져 있으면 저절로 내려가서 바로 보여요" }]
   },
