@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { changeText, editConfirm, type ChangeRow } from "../../lib/changes";
 import { useDragSort } from "../../ui/dragSort";
 import { saveBudget, saveCategoryOrder, saveDefaultBudget } from "../../data/db";
 import { CATEGORIES, CATEGORY_MAP, RESERVE_KEY, isReserveMember, reserveMemberKeys, FIXED_FIELDS, LEGACY_FIXED_FIELDS, MONTH_ONLY, BUDGET_KEYS, budgetOf, isHiddenCategory, isNoBudget, GROUPS, moveInOrder, groupBudgetKey, groupBudgetOf, groupPlanOf, ZERO_BUDGET, fixedTotalOf, plannedSavingsOf, variableBudgetOf, type Budget, type BudgetKey } from "../../lib/categories";
@@ -47,7 +48,7 @@ export function BudgetSheet({ period, budget, defaultBudget, recurring, onOpenRe
   /** 📊 최근에 끝난 달 평균 (없으면 채우기 버튼을 안 보여요) */
   average?: SpendAverage | null;
 }) {
-  const { toast } = useFeedback();
+  const { toast, confirm } = useFeedback();
   const isDefault = mode === "default";
   // 🔁 정기 결제만 항목은 처음부터 0으로 (합계 · 나머지에 예전 값이 안 섞이게 · 저장할 때도 0)
   const [draft, setDraft] = useState<Budget>(() => {
@@ -108,6 +109,23 @@ export function BudgetSheet({ period, budget, defaultBudget, recurring, onOpenRe
     // 잠긴 항목은 0으로 저장 (예전에 적어둔 값이 남지 않게)
     const toSave: Budget = { ...draft };
     CATEGORIES.forEach((c) => { if (locked(c.key)) toSave[c.key] = 0; });
+    // ✏️ 바뀐 칸이 있을 때만 물어봐요 (순서만 바꾼 건 바로 저장)
+    const before = isDefault && defaultBudget ? defaultBudget : budget;
+    const names: Record<string, string> = Object.fromEntries([
+      ["income", "수입"], ...FIXED_FIELDS, ...LEGACY_FIXED_FIELDS,
+      ...CATEGORIES.map((c) => [c.key, c.short]), ...GROUPS.map((g) => [groupBudgetKey(g.key), `${g.label} 묶음`])
+    ]);
+    const money = (v: unknown) => formatKRW(Number(v) || 0);
+    const rows = [...new Set([...Object.keys(before), ...Object.keys(toSave)])]
+      .filter((k) => !locked(k) && typeof (toSave as Record<string, unknown>)[k] !== "object")
+      .map((k): ChangeRow => [names[k] || "기타 설정", money((before as Record<string, unknown>)[k]), money((toSave as Record<string, unknown>)[k])]);
+    let changes = changeText(rows);
+    // 화면 숫자는 그대로인데 다른 쪽 예산(기본 ↔ 이 달)이 바뀌는 경우
+    const other = isDefault ? budget : defaultBudget;
+    if (!changes && alsoDefault && canApplyMonth && other && keys.some((k) => budgetOf(toSave, k) !== budgetOf(other, k))) {
+      changes = isDefault ? `${period.m}월 예산도 이 값으로 바뀌어요` : "기본 예산도 이 값으로 바뀌어요";
+    }
+    if (changes && !(await confirm(editConfirm(changes)))) { setBusy(false); return; }
     try {
       if (orderChanged) await saveCategoryOrder(order);
       if (isDefault) {

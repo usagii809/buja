@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { changeText, editConfirm } from "../../lib/changes";
 import { addRecurring, catchUpRecurring, deleteRecurring, updateRecurring, type RecurringInput } from "../../data/db";
 import { dueDateInMonth, todayStr, todayYm } from "../../lib/dates";
 import { CATEGORY_MAP, SPENDERS, normalizeCategory, normalizeSpender, visibleCategories } from "../../lib/categories";
@@ -57,6 +58,17 @@ export function RecurringSheet({ rules, monthTxs, onClose }: { rules: RecurringR
     if (offlineBlocked()) return;
     if (form.amount <= 0) { toast("금액을 입력해 주세요"); return; }
     const data = { ...form, memo: form.memo.trim() };
+    const before = rules.find((r) => r.id === editingId);
+    if (before) {
+      const changes = changeText([
+        ["이름", before.memo || "", data.memo],
+        ["금액", formatKRW(Number(before.amount) || 0), formatKRW(data.amount)],
+        ["날짜", dayLabel(before.day), dayLabel(data.day)],
+        ["항목", CATEGORY_MAP[normalizeCategory(before.category)].short, CATEGORY_MAP[normalizeCategory(data.category)].short],
+        ["누가", normalizeSpender(before.spender), normalizeSpender(data.spender)]
+      ]);
+      if (changes && !(await confirm(editConfirm(changes)))) return;
+    }
     try {
       if (editingId) {
         await updateRecurring(editingId, data);

@@ -80,6 +80,7 @@ export function SettingsSheet({ uid, me, nameLocked, email, ym, txs, defaultBudg
 
   const changePhoto = async (file: File) => {
     if (offlineBlocked()) return;
+    if (me?.photo && !(await confirm({ title: "프로필 사진을 바꿀까요?", message: "지금 사진은 사라져요.", okText: "바꾸기", danger: false }))) return;
     setPhotoBusy(true);
     try {
       await saveProfile(uid, { photo: await toAvatarDataUrl(file) });
@@ -93,6 +94,7 @@ export function SettingsSheet({ uid, me, nameLocked, email, ym, txs, defaultBudg
   };
   const removePhoto = async () => {
     if (offlineBlocked()) return;
+    if (!(await confirm({ title: "프로필 사진을 지울까요?", message: "지운 사진은 되돌릴 수 없어요.", okText: "지우기" }))) return;
     try { await removeProfilePhoto(uid); toast("사진을 지웠어요"); } catch { toast("지우지 못했어요"); }
   };
   const setName = async (name: "태형" | "경은") => {

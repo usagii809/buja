@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { notify } from "../feed/notify";
 import { localFirst, saveRank } from "../../data/db";
 import { offlineBlocked } from "../../lib/online";
 import { Segmented } from "../../ui/controls";
@@ -49,6 +50,29 @@ function RankBody({ ranks, loaded, today }: Props) {
     });
   }, [ranks, today]);
 
+  // 🔔 연달아 누르면 마지막 결과만 한 번: 5초 쉬거나 창을 닫거나 앱을 내리면 보내요 (원래 값으로 돌아왔으면 안 보내요)
+  const changed = useRef<Partial<Record<RankWho, { before: number; after: number }>>>({});
+  const timer = useRef<number>();
+  const flush = useRef(() => {
+    window.clearTimeout(timer.current);
+    const list = RANK_WHOS.flatMap((w) => {
+      const c = changed.current[w];
+      return c && c.before !== c.after ? [{ who: w, ...c }] : [];
+    });
+    changed.current = {};
+    if (list.length) notify.rank(list);
+  }).current;
+  useEffect(() => {
+    const onHide = () => { if (document.visibilityState === "hidden") flush(); };
+    document.addEventListener("visibilitychange", onHide);
+    return () => { document.removeEventListener("visibilitychange", onHide); flush(); };
+  }, [flush]);
+  const remember = (w: RankWho, before: number, after: number) => {
+    changed.current[w] = { before: changed.current[w]?.before ?? before, after };
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(flush, 5000);
+  };
+
   const step = async (w: RankWho, dir: "up" | "down") => {
     if (!loaded || offlineBlocked()) return;
     const cur = valueOf(w);
@@ -57,6 +81,7 @@ function RankBody({ ranks, loaded, today }: Props) {
     setOpt((o) => ({ ...o, [w]: next }));
     try {
       await localFirst(saveRank(w, today, next));
+      remember(w, cur, next);
     } catch (err) {
       console.error("등수 저장 오류:", err);
       setOpt((o) => { const n = { ...o }; delete n[w]; return n; });

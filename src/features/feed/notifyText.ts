@@ -1,5 +1,6 @@
 // 🔔 같이 보기 소식 → 상대 폰 알림 문구
 // 받는 사람 입장에서 써요: "경은 님이 내 기록에 🔥 반응했어요"
+import { levelOf, RANK_WHO, type RankWho } from "../rank/calc";
 import { CATEGORY_MAP, normalizeCategory, normalizeSpender } from "../../lib/categories";
 import { formatKRW } from "../../lib/format";
 import type { PushMessage } from "../../lib/push";
@@ -29,6 +30,16 @@ export function recordMsg(who: string, tx: TxLike): PushMessage {
   if (spender === who) return { kind: "record", title: `💳 ${nim(who)}이 ${place}에서 ${formatKRW(amount)} 썼어요`, body: [cat, tagOf(tx)].filter(Boolean).join(" · ") };
   if (spender === "공동") return { kind: "record", title: `💳 ${nim(who)}이 공동 지출을 기록했어요`, body };
   return { kind: "record", title: `💳 ${nim(who)}이 내 지출을 기록했어요`, body };
+}
+
+/** 🏆 우리 등수: "태형 님이 내 등수를 올렸어요" / 본문 "주부 2단 → 주부 3단" (알림 종류는 '기록' · Worker 그대로) */
+export function rankMsg(who: string, changes: { who: RankWho; before: number; after: number }[]): PushMessage {
+  const lines = changes.map((c) => `${RANK_WHO[c.who].full(c.before)} → ${RANK_WHO[c.who].full(c.after)}`);
+  const one = changes.length === 1 ? changes[0] : null;
+  const up = one ? levelOf(one.who, one.after) > levelOf(one.who, one.before) : false;
+  const title = !one ? `🏆 ${nim(who)}이 우리 등수를 바꿨어요`
+    : `🏆 ${nim(who)}이 ${RANK_WHO[one.who].person === who ? "본인" : "내"} 등수를 ${up ? "올렸어요" : "내렸어요"}`;
+  return { kind: "record", title, body: lines.join(" · "), tag: "rank" };
 }
 
 /** 🧾 나눠 적은 기록: 제목은 전체 금액, 본문에 항목마다 얼마인지 */

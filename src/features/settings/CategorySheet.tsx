@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { changeText, editConfirm } from "../../lib/changes";
 import { useCrossDragSort, useDragSort, type CrossDrop } from "../../ui/dragSort";
 import { categoryInUse, moveRecurringToCategory, removeCategory, saveCategoryConfig, saveCategoryOrder, saveGroupOrder } from "../../data/db";
 import {
@@ -139,6 +140,7 @@ export function CategorySheet({ config, rules = [], onClose }: Props) {
       const reserveChanged = reserveFrom.length !== cfg.reserveFrom.length || noBudget.length !== cfg.noBudget.length;
       // 정기 결제만 가져오고 이름 · 묶음 · 색 · 예비비는 그대로면 설정은 안 건드려요
       if (!Object.keys(o).length && !cfg.overrides[draft.key] && !reserveChanged && draft.pull.length) { await pullRules(draft.key, draft.pull); setDraft(null); return; }
+      if (!(await askCategoryEdit(label))) return;
       const overrides = { ...cfg.overrides };
       if (Object.keys(o).length) overrides[draft.key] = o;
       else delete overrides[draft.key];
@@ -147,11 +149,32 @@ export function CategorySheet({ config, rules = [], onClose }: Props) {
     }
     const item = { key: draft.key || newCategoryKey(), label, group: draft.group, paced: draft.paced, ...(draft.emoji.trim() ? { emoji: draft.emoji.trim() } : {}), ...(draft.color ? { color: draft.color } : {}) };
     const exists = cfg.custom.some((c) => c.key === item.key);
+    if (exists && !(await askCategoryEdit(label))) return;
     const custom = exists
       ? cfg.custom.map((c) => (c.key === item.key ? { ...c, ...item, ...(draft.emoji.trim() ? {} : { emoji: undefined }), ...(draft.color ? {} : { color: undefined }) } : c)).map(stripUndefined)
       : [...cfg.custom, { ...item, createdAt: Date.now() }];
     if (await save({ ...cfg, custom, reserveFrom: reserveListWith(item.key, draft.reserve), noBudget: noBudgetListWith(item.key, draft.noBudget) }, exists ? "바꿨어요" : `'${label}' 항목을 만들었어요 🎉 예산 설정에서 예산도 정할 수 있어요`)) { await pullRules(item.key, draft.pull); setDraft(null); }
   });
+
+  /** ✏️ 항목을 고칠 때: 바뀐 것만 보여주고 물어봐요 (안 바뀌었으면 그냥 지나가요) */
+  const askCategoryEdit = async (label: string) => {
+    const before = draft?.key ? CATEGORY_MAP[draft.key] : undefined;
+    if (!draft || !before) return true;
+    const key = before.key;
+    const groupName = (g: string) => GROUPS.find((x) => x.key === g)?.label || "";
+    const onOff = (v: boolean) => (v ? "켬" : "끔");
+    const changes = changeText([
+      ["이름", before.short, label],
+      ["그림", before.emoji || "", draft.emoji.trim() || before.emoji || ""],
+      ["묶음", groupName(before.group), groupName(draft.group)],
+      ["하루 나눠 보기", onOff(!!before.paced), onOff(!!draft.paced)],
+      ["색", categoryColor(key), draft.color || categoryColor(key)],
+      ["예비비에서", onOff(cfg.reserveFrom.includes(key)), onOff(reserveListWith(key, draft.reserve).includes(key))],
+      ["정기 결제만", onOff(cfg.noBudget.includes(key)), onOff(noBudgetListWith(key, draft.noBudget).includes(key))]
+    ]);
+    // 색은 코드값 대신 "바뀜"
+    return !changes || confirm(editConfirm(changes.replace(/^색 .*$/m, "색 바뀜")));
+  };
 
   /** 💰 예비비에서 쓰는 항목 목록에 넣고 빼기 */
   const noBudgetListWith = (key: string, on: boolean) => {
@@ -188,6 +211,8 @@ export function CategorySheet({ config, rules = [], onClose }: Props) {
     const rest = cfg.groups.filter((g) => g.key !== key);
     // 기본 묶음을 원래 이름으로 돌리면 기록에서 빼요
     const groups = orig && orig.label === label ? rest : [...rest, { key, label }];
+    const prevName = groupDraft.key ? GROUPS.find((g) => g.key === groupDraft.key)?.label || "" : "";
+    if (groupDraft.key && prevName !== label && !(await confirm(editConfirm(changeText([["묶음 이름", prevName, label]]))))) return;
     if (await save({ ...cfg, groups }, groupDraft.key ? "묶음 이름을 바꿨어요" : `'${label}' 묶음을 만들었어요 · 항목을 만들거나 고칠 때 고를 수 있어요`)) setGroupDraft(null);
   });
   const removeGroup = async () => {

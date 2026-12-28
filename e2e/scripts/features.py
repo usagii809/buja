@@ -23,6 +23,12 @@ SEED = """() => { const S=window.__store, B='ledgers/shared_household/';
   S.set(B+'lottery/bomb_'+d7, {date:d7, uid:'u2', name:'경은', tier:'bomb', revealed:true, createdAt:w.getTime()});
   window.__fire(); }"""
 
+async def ok_edit(pg):
+    """✏️ v3.2.179: 수정 확인 창이 뜨면 '수정하기'"""
+    await pg.wait_for_timeout(250)
+    b = pg.locator("[role=alertdialog] button", has_text="수정하기")
+    if await b.count(): await b.click(); await pg.wait_for_timeout(800)
+
 async def main(width=390):
     async with async_playwright() as p:
         b = await p.chromium.launch(**LAUNCH)
@@ -213,6 +219,7 @@ async def main(width=390):
         await pg.get_by_role("button", name="지출 기록").click(); await pg.wait_for_timeout(400)
         await pg.fill("#expenseAmount","7777"); await pg.fill("#expenseMemo","두번누름")
         await pg.locator("button[type=submit][form=expenseForm]").click(); await pg.press("#expenseMemo","Enter")
+        await ok_edit(pg)
         await pg.wait_for_timeout(900)
         warned = await pg.locator("[role=alertdialog]").count()
         if warned: await pg.locator("[role=alertdialog] button", has_text="취소").click(); await pg.wait_for_timeout(400)
@@ -245,6 +252,7 @@ async def main(width=390):
         await dlg.get_by_role("button", name="경은", exact=True).click(); await pg.wait_for_timeout(150)
         await dlg.get_by_role("switch", name="회사").click()
         await pg.locator("button[type=submit][form=expenseForm]").click(); await pg.wait_for_timeout(900)
+        await ok_edit(pg)
         v = await pg.evaluate("()=>[...window.__store.values()].find(v=>v&&v.memo==='경은회사점심')")
         log("경은 회사 돈 저장 · 공동엔 스위치 없음", v and v.get("company") is True and v.get("spender")=="경은" and hidden_shared, str(v and {k: v[k] for k in ("spender","company")}))
         for _ in range(3):
@@ -298,6 +306,7 @@ async def main(width=390):
         await pg.locator("[role=dialog] [aria-label='지출 예산 설명']").click(); await pg.wait_for_timeout(200)
         # 경조사비 60만 + '다음 달에도' 켠 채 저장 → 이 달엔 60만, 기본 예산엔 0
         await pg.fill("#edit_livingEvents", "600000"); await pg.locator("[role=dialog] button[type=submit]").last.click(); await pg.wait_for_timeout(800)
+        await ok_edit(pg)
         v = await pg.evaluate("()=>{const S=window.__store,B='ledgers/shared_household/',n=new Date(),ym=n.getFullYear()+'-'+String(n.getMonth()+1).padStart(2,'0');return [S.get(B+'months/'+ym)?.livingEvents, S.get(B+'config/defaultBudget')?.livingEvents]}")
         log("경조사비 예산은 이 달에만 (기본 예산엔 0)", v[0]==600000 and (v[1] or 0)==0, str(v))
         await closeall()
@@ -305,11 +314,13 @@ async def main(width=390):
         await pg.get_by_role("button", name="예산 설정").first.click(); await pg.wait_for_timeout(500)
         log("다시 열면: 기본 예산과 같으면 '다음 달에도' 켜짐", await pg.locator("[role=dialog] input[type=checkbox]").is_checked())
         await pg.fill("#edit_livingEvents", "0"); await pg.locator("[role=dialog] button[type=submit]").last.click(); await pg.wait_for_timeout(800)
+        await ok_edit(pg)
         await closeall()
         # '다음 달에도'를 끄고 카페 예산만 바꿔 저장 → 다시 열면 꺼진 채 + '이 달은 따로 정해둔 예산'
         await pg.get_by_role("button", name="예산 설정").first.click(); await pg.wait_for_timeout(500)
         await pg.fill("#edit_foodCafe", "123000"); await pg.locator("[role=dialog] input[type=checkbox]").uncheck()
         await pg.locator("[role=dialog] button[type=submit]").last.click(); await pg.wait_for_timeout(800)
+        await ok_edit(pg)
         await closeall()
         await pg.get_by_role("button", name="예산 설정").first.click(); await pg.wait_for_timeout(500)
         unchecked = not await pg.locator("[role=dialog] input[type=checkbox]").is_checked()
@@ -317,6 +328,7 @@ async def main(width=390):
         dflt = await pg.evaluate("()=>window.__store.get('ledgers/shared_household/config/defaultBudget').foodCafe")
         log("이 달만 저장 → 다시 열면 '다음 달에도' 꺼짐 · 안내 · 기본 예산 그대로", unchecked and note==1 and dflt==100000, f"unchecked={unchecked} note={note} default={dflt}")
         await pg.fill("#edit_foodCafe", "100000"); await pg.locator("[role=dialog] button[type=submit]").last.click(); await pg.wait_for_timeout(800)
+        await ok_edit(pg)
         await closeall()
         # 🏠 홈 '예산 설정' = 기본 예산 설정 (경조사비 칸 없음 · '12월 예산에도 적용')
         await tab("home")
@@ -327,12 +339,14 @@ async def main(width=390):
         cb = pg.locator("[role=dialog] input[type=checkbox]")
         if await cb.is_checked(): await cb.uncheck()
         await pg.locator("[role=dialog] button[type=submit]").last.click(); await pg.wait_for_timeout(800)
+        await ok_edit(pg)
         v = await pg.evaluate("()=>{const S=window.__store,B='ledgers/shared_household/',n=new Date(),ym=n.getFullYear()+'-'+String(n.getMonth()+1).padStart(2,'0');return [S.get(B+'config/defaultBudget')?.foodCafe, S.get(B+'months/'+ym)?.foodCafe]}")
         log("기본 예산만 저장 (이 달 예산은 그대로)", v[0]==111000 and v[1]==100000, str(v))
         await pg.locator(".budget-default").click(); await pg.wait_for_timeout(500)
         await pg.fill("#edit_foodCafe", "100000")
         if not await cb.is_checked(): await cb.check()
         await pg.locator("[role=dialog] button[type=submit]").last.click(); await pg.wait_for_timeout(800)
+        await ok_edit(pg)
         v = await pg.evaluate("()=>{const S=window.__store,B='ledgers/shared_household/',n=new Date(),ym=n.getFullYear()+'-'+String(n.getMonth()+1).padStart(2,'0');return [S.get(B+'config/defaultBudget')?.foodCafe, S.get(B+'months/'+ym)?.foodCafe]}")
         log("'이 달 예산에도 적용' 켜면 둘 다", v[0]==100000 and v[1]==100000, str(v))
         await closeall()
@@ -350,6 +364,7 @@ async def main(width=390):
             and await pg.locator("[role=dialog]", has_text="🛒 지출 예산").count() >= 1 and await pg.locator("[role=dialog]", has_text="변동지출 예산").count() == 0)
         log("묶음 예산: 나머지 = 묶음 예산 − 세부 예산 · 빈 칸은 '나머지에서'", "120,000원" in rem and ph == "나머지에서", rem.replace(chr(10)," | ")[:80] + f" / {ph}")
         await pg.locator("[role=dialog] button[type=submit]").last.click(); await pg.wait_for_timeout(800)
+        await ok_edit(pg)
         v = await pg.evaluate("()=>{const S=window.__store,B='ledgers/shared_household/',n=new Date(),ym=n.getFullYear()+'-'+String(n.getMonth()+1).padStart(2,'0');return [S.get(B+'config/defaultBudget')?.grp_LIVING, S.get(B+'months/'+ym)?.grp_LIVING]}")
         log("묶음 예산 저장 (기본 · 이 달)", v[0] == sub_living + 120000 and v[1] == v[0], str(v))
         await tab("analysis", "budget"); await pg.wait_for_timeout(400)
@@ -359,6 +374,7 @@ async def main(width=390):
         # 지우면 예전처럼 (묶음 예산 0)
         await tab("home"); await pg.locator(".budget-default").click(); await pg.wait_for_timeout(500)
         await pg.fill("#edit_grp_LIVING", ""); await pg.locator("[role=dialog] button[type=submit]").last.click(); await pg.wait_for_timeout(800)
+        await ok_edit(pg)
         v = await pg.evaluate("()=>window.__store.get('ledgers/shared_household/config/defaultBudget')?.grp_LIVING")
         await tab("analysis", "budget"); await pg.wait_for_timeout(400)
         log("묶음 예산 비우면 예전처럼", (v or 0) == 0 and await pg.locator(".budget-group-plan").count() == 0, str(v))
@@ -383,6 +399,7 @@ async def main(width=390):
         await pg.locator("#addCategoryBtn").click(); await pg.wait_for_timeout(300)
         await pg.fill("#catLabel", "구독료"); await pg.locator("#catNoBudget").check()
         await pg.locator("[role=dialog] button[type=submit]").last.click(); await pg.wait_for_timeout(700)
+        await ok_edit(pg)
         cfgc = await pg.evaluate("()=>window.__store.get('ledgers/shared_household/config/categories')||{}")
         subk = next((c["key"] for c in cfgc.get("custom", []) if c.get("label") == "구독료"), None)
         log("정기 결제만 켜서 저장 (통신비 + 구독료)", subk and set(cfgc.get("noBudget", [])) >= {"livingTelecom", subk}, str(cfgc.get("noBudget")))
@@ -394,6 +411,7 @@ async def main(width=390):
         await tab("me"); await pg.locator("#openCategoriesBtn").click(); await pg.wait_for_timeout(500)
         await pg.evaluate("()=>{const b=[...document.querySelectorAll('.cat-edit')].find(x=>x.closest('.category-row').textContent.includes('구독료'));b.click()}"); await pg.wait_for_timeout(300)
         await pg.locator("#catNoBudget").uncheck(); await pg.locator("[role=dialog] button[type=submit]").last.click(); await pg.wait_for_timeout(700)
+        await ok_edit(pg)
         await closeall(); await tab("home"); await pg.locator(".budget-default").click(); await pg.wait_for_timeout(500)
         log("정기 결제만 끄면 다시 입력 칸", await pg.locator(f"#edit_{subk}").evaluate("e=>e.tagName") == "INPUT")
         await closeall()
@@ -508,6 +526,7 @@ async def main(width=390):
         saved = await pg.evaluate("()=>window.__store.get('ledgers/shared_household/config/categories')?.order")
         log("저장 전엔 그대로", saved == saved0, str(saved))
         await pg.locator("[role=dialog] button[type=submit]").last.click(); await pg.wait_for_timeout(800)
+        await ok_edit(pg)
         saved = await pg.evaluate("()=>window.__store.get('ledgers/shared_household/config/categories')?.order||[]")
         log("저장하면 순서 저장", saved.index("livingTransport") < saved.index("livingTelecom"), str(saved[:6]))
         await pg.locator(".budget-default").click(); await pg.wait_for_timeout(500)
@@ -572,6 +591,7 @@ async def main(width=390):
         if await pg.locator("#addGroupBtn").count():
             await pg.locator("#addGroupBtn").click(); await pg.wait_for_timeout(300)
             await pg.fill("#groupLabel", "예비비"); await pg.locator("[role=dialog] button[type=submit]").last.click(); await pg.wait_for_timeout(800)
+            await ok_edit(pg)
         cfgq = "()=>window.__store.get('ledgers/shared_household/config/categories')||{}"
         scroller = pg.locator("[role=dialog] .overflow-y-auto")
         # 비켜준 만큼(transform)을 빼고 원래 자리 가운데 · 위
@@ -614,6 +634,7 @@ async def main(width=390):
         await tab("me"); await pg.locator("#openCategoriesBtn").click(); await pg.wait_for_timeout(500)
         await pg.locator("[role=dialog] [data-cross='row:livingReserve'] .cat-edit").click(); await pg.wait_for_timeout(300)
         await pg.locator("[role=dialog] form button", has_text="생활").first.click(); await pg.locator("[role=dialog] button[type=submit]").last.click(); await pg.wait_for_timeout(800)
+        await ok_edit(pg)
         c = await pg.evaluate(cfgq)
         log("고치기로 생활 묶음에 돌려놓기 (묶음 순서는 그대로)", "livingReserve" not in c.get("overrides",{}) and (c.get("groupOrder") or [None])[0]=="EXTRA", f"{c.get('overrides')} {c.get('groupOrder')}")
         await closeall()

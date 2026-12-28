@@ -11,6 +11,12 @@ def log(name, ok, info=""):
 FIND = "(q)=>{const S=window.__store;const e=[...(S.entries?S.entries():Object.entries(S))].filter(([k,v])=>k.includes('/transactions/')&&v.items===q);return e.map(([k,v])=>v)}"
 ITEM = "디너 뷔페"
 
+async def ok_edit(pg):
+    """✏️ v3.2.179: 수정 확인 창이 뜨면 '수정하기'"""
+    await pg.wait_for_timeout(250)
+    b = pg.locator("[role=alertdialog] button", has_text="수정하기")
+    if await b.count(): await b.click(); await pg.wait_for_timeout(800)
+
 async def run(width, scheme):
     async with async_playwright() as p:
         b = await p.chromium.launch(**LAUNCH)
@@ -25,7 +31,7 @@ async def run(width, scheme):
         sw = pg.locator(".discount-switch"); line = pg.locator(".discount-line"); full = pg.locator("#expenseListPrice")
         company = pg.locator(".company-switch"); gift = pg.locator(".gift-switch")
         async def shot(n): await pg.screenshot(path=os.path.join(OUT, f"{width}-{scheme}_discount_{n}.png"))
-        async def save(): await pg.locator("button[type=submit][form=expenseForm]").click(); await pg.wait_for_timeout(900)
+        async def save(): await pg.locator("button[type=submit][form=expenseForm]").click(); await pg.wait_for_timeout(900); await ok_edit(pg)
         async def open_row(): await pg.locator(".tx-row", has_text=ITEM).first.click(); await pg.wait_for_timeout(500)
         async def one(): return await pg.evaluate(FIND, ITEM)
         try:

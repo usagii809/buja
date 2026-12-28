@@ -9,6 +9,12 @@ bad = []
 def log(name, ok, info=""):
     print("✅" if ok else "❌", name, info, flush=True)
     if not ok: bad.append(name)
+async def ok_edit(pg):
+    """✏️ v3.2.179: 수정 확인 창이 뜨면 '수정하기'"""
+    await pg.wait_for_timeout(250)
+    b = pg.locator("[role=alertdialog] button", has_text="수정하기")
+    if await b.count(): await b.click(); await pg.wait_for_timeout(800)
+
 async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch(**LAUNCH)
@@ -33,6 +39,7 @@ async def main():
             await pg.get_by_role("button", name="되돌리기").click(); await go(300)
             log(f"[{w}] 되돌리기", await val("foodDining") == before, await val("foodDining"))
             await btn.click(); await go(300); await pg.locator("button[form=budgetForm]").click(); await go(1500)
+            await ok_edit(pg)
             s = await pg.evaluate("()=>window.__store.get('ledgers/shared_household/config/defaultBudget').foodDining"); log(f"[{w}] 저장하면 반영", s == 200000, str(s))
             await ctx.close()
         await b.close()

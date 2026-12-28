@@ -10,6 +10,12 @@ def log(name, ok, info=""):
     results.append((name, ok, info)); print(("✅" if ok else "❌"), name, info, flush=True)
 won = lambda s: int(re.sub(r"[^0-9]", "", s) or 0)
 
+async def ok_edit(pg):
+    """✏️ v3.2.179: 수정 확인 창이 뜨면 '수정하기'"""
+    await pg.wait_for_timeout(250)
+    b = pg.locator("[role=alertdialog] button", has_text="수정하기")
+    if await b.count(): await b.click(); await pg.wait_for_timeout(800)
+
 async def run(width, scheme):
     async with async_playwright() as p:
         b = await p.chromium.launch(**LAUNCH)
@@ -45,6 +51,7 @@ async def run(width, scheme):
             await pg.locator("[data-who=경은]").click()
             await pg.screenshot(path=os.path.join(OUT, f"{tag}_inflow_form.png"))
             await pg.locator("button[type=submit][form=inflowForm]").click(); await pg.wait_for_timeout(900)
+            await ok_edit(pg)
             log(f"[{tag}] 기록하고 창 닫힘", await dlg.count() == 0)
             line = pg.locator(".inflow-line")
             txt = await line.inner_text() if await line.count() else ""
@@ -73,6 +80,7 @@ async def run(width, scheme):
             await dlg.get_by_role("button", name="금액 비우기").click(); await pg.wait_for_timeout(150)
             await pg.fill("#inflowAmount", "300000"); await pg.locator("[data-who=태형]").click()
             await pg.locator("button[type=submit][form=inflowForm]").click(); await pg.wait_for_timeout(900)
+            await ok_edit(pg)
             # 고치고 나면 목록으로 돌아와요 (‹ 뒤로)
             back_list = await pg.locator(".inflow-row").count() == 1
             row = await pg.locator(".inflow-row").first.inner_text() if back_list else ""
@@ -117,6 +125,7 @@ async def run(width, scheme):
             y, m = int(cur[:4]), int(cur[5:7]); pm = (y if m > 1 else y - 1, m - 1 if m > 1 else 12)
             await pg.fill("#inflowDate", f"{pm[0]}-{pm[1]:02d}-25"); await pg.fill("#inflowAmount", "100000")
             await pg.locator("button[type=submit][form=inflowForm]").click(); await pg.wait_for_timeout(1000)
+            await ok_edit(pg)
             title = await pg.locator("body").inner_text()
             log(f"[{tag}] 지난달 날짜 → 그 달로 이동", f"{pm[1]}월 부가 수입" in title)
             # 💵 상대에게 알림 · 같이 보기 (v3.2.151)

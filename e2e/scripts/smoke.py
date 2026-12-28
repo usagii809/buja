@@ -109,7 +109,10 @@ async def run(width, scheme):
             await pg.wait_for_function("()=>{const e=document.querySelector('#expenseAmount'); return e && e.value.replace(/[^0-9]/g,'')==='15000'}")
             await pg.locator("#expenseAmount").click(); await pg.wait_for_timeout(120)
             await pg.keyboard.press("Control+A"); await pg.keyboard.type("16000")
-            await pg.locator("button[type=submit][form=expenseForm]").click(); await pg.wait_for_timeout(700)
+            await pg.locator("button[type=submit][form=expenseForm]").click(); await pg.wait_for_timeout(500)
+            ask = await pg.locator("[role=alertdialog]").inner_text()
+            if "15,000원 → 16,000원" not in ask: return "수정 확인 창: " + ask[:80]
+            await pg.locator("[role=alertdialog] button", has_text="수정하기").click(); await pg.wait_for_timeout(700)
             t = await pg.locator(".tx-row", has_text="스모크카페").first.inner_text()
             return ("16,000" in t and "016,000" not in t) or t[:80]
         await step(f"[{tag}] 기록 수정", edit())

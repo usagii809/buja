@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { changeText, editConfirm } from "../../lib/changes";
 import { addGoal, deleteGoal, moveGoalMoney, updateGoal, userMessage } from "../../data/db";
 import { formatKRW, formatShort } from "../../lib/format";
 import type { Goal } from "../../lib/types";
@@ -130,6 +131,16 @@ function EditView({ goal, onClose, onDone }: { goal: Goal | null; onClose: () =>
     const n = name.trim();
     if (!n) { toast("목표 이름을 적어주세요"); return; }
     if (target <= 0) { toast("목표 금액을 입력해 주세요"); return; }
+    if (goal) {
+      const changes = changeText([
+        ["이름", goal.name, n],
+        ["그림", goal.emoji, emoji],
+        ["목표 금액", formatKRW(goal.target), formatKRW(target)],
+        ["모은 돈", formatKRW(savedAtOpen), formatKRW(saved)],
+        ["매달", formatKRW(goal.monthly || 0), formatKRW(monthly)]
+      ]);
+      if (changes && !(await confirm(editConfirm(changes)))) return;
+    }
     try {
       if (goal) { await updateGoal(goal.id, { name: n, emoji, target, saved, monthly }, saved - savedAtOpen); toast("목표를 수정했어요"); }
       else { await addGoal({ name: n, emoji, target, saved, monthly }); notify.goalNew({ name: n, emoji, target }); toast(`${emoji} ${n} 목표를 만들었어요. 같이 모아봐요!`); }

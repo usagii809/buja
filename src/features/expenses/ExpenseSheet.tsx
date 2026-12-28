@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from "react";
+import { changeText, editConfirm } from "../../lib/changes";
 import { quietNoSpendRecord } from "../noSpend/quiet";
 import { useRefundFamily } from "../../data/hooks";
 import { addExpense, addSplitExpense, deleteExpense, deleteExpenses, localFirst, restoreExpenses, updateExpense } from "../../data/db";
@@ -185,6 +186,7 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
       if (pick !== "unlink") return false;
       linkTo = null;
     }
+    let asked = false; // 다른 확인 창에서 이미 물어봤으면 수정 확인을 또 띄우지 않아요
     // 환불이 연결된 결제의 금액을 줄이면 → 환불과 함께 두 번 빠질 수 있어요
     if (tx && !refund && linkedTotal > 0 && mine < Math.abs(Number(tx.amount) || 0)) {
       const ok = await confirm({
@@ -194,6 +196,7 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
         danger: false
       });
       if (!ok) return false;
+      asked = true;
     }
     const input = {
       date, category, spender, amount: signed, memo: memo.trim(), items: items.trim(), company: isCompany, gift: isGift,
@@ -205,6 +208,24 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
       ...(refund && linkTo ? { refundOf: linkTo } : tx?.refundOf ? { refundOf: "" } : {})
     };
     const ym = date.slice(0, 7);
+    // ✏️ 수정은 바뀐 것만 보여주고 한 번 물어봐요
+    if (tx && !asked) {
+      const catName = (k: string) => CATEGORY_MAP[normalizeCategory(k)].short;
+      const day = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8))}`;
+      const kindOf = (c?: boolean, g?: boolean, s?: boolean, d?: boolean) => (c ? "회사 돈" : g ? "상품권" : s ? "자기계발비" : d ? "바우처" : "");
+      const changes = changeText([
+        ["금액", formatKRW(Math.abs(Number(tx.amount) || 0)), formatKRW(Math.abs(input.amount))],
+        ["날짜", day(tx.date), day(input.date)],
+        ["항목", catName(tx.category), catName(input.category)],
+        ["누가", normalizeSpender(tx.spender), normalizeSpender(input.spender)],
+        ["사용처", (tx.memo || "").trim(), input.memo],
+        ["품목", (tx.items || "").trim(), input.items],
+        ["구분", kindOf(tx.company, tx.gift, isSupported(tx), isDiscounted(tx)), kindOf(input.company, input.gift, supported, discounted)],
+        ["정가", isDiscounted(tx) && discounted ? formatKRW(Number(tx.listPrice)) : "", isDiscounted(tx) && discounted ? formatKRW(listPrice) : ""],
+        ["환불 연결", tx.refundOf ? "연결" : "", refund && linkTo ? "연결" : ""]
+      ]);
+      if (changes && !(await confirm(editConfirm(changes)))) return false;
+    }
     // 👯 같은 날 · 같은 금액 기록이 이미 있으면 (둘이 같은 지출을 두 번 적는 경우)
     if (!tx && !refund) {
       const dup = findDuplicate(history, date, amount) || (discounted ? findDuplicate(history, date, listPrice) : null);

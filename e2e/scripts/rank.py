@@ -112,7 +112,15 @@ async def run(width, scheme):
             log(f"[{tag}] 넘침 없음 · NaN 없음", w_over <= 1 and all(x <= 1 for x in out) and "NaN" not in body and "undefined" not in body, f"{w_over} {out}")
             await pg.locator(".rank-card").screenshot(path=os.path.join(OUT, f"{tag}_rank_card.png"))
 
+            # 🔔 v3.2.179: 창을 닫으면 상대에게 알림 · 올렸다 내려 제자리면 안 보내요
             await close_sheet()
+            pushes = lambda: pg.evaluate("(window.__pushes||[]).filter(p=>p.tag==='rank')")
+            before = len(await pushes())
+            await open_sheet(); await up.click(); await pg.wait_for_timeout(300); await pg.locator("[data-rank=groom] [data-step=down]").click(); await pg.wait_for_timeout(300); await close_sheet()
+            log(f"[{tag}] 제자리면 알림 없음", len(await pushes()) == before)
+            await open_sheet(); await wup.click(); await pg.wait_for_timeout(300); await close_sheet()
+            got = await pushes()
+            log(f"[{tag}] 등수 알림 한 번", len(got) == before + 1 and got[-1]["title"] == "🏆 태형 님이 내 등수를 올렸어요" and got[-1]["body"] == "주부 6단 → 주부 7단", str(got[-1:]))
             prof = await pg.locator(".profile-name").inner_text()
             log(f"[{tag}] 닫으면 프로필도 바뀐 값", prof == "태형 · 3등 신랑감", prof)
             await pg.locator(".profile-name").locator("xpath=../..").screenshot(path=os.path.join(OUT, f"{tag}_rank_profile.png"))

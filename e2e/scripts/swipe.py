@@ -19,6 +19,12 @@ SEED = """()=>{const S=window.__store,B='ledgers/shared_household/';
   S.set(B+'goals/g1',{name:'신혼여행',emoji:'✈️',target:3000000,saved:500000,history:[],createdAt:1});
   window.__fire();}"""
 
+async def ok_edit(pg):
+    """✏️ v3.2.179: 수정 확인 창이 뜨면 '수정하기'"""
+    await pg.wait_for_timeout(250)
+    b = pg.locator("[role=alertdialog] button", has_text="수정하기")
+    if await b.count(): await b.click(); await pg.wait_for_timeout(800)
+
 async def run(width, scheme, home_app=False):
     async with async_playwright() as p:
         b = await p.chromium.launch(**LAUNCH)
@@ -233,6 +239,7 @@ async def run(width, scheme, home_app=False):
             await swipe(5, W - 20, y=760); t2 = await title()
             await pg.locator("[role=dialog] button", has_text="수정").first.click(); await pg.wait_for_timeout(450)
             await pg.fill("#goalName", "여름여행"); await pg.locator("button[form=goalForm]").click(); await pg.wait_for_timeout(700)
+            await ok_edit(pg)
             n = await dialogs(); name = await pg.evaluate("window.__store.get('ledgers/shared_household/goals/g1').name")
             return (t1 == "목표 수정" and t0 == t2 and n == 0 and name == "여름여행") or f"{t0}|{t1}|{t2} n={n} {name}"
         await check("저축 목표 → 수정: 밀면 앞 창으로 · 저장하면 다 닫힘", goal)
