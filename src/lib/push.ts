@@ -174,7 +174,9 @@ export async function notifyPartner(msg: PushMessage) {
     await fetch(`${PUSH_WORKER_URL.replace(/\/$/, "")}/notify`, {
       method: "POST",
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-      body: JSON.stringify(msg)
+      body: JSON.stringify(msg),
+      // 앱을 내리는 순간 보내는 알림(🏆 등수)은 화면이 멈춰도 마저 보내요
+      keepalive: document.visibilityState === "hidden"
     });
   } catch (err) {
     console.warn("알림 보내기 참고:", err);

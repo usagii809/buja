@@ -102,7 +102,8 @@ const apply = (path, data, merge) => {
   store.set(path, cur);
   listeners.forEach(fire);
 };
-export const setDoc = async (r, d, o) => apply(r.path, d, o && o.merge);
+// window.__setDelays = [2000] 처럼 넣으면 다음 저장부터 차례로 그만큼 늦게 끝나요 (느린 인터넷 흉내 · confirm.py)
+export const setDoc = async (r, d, o) => { apply(r.path, d, o && o.merge); const ms = (window.__setDelays || []).shift(); if (ms) await sleep(ms); };
 export const updateDoc = async (r, d) => apply(r.path, d, true);
 export const addDoc = async (c, d) => apply(c.path + "/n" + (++auto), d, false);
 export const deleteDoc = async (r) => { const V = (window.__ver = window.__ver || new Map()); V.set(r.path, (V.get(r.path) || 0) + 1); store.delete(r.path); listeners.forEach(fire); };

@@ -70,7 +70,7 @@ e2e/scripts/         가짜 DB 화면 점검 스크립트 (스모크 · 기능 �
 .github/             파일 위치 확인(check-layout.mjs) · 배포(workflows/deploy.yml: 파일 위치 확인 → 테스트 → 빌드 → 배포) · 화면 점검(workflows/screen-check.yml)
 worker/              🔔 알림 서버 (Cloudflare Workers에 붙여넣는 파일 하나)
 design/              🎨 앱 아이콘 원본 (app-icon.svg · maskable · favicon · og-image 공유 미리보기) · PNG 만들기 (make-icons.sh → public/ 아이콘들)
-public/push-sw.js    🔔 알림 받기 · 누르면 같이 보기 열기 (서비스 워커)
+public/push-sw.js    🔔 알림 받기 · 누르면 같이 보기 · 보고서 · 우리 등수 열기 (서비스 워커)
 ```
 
 - **새 기능**은 `src/features/`에 폴더를 하나 만들고 `App.tsx`에 붙이면 돼요.

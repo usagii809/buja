@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from "react";
-import { changeText, editConfirm } from "../../lib/changes";
+import { changeText, dayChange, editConfirm } from "../../lib/changes";
 import { quietNoSpendRecord } from "../noSpend/quiet";
 import { useRefundFamily } from "../../data/hooks";
 import { addExpense, addSplitExpense, deleteExpense, deleteExpenses, localFirst, restoreExpenses, updateExpense } from "../../data/db";
@@ -211,18 +211,17 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
     // ✏️ 수정은 바뀐 것만 보여주고 한 번 물어봐요
     if (tx && !asked) {
       const catName = (k: string) => CATEGORY_MAP[normalizeCategory(k)].short;
-      const day = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8))}`;
       const kindOf = (c?: boolean, g?: boolean, s?: boolean, d?: boolean) => (c ? "회사 돈" : g ? "상품권" : s ? "자기계발비" : d ? "바우처" : "");
       const changes = changeText([
         ["금액", formatKRW(Math.abs(Number(tx.amount) || 0)), formatKRW(Math.abs(input.amount))],
-        ["날짜", day(tx.date), day(input.date)],
+        dayChange("날짜", tx.date || "", input.date),
         ["항목", catName(tx.category), catName(input.category)],
         ["누가", normalizeSpender(tx.spender), normalizeSpender(input.spender)],
         ["사용처", (tx.memo || "").trim(), input.memo],
         ["품목", (tx.items || "").trim(), input.items],
         ["구분", kindOf(tx.company, tx.gift, isSupported(tx), isDiscounted(tx)), kindOf(input.company, input.gift, supported, discounted)],
         ["정가", isDiscounted(tx) && discounted ? formatKRW(Number(tx.listPrice)) : "", isDiscounted(tx) && discounted ? formatKRW(listPrice) : ""],
-        ["환불 연결", tx.refundOf ? "연결" : "", refund && linkTo ? "연결" : ""]
+        (tx.refundOf || "") !== ((refund && linkTo) || "") && `환불 연결 ${!(refund && linkTo) ? "끊기" : tx.refundOf ? "다른 결제로" : "추가"}`
       ]);
       if (changes && !(await confirm(editConfirm(changes)))) return false;
     }

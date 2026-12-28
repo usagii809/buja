@@ -12,11 +12,12 @@ self.addEventListener("push", (event) => {
       renotify: true,
       icon: "icon-192.png",
       badge: "icon-192.png",
-      data: { url: data.url || "./?feed=1" }
+      // 🏆 등수 알림은 '우리 등수' 창으로 (Worker는 늘 ?feed=1을 보내서 여기서 tag로 갈라요)
+      data: { url: tag === "rank" ? "./?ranks=1" : data.url || "./?feed=1" }
     });
     // 앱을 보고 있으면 앱 안에서 아래에 살짝 보여주니까, 폰 알림은 바로 치워요
-    // (📮 보고서는 앱 안에서 따로 안 보여주니까 그대로 둬요)
-    if (data.kind === "report") return;
+    // (📮 보고서 · 🏆 등수는 앱 안에서 따로 안 보여주니까 그대로 둬요)
+    if (data.kind === "report" || tag === "rank") return;
     const wins = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
     if (wins.some((w) => w.visibilityState === "visible")) {
       const shown = await self.registration.getNotifications({ tag });
@@ -25,7 +26,7 @@ self.addEventListener("push", (event) => {
   })());
 });
 
-// 알림을 누르면 앱을 열고 같이 보기로 (📮 보고서 알림이면 그 보고서로)
+// 알림을 누르면 앱을 열고 같이 보기로 (📮 보고서 알림이면 그 보고서로 · 🏆 등수 알림이면 우리 등수로)
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const target = new URL((event.notification.data && event.notification.data.url) || "./?feed=1", self.registration.scope).href;
@@ -34,8 +35,9 @@ self.addEventListener("notificationclick", (event) => {
     const win = wins.find((w) => w.url.startsWith(self.registration.scope));
     if (win) {
       await win.focus();
-      const report = new URL(target).searchParams.get("report");
-      win.postMessage(report ? { type: "buja-open-report", report } : { type: "buja-open-feed" });
+      const params = new URL(target).searchParams;
+      const report = params.get("report");
+      win.postMessage(report ? { type: "buja-open-report", report } : { type: params.has("ranks") ? "buja-open-ranks" : "buja-open-feed" });
       return;
     }
     await self.clients.openWindow(target);

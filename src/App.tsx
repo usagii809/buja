@@ -47,6 +47,7 @@ import { useBriefs } from "./app/useBriefs";
 import { lastWeekKey } from "./features/brief/calc";
 import { useAppUpdate } from "./app/useAppUpdate";
 import { useFeedInbox } from "./app/useFeedInbox";
+import { useRankLink } from "./app/useRankLink";
 import { useNoSpendRecord } from "./app/useNoSpendRecord";
 import { AppHeader } from "./app/AppHeader";
 import { MonthSkeleton, TopProgress } from "./ui/Loading";
@@ -245,6 +246,8 @@ function Dashboard({ user }: { user: User }) {
   const summary = useMemo(() => computeSummary(month.budget, txs, period, recMonth.pending, inflowSum), [month.budget, txs, period, recMonth.pending, inflowSum, cv]);
   // 📮 주간 · 월간 보고서 (알림 문구를 미리 올려두고 · 알림을 눌러 들어오면 열어요)
   const briefs = useBriefs({ shared, defaultBudget: month.defaultBudget, now, today, offline, setSheet });
+  // 🏆 등수 알림을 눌러 들어오면 우리 등수 창으로
+  useRankLink(shared.ranksLoaded, useCallback(() => setSheet({ type: "ranks" }), [setSheet]));
   /** 보고 있는 달에 기록하면: 이 금액으로 항목 예산 80% · 100%를 처음 넘는지 */
   const budgetAlertFor = useCallback((category: CategoryKey, date: string, added: number) =>
     date.slice(0, 7) === ym ? alertFor(month.budget, summary.usage, category, added) : null, [ym, month.budget, summary]);

@@ -19,6 +19,13 @@ export const PATCH_KIND_LABEL: Record<PatchKind, string> = { add: "추가", chan
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.2.180", date: "2026-12-28",
+    items: [
+      { kind: "change", text: "카테고리의 이모지 · 색을 지우거나 정기 결제를 옮길 때, 날짜의 연도만 바꿀 때도 물어봐요" },
+      { kind: "change", text: "우리 등수 알림을 누르면 우리 등수가 바로 열려요. 인터넷이 느리면 알림이 빠지던 것도 고쳤어요" }
+    ]
+  },
+  {
     version: "3.2.179", date: "2026-12-28",
     items: [
       { kind: "change", text: "기록 · 예산 · 목표 · 정기 결제 · 카테고리를 수정하거나 프로필 사진을 바꾸고 지울 때 한 번 물어봐요" },

@@ -1,6 +1,6 @@
 // 💵 들어온 돈 기록 · 수정 · 목록 (보너스 · 성과급 · v3.2.123 · 12/20 태형)
 // 새로 적을 땐 지출 기록 창 위 '지출 기록 | 환불 기록 | 들어온 돈' 탭에서, 고칠 땐 가용 예산 카드의 '들어온 돈' 줄 → 목록에서
-import { changeText, editConfirm } from "../../lib/changes";
+import { changeText, dayChange, editConfirm } from "../../lib/changes";
 import { useState, type ReactNode } from "react";
 import { addInflow, deleteInflow, localFirst, restoreInflow, updateInflow } from "../../data/db";
 import { defaultDateForMonth } from "../../lib/dates";
@@ -43,7 +43,7 @@ export function useInflowForm({ item, viewedYm, uid, myName, onMovedMonth, onClo
     if (item) {
       const changes = changeText([
         ["금액", formatKRW(Number(item.amount) || 0), formatKRW(amount)],
-        ["날짜", item.date, date],
+        dayChange("날짜", item.date || "", date),
         ["누가", normalizeInflowPerson(item.who), who],
         ["메모", (item.memo || "").trim(), input.memo]
       ]);

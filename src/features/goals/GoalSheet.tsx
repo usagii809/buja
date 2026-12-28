@@ -134,7 +134,7 @@ function EditView({ goal, onClose, onDone }: { goal: Goal | null; onClose: () =>
     if (goal) {
       const changes = changeText([
         ["이름", goal.name, n],
-        ["그림", goal.emoji, emoji],
+        ["이모지", goal.emoji, emoji],
         ["목표 금액", formatKRW(goal.target), formatKRW(target)],
         ["모은 돈", formatKRW(savedAtOpen), formatKRW(saved)],
         ["매달", formatKRW(goal.monthly || 0), formatKRW(monthly)]

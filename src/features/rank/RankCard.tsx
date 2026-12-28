@@ -79,10 +79,12 @@ function RankBody({ ranks, loaded, today }: Props) {
     const next = stepRank(w, cur, dir);
     if (next === cur) return;
     setOpt((o) => ({ ...o, [w]: next }));
+    remember(w, cur, next); // 누른 순서대로 (저장이 끝난 순서로 적으면 느린 인터넷에서 전 · 후가 뒤섞여 알림이 안 갔어요 · v3.2.180)
     try {
       await localFirst(saveRank(w, today, next));
-      remember(w, cur, next);
     } catch (err) {
+      const c = changed.current[w];
+      if (c && c.after === next) c.after = cur;
       console.error("등수 저장 오류:", err);
       setOpt((o) => { const n = { ...o }; delete n[w]; return n; });
       toast("저장하지 못했어요. 다시 해주세요");

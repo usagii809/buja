@@ -61,6 +61,11 @@ jobs:
         run: |
           python3 e2e/scripts/updating.py 2>&1 | tee updating.log
           grep -q "ALL OK" updating.log
+      - name: confirm.py · ✏️ 수정 · 지우기 확인 창 · 🏆 등수 알림
+        if: ${{ !cancelled() }}
+        run: |
+          python3 e2e/scripts/confirm.py 2>&1 | tee confirm.log
+          grep -q "ALL OK" confirm.log
       - name: inflow.py · 💵 들어온 돈 기록 · 가용 예산 · 고치기 · 지우기
         if: ${{ !cancelled() }}
         run: |
