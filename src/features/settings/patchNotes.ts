@@ -19,6 +19,13 @@ export const PATCH_KIND_LABEL: Record<PatchKind, string> = { add: "추가", chan
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.2.181", date: "2026-12-28",
+    items: [
+      { kind: "change", text: "알림을 켜 두면 새 기기에서는 화면을 처음 누를 때 허락 창이 바로 떠요" },
+      { kind: "remove", text: "알림의 '이 기기에서도 받기' 버튼을 없앴어요" }
+    ]
+  },
+  {
     version: "3.2.180", date: "2026-12-28",
     items: [
       { kind: "change", text: "카테고리의 이모지 · 색을 지우거나 정기 결제를 옮길 때, 날짜의 연도만 바꿀 때도 물어봐요" },

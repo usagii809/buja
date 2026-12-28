@@ -19,7 +19,7 @@ import { useReveal } from "../../ui/reveal";
 import { Sheet } from "../../ui/Sheet";
 import { Segmented } from "../../ui/controls";
 import { setPref, usePref } from "../../lib/prefs";
-import { disableAllPush, disablePush, enablePush, isPushOn, myPushDevices, PUSH_KINDS, pushReady, pushSupport, setPushMute, type PushKind } from "../../lib/push";
+import { PUSH_DEVICE_EVENT, disableAllPush, disablePush, enablePush, isPushOn, myPushDevices, PUSH_KINDS, pushReady, pushSupport, setPushMute, type PushKind } from "../../lib/push";
 import { offlineBlocked } from "../../lib/online";
 
 function download(blob: Blob, filename: string) {
@@ -316,7 +316,7 @@ function VersionRow() {
 /**
  * 🔔 알림: 상대 소식(기록 · 반응 · 복권 · 쿠폰 · 저축) 알림 받기
  * 켜짐/꺼짐과 종류는 계정 하나로 → 폰 · 웹이 같아요.
- * 다만 알림 허락은 기기마다 한 번씩 받아야 해서, 켜져 있는데 이 기기가 아직이면 '이 기기에서도 받기' 버튼이 나와요.
+ * 다만 알림 허락은 기기마다 한 번씩 받아야 해서, 켜져 있는데 이 기기가 아직이면 화면을 처음 누를 때 허락 창이 떠요 (App의 askPushOnTap).
  */
 function NotifyRow({ uid }: { uid: string }) {
   const { toast } = useFeedback();
@@ -334,6 +334,11 @@ function NotifyRow({ uid }: { uid: string }) {
   };
   // 다른 기기에서 켜고 끄면(want가 바뀌면) 다시 확인
   useEffect(refresh, [uid, want]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 이 기기가 방금 등록됐으면 "○○(이 기기)에서 받아요"로
+  useEffect(() => {
+    window.addEventListener(PUSH_DEVICE_EVENT, refresh);
+    return () => window.removeEventListener(PUSH_DEVICE_EVENT, refresh);
+  }, [uid]); // eslint-disable-line react-hooks/exhaustive-deps
   const denied = support === "ok" && Notification.permission === "denied";
   const on = want === true || (want === undefined && !!here);
 
@@ -358,7 +363,7 @@ function NotifyRow({ uid }: { uid: string }) {
     } else {
       // 이 기기는 알림을 못 받아도 계정은 켜둘 수 있어요 (다른 기기에서 받게)
       setPref("pushOn", true); revealRow();
-      toast("🔔 알림을 켰어요. 알림을 받을 수 있는 기기에서 '이 기기에서도 받기'를 눌러주세요");
+      toast("🔔 알림을 켰어요. 다른 기기는 앱을 열고 화면을 누르면 허락 창이 떠요");
     }
   });
   const flip = (k: PushKind) => {
@@ -374,7 +379,6 @@ function NotifyRow({ uid }: { uid: string }) {
     : support === "unsupported" ? `켜져 있어요 · 이 브라우저는 알림을 못 받아요${where ? ` · ${where}` : ""}`
     : denied ? "켜져 있어요 · 이 기기는 알림이 막혀 있어요 (기기 설정 → 알림에서 '부자 가계부' 켜기)"
     : where;
-  const needHere = on && here === false && support === "ok" && !denied;
 
   return (
     <div ref={row} id="notifyRow" className="px-4 py-2 rounded-2xl bg-toss-bg">
@@ -390,12 +394,6 @@ function NotifyRow({ uid }: { uid: string }) {
           </button>
         )}
       </div>
-      {needHere && (
-        <button type="button" id="pushHereBtn" onClick={() => run(turnOnHere)} disabled={busy}
-          className="mt-2.5 mb-1.5 w-full py-2.5 rounded-xl bg-toss-blue text-white text-sm font-bold active:scale-[0.99] transition">
-          📲 이 기기에서도 받기
-        </button>
-      )}
       {on && (
         <div className="flex flex-wrap gap-1.5 mt-2.5 pb-1.5">
           {PUSH_KINDS.map(([k, label]) => {

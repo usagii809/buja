@@ -126,6 +126,11 @@ jobs:
         run: |
           python3 e2e/scripts/rank.py 2>&1 | tee rank.log
           ! grep -q "❌" rank.log
+      - name: push_ask.py · 🔔 새 기기는 화면을 처음 누를 때 허락 창 한 번
+        if: ${{ !cancelled() }}
+        run: |
+          python3 e2e/scripts/push_ask.py 2>&1 | tee push_ask.log
+          grep -q "ALL OK" push_ask.log
       - name: coupon_alert.py · 🎫 상대가 쓴 쿠폰 알림 창
         if: ${{ !cancelled() }}
         run: |

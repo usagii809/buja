@@ -190,13 +190,13 @@ async def main(width=390):
         log("? 는 계산 방법 (창 안 열림)", await pg.locator("[role=dialog]").count()==0 and await pg.get_by_text("이렇게 계산해요").count()==1)
         await pg.get_by_role("button", name="계산 방법").first.click(); await pg.wait_for_timeout(300)
 
-        # 🔔 알림 켜짐은 계정 하나로: 다른 기기에서 켜면 이 기기도 켜짐 + '이 기기에서도 받기'
+        # 🔔 알림 켜짐은 계정 하나로: 다른 기기에서 켜면 이 기기도 켜짐 (버튼 없음 · 허락 창은 push_ask.py)
         await pg.evaluate("()=>{const S=window.__store,k='ledgers/shared_household/profiles/u1',v=S.get(k);S.set(k,{...v,prefs:{...(v.prefs||{}),pushOn:true}});window.__fire();}")
         await pg.wait_for_timeout(400)
         await tab("me"); await pg.wait_for_timeout(300)
         sw = pg.locator("#notifyRow [role=switch]")
         if await sw.count():
-            log("다른 기기에서 켠 알림 → 여기도 켜짐 · 이 기기에서도 받기", await sw.get_attribute("aria-checked")=="true" and await pg.locator("#pushHereBtn").count()==1)
+            log("다른 기기에서 켠 알림 → 여기도 켜짐 · 버튼 없음", await sw.get_attribute("aria-checked")=="true" and await pg.locator("#pushHereBtn").count()==0)
             await sw.click(); await pg.wait_for_timeout(600)
             v = await pg.evaluate("()=>window.__store.get('ledgers/shared_household/profiles/u1').prefs.pushOn")
             log("여기서 끄면 계정도 꺼짐", v is False and await sw.get_attribute("aria-checked")=="false", str(v))

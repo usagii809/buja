@@ -92,7 +92,7 @@ async def main():
         # 긴 알림
         for w in (320, 390, 430):
             ctx, pg = await fresh(b, t(2026, 12, 24, 10), "", w)
-            r = await pg.evaluate("()=>{const m=document.querySelector('.toast-msg');m.textContent=\"🔔 알림을 켰어요. 알림을 받을 수 있는 기기에서 '이 기기에서도 받기'를 눌러주세요\";const r=m.parentElement.getBoundingClientRect();return [Math.round(r.left),Math.round(r.right)]}")
+            r = await pg.evaluate("()=>{const m=document.querySelector('.toast-msg');m.textContent=\"🔔 알림을 켰어요. 다른 기기는 앱을 열고 화면을 누르면 허락 창이 떠요\";const r=m.parentElement.getBoundingClientRect();return [Math.round(r.left),Math.round(r.right)]}")
             log(f"긴 알림이 화면 안에 ({w}px)", r[0] >= 0 and r[1] <= w, str(r))
             await pg.evaluate("()=>document.querySelector('.toast-msg').closest('[aria-live]').classList.replace('opacity-0','opacity-100')"); await pg.wait_for_timeout(200)
             await pg.screenshot(path=os.path.join(OUT, f"toast_{w}.png"))

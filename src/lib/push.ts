@@ -25,6 +25,8 @@ export interface PushMessage {
 }
 
 const SUB_ID_KEY = "pushSubId";
+/** 이 기기가 새로 등록됐을 때 (설정의 "○○에서 받아요"를 다시 읽어요) */
+export const PUSH_DEVICE_EVENT = "buja-push-device";
 const store = {
   get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } },
   set: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* 저장 못 해도 괜찮아요 */ } },
@@ -94,6 +96,7 @@ export async function enablePush(uid: string, mute: PushKind[] = (getPrefs().pus
     const id = await subId(sub.endpoint);
     await setDoc(refs.pushSub(id), { uid, endpoint: sub.endpoint, p256dh: j.keys?.p256dh || "", auth: j.keys?.auth || "", device: deviceName(), mute, createdAt: Date.now() });
     store.set(SUB_ID_KEY, id);
+    window.dispatchEvent(new Event(PUSH_DEVICE_EVENT));
     resendBriefs();
     return "on";
   } catch (err) {
@@ -116,7 +119,7 @@ export async function disablePush() {
 /**
  * 🔔 알림 켜짐/꺼짐은 계정 하나로 (prefs.pushOn) → 폰 · 웹이 같아요
  * 이 기기를 계정 설정에 맞춰요. 앱을 열 때와 다른 기기에서 바꿨을 때 불러요.
- * - 켜짐인데 이 기기가 아직 안 받고 있으면: 이미 허락한 기기면 조용히 등록 (허락 창은 버튼을 눌러야만 떠서 여기선 안 띄워요)
+ * - 켜짐인데 이 기기가 아직 안 받고 있으면: 이미 허락한 기기면 조용히 등록 (아직 안 물어본 기기는 askPushOnTap이 화면을 처음 누를 때 물어봐요)
  * - 꺼짐이면: 이 기기 등록을 지워요
  * - 아직 정한 적 없으면(예전 버전): 이 기기가 받고 있으면 켜짐으로 저장
  */
@@ -126,6 +129,25 @@ export async function syncPushDevice(uid: string, want: boolean | undefined, sav
   if (want === undefined) { if (here) save(true); return; }
   if (want && !here && Notification.permission === "granted") await enablePush(uid);
   if (!want && here) await disablePush();
+}
+
+/**
+ * 계정은 켜짐인데 이 기기에 아직 안 물어봤으면, 화면을 처음 누를 때 허락 창을 띄워요 (v3.2.181)
+ * 아이폰 · 브라우저는 손으로 누른 순간에만 허락 창을 띄워줘서 '여는 즉시'는 안 돼요.
+ * 앱을 연 동안 한 번만 물어보고, 허락/거절을 정한 기기엔 다시 안 물어봐요. 반환: 그만 기다리기
+ */
+export function askPushOnTap(uid: string, done: (r: "on" | "denied" | "error") => void): () => void {
+  if (!pushReady() || pushSupport() !== "ok" || Notification.permission !== "default") return () => {};
+  const stop = () => document.removeEventListener("click", onTap, true);
+  const onTap = (e: MouseEvent) => {
+    // 알림 칸(켜기/끄기 · 종류)을 누를 땐 그 일만 해요 · 오프라인이면 등록을 못 하니 다음에
+    if (!e.isTrusted || !navigator.onLine || (e.target as Element | null)?.closest?.("#notifyRow")) return;
+    stop();
+    if (Notification.permission !== "default") return;
+    void enablePush(uid).then(done);
+  };
+  document.addEventListener("click", onTap, true);
+  return stop;
 }
 
 /** 내 모든 기기 알림 끄기 (계정에서 끄면 다른 기기 등록도 같이 지워요) */

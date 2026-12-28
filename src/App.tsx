@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { markCouponSeen, migrateBudgetsV29, pinMonthBudget, runRecurring, saveProfile } from "./data/db";
 import { useAuthUser, useCoupons, useInflows, useLottery, useMonthData, useNow, useRecentMonths, useSettlement, useSharedData } from "./data/hooks";
 import { inflowTotal } from "./features/inflow/calc";
-import { setPushSender, syncPushDevice } from "./lib/push";
+import { askPushOnTap, setPushSender, syncPushDevice } from "./lib/push";
 import { isOffline, offlineBlocked, reportFromCache, setOfflineToaster, useOffline } from "./lib/online";
 import { getPrefs, setPref, syncPrefs } from "./lib/prefs";
 import { Splash } from "./ui/Splash";
@@ -218,6 +218,14 @@ function Dashboard({ user }: { user: User }) {
     if (pushWant === null) return;
     syncPushDevice(user.uid, pushWant, (on) => setPref("pushOn", on)).catch((err) => console.warn("알림 맞추기 참고:", err));
   }, [pushWant, user.uid]);
+  // 켜져 있는데 이 기기는 아직 안 물어봤으면, 화면을 처음 누를 때 허락 창 (설정에 버튼을 따로 두지 않아요 · v3.2.181)
+  useEffect(() => {
+    if (pushWant !== true) return;
+    return askPushOnTap(user.uid, (r) => {
+      if (r === "on") toast("🔔 이제 이 기기에서도 알림을 받아요");
+      else if (r === "error") toast("알림을 켜지 못했어요. 앱을 다시 열면 한 번 더 해볼게요");
+    });
+  }, [pushWant, user.uid, toast]);
 
   // 알림 문구에 들어갈 내 이름
   useEffect(() => { setPushSender(me?.name); }, [me?.name]);
