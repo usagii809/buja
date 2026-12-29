@@ -104,7 +104,7 @@ export function useInflowForm({ item, viewedYm, uid, myName, onMovedMonth, onClo
           <label htmlFor="inflowAmount" className="text-sm font-medium text-toss-sub">얼마 들어왔나요?</label>
           <button type="button" onClick={() => setAmount(0)} aria-label="금액 비우기" className="text-xs font-semibold text-toss-sub hover:text-toss-text">금액 비우기</button>
         </div>
-        <CalcMoneyInput id="inflowAmount" value={amount} onChange={setAmount} />
+        <CalcMoneyInput id="inflowAmount" value={amount} onChange={setAmount} endOnDone={!item} />
         <QuickAddChips amounts={[[100000, "+10만"], [500000, "+50만"], [1000000, "+100만"]]} onAdd={(n) => setAmount((a) => a + n)} />
       </div>
       <div>

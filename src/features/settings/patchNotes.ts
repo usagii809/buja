@@ -19,6 +19,12 @@ export const PATCH_KIND_LABEL: Record<PatchKind, string> = { add: "추가", chan
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.2.182", date: "2026-12-29",
+    items: [
+      { kind: "add", text: "새 기록에서 금액을 적고 키보드의 ✓를 누르면 아래까지 바로 내려가요" }
+    ]
+  },
+  {
     version: "3.2.181", date: "2026-12-28",
     items: [
       { kind: "change", text: "알림을 켜 두면 새 기기에서는 화면을 처음 누를 때 허락 창이 바로 떠요" },

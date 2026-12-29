@@ -567,7 +567,7 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
             <label htmlFor="expenseAmount" className="text-sm font-medium text-toss-sub">{refund ? "얼마 돌려받았나요?" : "얼마 썼나요?"}</label>
             <button type="button" onClick={() => setAmount(0)} aria-label="금액 비우기" className="text-xs font-semibold text-toss-sub hover:text-toss-text">금액 비우기</button>
           </div>
-          <CalcMoneyInput id="expenseAmount" value={amount} onChange={setAmount} />
+          <CalcMoneyInput id="expenseAmount" value={amount} onChange={setAmount} endOnDone={!tx} />
           {supported && amount > 0 && (
             <p ref={shareLine} className="support-line mt-2 text-sm text-toss-sub num">내 부담 <b className="text-violet-600">{formatKRW(mine)}</b> · 회사 {formatKRW(amount - mine)}{overLimit && <span className="font-semibold text-amber-700"> ({Number(date.slice(5, 7))}월 한도까지)</span>}</p>
           )}

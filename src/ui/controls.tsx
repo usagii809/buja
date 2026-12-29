@@ -1,7 +1,7 @@
 import { forwardRef, useEffect, useLayoutEffect, useRef, useState, type InputHTMLAttributes } from "react";
 import { evalAmount, formatExpr, hasOperator } from "../lib/calcExpr";
 import { formatAmountInput, parseAmount } from "../lib/format";
-import { useReveal } from "./reveal";
+import { toEndOnKeyboardDone, useReveal } from "./reveal";
 
 type MoneyInputProps = Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange"> & {
   value: number;
@@ -103,7 +103,11 @@ export const primaryButton = "flex-1 py-3.5 rounded-2xl bg-toss-blue hover:bg-to
  * 계산되는 큰 금액 칸: 12000+3500, 48000÷2 처럼 식을 넣으면 계산해서 금액으로 써요.
  * 숫자 키패드엔 + 가 없어서 아래 ＋ − × ÷ 버튼으로 넣어요.
  */
-export function CalcMoneyInput({ id, value, onChange }: { id?: string; value: number; onChange: (v: number) => void }) {
+export function CalcMoneyInput({ id, value, onChange, endOnDone = false }: {
+  id?: string; value: number; onChange: (v: number) => void;
+  /** 금액을 적고 키보드의 ✓를 누르면 창 맨 아래로 (새 기록만) */
+  endOnDone?: boolean;
+}) {
   const [expr, setExpr] = useState(value ? String(value) : "");
   const emitted = useRef(value);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -139,6 +143,7 @@ export function CalcMoneyInput({ id, value, onChange }: { id?: string; value: nu
       <div className="relative">
         <input ref={inputRef} id={id} type="text" inputMode="numeric" autoComplete="off" placeholder="0"
           onFocus={toEnd} onClick={toEnd}
+          onBlur={(e) => { if (endOnDone && value > 0) toEndOnKeyboardDone(e.currentTarget, e.relatedTarget); }}
           value={isExpr ? formatExpr(expr) : formatAmountInput(value)}
           onChange={(e) => update(e.target.value)}
           className="w-full bg-toss-bg text-toss-text text-2xl font-bold num rounded-xl pl-4 pr-10 py-3 outline-none focus:ring-2 focus:ring-toss-blue" />

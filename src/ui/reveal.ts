@@ -175,8 +175,33 @@ export function toTop(s: HTMLElement) {
   s.scrollTop = 0;
 }
 
+// ── 금액 칸에서 키보드의 ✓(완료)를 누르면 창 맨 아래로 (v3.2.182 · 12/29 태형) ──
+// 아이폰은 ✓를 눌렀다고 따로 알려주지 않아요: '화면은 안 건드렸는데 입력 칸을 벗어났다'로 알아내요
+let touched = -Infinity;
+function watchTouch() {
+  const mark = () => { touched = performance.now(); };
+  for (const type of ["pointerdown", "pointerup", "touchstart", "touchend"]) document.addEventListener(type, mark, { capture: true, passive: true });
+}
+
+/** 금액 칸의 onBlur에서: 다른 걸 눌러서 벗어난 게 아니면, 키보드가 내려간 뒤 창 맨 아래로 */
+export function toEndOnKeyboardDone(input: HTMLElement, next: EventTarget | null) {
+  const left = performance.now();
+  if (next || left - touched < 500) return;
+  const wait = () => {
+    // 그새 화면을 건드렸거나, 다시 입력 칸을 잡았거나, 창이 닫혔거나, 앱을 벗어났으면 그만
+    if (touched > left || document.activeElement === input || !input.isConnected || document.visibilityState !== "visible") return;
+    const past = performance.now() - left;
+    if (past < 100 || (keyboardHeight() && past < 700)) { requestAnimationFrame(wait); return; }
+    const s = scrollerOf(input);
+    setRoom(s, 0);
+    glide(s, s.scrollHeight - s.clientHeight);
+  };
+  requestAnimationFrame(wait);
+}
+
 /** 앱을 켤 때 한 번: 키보드가 가린 높이를 --kb로 (아래에 뜨는 알림이 키보드 위로 올라와요) */
 export function watchKeyboard() {
+  watchTouch();
   const vv = window.visualViewport;
   if (!vv) return;
   const update = () => {
