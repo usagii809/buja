@@ -183,38 +183,66 @@ function watchTouch() {
   for (const type of ["pointerdown", "pointerup", "touchstart", "touchend"]) document.addEventListener(type, mark, { capture: true, passive: true });
 }
 
-/** empty = 아래의 안 적은 칸으로 (data-optional은 건너뜀) · each = 바로 다음 칸으로 (예산처럼 빈칸도 뜻이 있는 창) */
+/** empty = 아래의 안 적은 칸을 화면 위쪽으로 (data-optional은 건너뜀) · each = 바로 다음 칸으로 (예산처럼 빈칸도 뜻이 있는 창) */
 export type NextOnDone = "empty" | "each";
 
 /** 글자를 치는 칸만 (날짜 · 고르기 · 체크 · 검색 빼고) */
 const isTyped = (el: EventTarget): el is HTMLInputElement => el instanceof HTMLInputElement && el.type === "text";
 
-/** 다음에 보여줄 칸 (없으면 null = 맨 아래로) */
-function nextField(s: HTMLElement, input: HTMLInputElement, mode: NextOnDone): HTMLElement | null {
-  const after = [...s.querySelectorAll<HTMLInputElement | HTMLSelectElement>("input[type=text], input:not([type]), select")]
+type Field = HTMLInputElement | HTMLSelectElement;
+const isOptional = (el: HTMLElement) => "optional" in el.dataset;
+const blockOf = (el: HTMLElement) => el.closest<HTMLElement>("[data-field]") ?? el;
+/** 칸의 맨 위: 이름표가 있으면 이름표부터 */
+const headOf = (el: Field) => (el.closest("[data-field=box]") ?? el.labels?.[0] ?? blockOf(el)) as HTMLElement;
+
+/** 다음 칸으로 움직이기 (empty = 이미 보여도 화면 위쪽으로 · each = 가려졌을 때만) */
+function goNext(s: HTMLElement, input: HTMLElement, mode: NextOnDone) {
+  const after = [...s.querySelectorAll<Field>("input[type=text], input:not([type]), select")]
     .filter((el) => !!(input.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) && !el.disabled && el.offsetParent !== null);
-  const next = mode === "each" ? after[0] : after.find((el) => !el.value.trim() && !("optional" in el.dataset));
-  // 다 적었으면 저장 버튼으로 (버튼 아래에 다른 내용이 더 있는 창만 data-done을 붙여요)
-  return next ? next.closest<HTMLElement>("[data-field]") ?? next : s.querySelector<HTMLElement>("[data-done]");
+  if (mode === "each" && after[0]) { place(s, blockOf(after[0]), null, null); return; }
+  const blank = after.filter((el) => !el.value.trim());
+  const next = mode === "empty" ? blank.find((el) => !isOptional(el)) : undefined;
+  if (!next) {
+    // 다 적었으면 저장 버튼까지 (버튼 아래에 다른 내용이 더 있는 창만 data-done을 붙여요), 아니면 맨 아래
+    const button = s.querySelector<HTMLElement>("[data-done]");
+    if (button) { place(s, button, null, null); return; }
+    setRoom(s, 0);
+    glide(s, s.scrollHeight - s.clientHeight);
+    return;
+  }
+  setRoom(s, 0);
+  const band = visibleBand(s);
+  // 사이에 빈 '(선택)' 칸이 있으면 둘 다 보일 때만 그 칸부터 (적을 수도 있는데 위로 밀려 안 보이면 불편해요)
+  const head = blank[0] !== next && boxOf(blockOf(next)).bottom - boxOf(headOf(blank[0])).top + GAP * 2 <= band.bottom - band.top ? blank[0] : next;
+  glide(s, Math.max(0, Math.min(s.scrollTop + boxOf(headOf(head)).top - band.top - GAP, s.scrollHeight - s.clientHeight)));
 }
 
-/** 창(Sheet)의 onBlur에서: 다른 걸 눌러서 벗어난 게 아니면, 키보드가 내려간 뒤 다음 칸이 보이게. 다음 칸이 없으면 맨 아래로 */
-export function nextOnKeyboardDone(input: EventTarget, to: EventTarget | null, mode: NextOnDone) {
+/** 키보드가 다 내려간 뒤 다음 칸으로 */
+function whenKeyboardGone(input: HTMLElement, mode: NextOnDone) {
   const left = performance.now();
-  if (!isTyped(input) || !input.value.trim() || to || left - touched < 500) return;
   const wait = () => {
     // 그새 화면을 건드렸거나, 다시 입력 칸을 잡았거나, 창이 닫혔거나, 확인 창이 떴거나, 앱을 벗어났으면 그만
     if (touched > left || document.activeElement === input || !input.isConnected || document.visibilityState !== "visible"
       || document.querySelector("[role=alertdialog]")) return;
     const past = performance.now() - left;
     if (past < 100 || (keyboardHeight() && past < 700)) { requestAnimationFrame(wait); return; }
-    const s = scrollerOf(input);
-    const next = nextField(s, input, mode);
-    if (next) { place(s, next, null, null); return; }
-    setRoom(s, 0);
-    glide(s, s.scrollHeight - s.clientHeight);
+    goNext(scrollerOf(input), input, mode);
   };
   requestAnimationFrame(wait);
+}
+
+/** 창(Sheet)의 onBlur에서: 다른 걸 눌러서 벗어난 게 아니면 다음 칸으로. 꼭 적어야 하는 칸이 비었으면 그대로 */
+export function nextOnKeyboardDone(input: EventTarget, to: EventTarget | null, mode: NextOnDone) {
+  if (!isTyped(input) || !(input.value.trim() || isOptional(input)) || to || performance.now() - touched < 500) return;
+  whenKeyboardGone(input, mode);
+}
+
+/** 추천 버튼(쿠팡이츠 · 곽티슈)을 눌러 칸을 채웠을 때: 키보드를 내리고 다음 칸으로 (v3.2.184) */
+export function nextAfterPick(inputId: string) {
+  const input = document.getElementById(inputId);
+  if (!input) return;
+  (document.activeElement as HTMLElement | null)?.blur();
+  whenKeyboardGone(input, "empty");
 }
 
 /** 앱을 켤 때 한 번: 키보드가 가린 높이를 --kb로 (아래에 뜨는 알림이 키보드 위로 올라와요) */

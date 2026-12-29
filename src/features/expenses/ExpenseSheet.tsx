@@ -12,7 +12,7 @@ import { getPrefs, setPref } from "../../lib/prefs";
 import { isHousehold, isRefund, type Spender, type Transaction } from "../../lib/types";
 import { CalcMoneyInput, MoneyInput, QuickAddChips, Segmented, inputClass, primaryButton } from "../../ui/controls";
 import { useFeedback } from "../../ui/feedback";
-import { useReveal } from "../../ui/reveal";
+import { nextAfterPick, useReveal } from "../../ui/reveal";
 import { Sheet } from "../../ui/Sheet";
 import { confetti } from "../fun/confetti";
 import { expenseEgg } from "../fun/eggs";
@@ -538,7 +538,7 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
           {suggestions.length > 0 && (
             <div className="flex gap-1.5 overflow-x-auto mt-2 pb-1 -mx-1 px-1">
               {suggestions.map((sg) => (
-                <button key={sg.memo} type="button" onClick={() => { setMemo(sg.memo); setCategory(sg.category); }}
+                <button key={sg.memo} type="button" onClick={() => { setMemo(sg.memo); setCategory(sg.category); if (!tx) nextAfterPick("expenseMemo"); }}
                   className="memo-chip shrink-0 px-3 py-1.5 rounded-full bg-toss-blueLight text-sm font-semibold text-toss-blue active:scale-95 transition whitespace-nowrap">
                   {sg.memo} <span className="font-normal text-toss-sub">· {CATEGORY_MAP[sg.category].short}</span>
                 </button>
@@ -553,7 +553,7 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
           {itemSuggestions.length > 0 && (
             <div className="flex gap-1.5 overflow-x-auto mt-2 pb-1 -mx-1 px-1">
               {itemSuggestions.map((it) => (
-                <button key={it} type="button" onClick={() => setItems(it)}
+                <button key={it} type="button" onClick={() => { setItems(it); if (!tx) nextAfterPick("expenseItems"); }}
                   className="item-chip shrink-0 px-3 py-1.5 rounded-full bg-toss-bg text-sm font-semibold text-toss-sub active:scale-95 transition whitespace-nowrap">
                   {it}
                 </button>
@@ -586,7 +586,7 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
               className="split-open mt-2 w-full py-2.5 rounded-xl bg-toss-bg text-sm font-bold text-toss-sub active:scale-[0.99] transition">🧾 항목 나눠 적기</button>
           )}
           {splitting && (
-            <div ref={splitBox} className="split-box mt-3 p-3.5 rounded-2xl bg-toss-bg space-y-2">
+            <div ref={splitBox} data-field="box" className="split-box mt-3 p-3.5 rounded-2xl bg-toss-bg space-y-2">
               <div className="flex items-center justify-between gap-2 text-sm font-bold">
                 <span className="min-w-0 truncate text-toss-text">{CATEGORY_MAP[category]?.short}</span>
                 <span className={`split-rest num shrink-0 ${splitRest < 0 ? "text-toss-red" : "text-toss-text"}`}>{splitRest < 0 ? "-" : ""}{formatKRW(Math.abs(splitRest))}</span>

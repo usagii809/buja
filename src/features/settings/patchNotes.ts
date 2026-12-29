@@ -19,6 +19,13 @@ export const PATCH_KIND_LABEL: Record<PatchKind, string> = { add: "추가", chan
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.2.184", date: "2026-12-29",
+    items: [
+      { kind: "change", text: "새 기록에서 추천 버튼(사용처 · 품목)을 눌러도 다음 칸으로 넘어가요" },
+      { kind: "change", text: "'(선택)' 칸은 비워 두고 키보드의 ✓를 눌러도 다음 칸으로 넘어가요" }
+    ]
+  },
+  {
     version: "3.2.183", date: "2026-12-29",
     items: [
       { kind: "change", text: "새 기록 · 저축 목표 · 정기 결제 · 예산 설정에서 칸을 적고 키보드의 ✓를 누르면 다음 칸으로 내려가요" }

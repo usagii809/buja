@@ -1,7 +1,8 @@
 import asyncio, os, sys
 from playwright.async_api import async_playwright
 # ⌨️ 창 안의 칸을 적고 키보드의 ✓를 누르면 다음 칸으로 내려가는지 (v3.2.183 · src/ui/reveal.ts nextOnKeyboardDone)
-# ✓ = 화면을 안 건드리고 칸을 벗어남. 맨 위로 올려 둔 채 벗어나서, 다음 칸이 다 보이는지 · 필요한 만큼만 움직였는지 봐요
+# ✓ = 화면을 안 건드리고 칸을 벗어남. 맨 위로 올려 둔 채 벗어나서, 다음 칸이 다 보이고 화면 위쪽에 왔는지 봐요 (예산은 필요한 만큼만)
+# 추천 버튼(쿠팡이츠 · 곽티슈)을 눌렀을 때 · 빈 '(선택)' 칸도 (v3.2.184)
 URL = os.environ.get("BUJA_URL", "http://localhost:4173/")
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "out")
 os.makedirs(OUT, exist_ok=True)
@@ -18,7 +19,7 @@ Object.defineProperty(window,'visualViewport',{value:vv,configurable:true});
 window.__kb=(h)=>{vv.kb=h;vv.dispatchEvent(new Event('resize'));};
 window.__s=()=>[...document.querySelectorAll('[data-scroller]')].at(-1);
 window.__st=()=>{const s=__s();return{at:Math.round(s.scrollTop),end:s.scrollHeight-s.clientHeight,room:s.style.getPropertyValue('--room')}};
-window.__in=(q)=>{const e=document.querySelector(q);const x=e.closest('[data-field]')||e;const r=x.getBoundingClientRect(),b=__s().getBoundingClientRect();return{above:Math.round(b.top-r.top),over:Math.round(r.bottom-b.bottom)}};
+window.__in=(q)=>{const e=document.querySelector(q);const x=e.closest('[data-field]')||e;const r=x.getBoundingClientRect(),b=__s().getBoundingClientRect();const o=x.closest('[data-field=box]')||e.labels?.[0]||x;return{above:Math.round(b.top-r.top),over:Math.round(r.bottom-b.bottom),head:Math.round(o.getBoundingClientRect().top-b.top)}};
 })();"""
 
 async def run(w, h, scheme="light"):
@@ -48,22 +49,46 @@ async def run(w, h, scheme="light"):
             a = await pg.evaluate("__st()")
             await pg.evaluate("document.activeElement.blur()"); await wait(60); await pg.evaluate("__kb(0)"); await wait(900)
             return a, await pg.evaluate("__st()")
-        async def to(name, q, target):
-            """target = 다음 칸 · 'end' = 맨 아래 · None = 그대로"""
-            a, c = await done(q); v = None
+        async def to(name, q, target, head=None, pick=None):
+            """target = 다음 칸 · 'end' = 맨 아래 · None = 그대로 · head = 맨 위에 올 칸 (다르면) · pick = ✓ 대신 누를 추천 버튼"""
+            if pick:
+                await pg.locator(q).focus(); await pg.evaluate("(h)=>__kb(h)", KB); await wait(350)
+                await pg.locator(pick).first.evaluate("e=>e.scrollIntoView({block:'center'})"); await wait(100); a = await pg.evaluate("__st()")
+                r = await pg.locator(pick).first.bounding_box(); await pg.touchscreen.tap(r["x"] + 15, r["y"] + r["height"] / 2)
+                await wait(60); down = await pg.evaluate("document.activeElement.tagName") == "BODY"; await pg.evaluate("__kb(0)"); await wait(900); c = await pg.evaluate("__st()")
+                log(f"{T} {name} · 키보드 내려감", down)
+            else: a, c = await done(q)
+            v = None
             if target is None: ok = abs(c["at"] - a["at"]) <= 1
             elif target == "end": ok = c["end"] - c["at"] <= 2
             else:
                 v = await pg.evaluate("(q)=>__in(q)", target)
                 moved = c["at"] - a["at"]
-                # 다 보이고, 움직였으면 딱 여백(12px)만 두고 멈춰요 (맨 끝이면 여백이 덜 남아도 돼요)
-                ok = v["above"] <= 0 and v["over"] <= 0 and (moved <= 1 or v["over"] >= -14)
+                seen = v["above"] <= 0 and v["over"] <= 0
+                if name.startswith("예산") or target == "[data-done]": ok = seen and (moved <= 1 or v["over"] >= -14)  # 필요한 만큼만
+                else:  # 화면 위쪽(여백 12px) · 더 내려갈 곳이 없으면 맨 아래. 작은 화면은 '선택' 칸을 못 넣고 다음 칸부터
+                    tops = [v["head"]] + ([(await pg.evaluate("(q)=>__in(q)", head))["head"]] if head else [])
+                    if head and h >= 667: tops = tops[1:]
+                    ok = seen and (any(10 <= t <= 14 for t in tops) or c["end"] - c["at"] <= 2)
+                    v = {**v, "tops": tops}
             log(f"{T} {name}", ok and not c["room"], f"{a} → {c} · {v}")
         async def shot(n): await pg.screenshot(path=os.path.join(OUT, f"{w}_next_{n}.png"))
         try:
             # ── 지출 ──
-            await new(); await to("지출: 빈칸에서 ✓는 그대로", "#expenseMemo", None)
-            await pg.fill("#expenseMemo", "동해식당"); await to("지출: 어디서 → 금액 ('선택'인 무엇을은 건너뜀)", "#expenseMemo", "#expenseAmount"); await shot("memo")
+            await pg.evaluate("""()=>{const S=window.__store,B='ledgers/shared_household/',d=new Date(),p=n=>String(n).padStart(2,'0'),ym=d.getFullYear()+'-'+p(d.getMonth()+1);
+              [['쿠팡','곽티슈','essentialConsumables'],['쿠팡','물 18개','essentialConsumables'],['쿠팡이츠','치킨','foodDining']].forEach(([memo,items,category],i)=>S.set(B+'transactions/nf'+i,{date:ym+'-'+p(d.getDate()),yearMonth:ym,category,amount:9000+i,memo,items,spender:'태형',createdBy:'u1',createdAt:Date.now()-i*1000}));window.__fire();}""")
+            await wait(400)
+            await new(); await to("지출: '선택' 빈칸에서 ✓ → 다음 칸", "#expenseMemo", "#expenseAmount", head="#expenseItems")
+            await to("지출: 무엇을 빈칸에서 ✓ → 금액", "#expenseItems", "#expenseAmount")
+            await pg.fill("#expenseMemo", "쿠팡"); await wait(300)
+            await to("추천 버튼 쿠팡이츠 → 다음 칸", "#expenseMemo", "#expenseAmount", head="#expenseItems", pick=".memo-chip:has-text('쿠팡이츠')")
+            await pg.fill("#expenseMemo", "쿠팡"); await pg.locator("#expenseItems").focus(); await wait(300)
+            await to("추천 버튼 곽티슈 → 금액", "#expenseItems", "#expenseAmount", pick=".item-chip:has-text('곽티슈')"); await shot("pick")
+            log(f"{T} 곽티슈가 적힘", await pg.input_value("#expenseItems") == "곽티슈")
+            await pg.fill("#expenseItems", ""); await pg.fill("#expenseAmount", "5000"); await wait(300)
+            await to("금액을 이미 적었으면 곽티슈 → 맨 아래", "#expenseItems", "end", pick=".item-chip:has-text('곽티슈')")
+            await new()
+            await pg.fill("#expenseMemo", "동해식당"); await to("지출: 어디서 → 금액 ('선택'인 무엇을은 건너뜀)", "#expenseMemo", "#expenseAmount", head="#expenseItems"); await shot("memo")
             await pg.fill("#expenseItems", "제육백반"); await to("지출: 무엇을 → 금액", "#expenseItems", "#expenseAmount")
             await to("지출: 금액이 비었으면 그대로", "#expenseAmount", None)
             await pg.fill("#expenseAmount", "12000"); await to("지출: 금액 → 맨 아래", "#expenseAmount", "end"); await shot("amount")
@@ -82,7 +107,7 @@ async def run(w, h, scheme="light"):
             await to("나눠 적기: 금액 → 나눌 항목", "#expenseAmount", ".split-row select")
             await pg.locator(".split-row select").select_option(index=1); await pg.fill(".split-row input", "3000"); await to("나눠 적기: 나눌 금액 → 맨 아래", ".split-row input", "end")
             # ── 환불 · 부가 수입 ──
-            await new("환불"); await pg.fill("#expenseMemo", "없는가게"); await to("환불: 어디서 → 금액", "#expenseMemo", "#expenseAmount")
+            await new("환불"); await pg.fill("#expenseMemo", "없는가게"); await to("환불: 어디서 → 금액", "#expenseMemo", "#expenseAmount", head="#expenseItems")
             await pg.fill("#expenseAmount", "5000"); await to("환불: 금액 → 맨 아래", "#expenseAmount", "end")
             await new("부가 수입"); await pg.fill("#inflowMemo", "보너스"); await to("부가 수입: 무슨 돈 → 금액", "#inflowMemo", "#inflowAmount")
             await pg.fill("#inflowAmount", "100000"); await to("부가 수입: 금액 → 맨 아래", "#inflowAmount", "end")
