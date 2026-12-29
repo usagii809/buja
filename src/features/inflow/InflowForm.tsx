@@ -97,14 +97,14 @@ export function useInflowForm({ item, viewedYm, uid, myName, onMovedMonth, onClo
       </div>
       <div>
         <label htmlFor="inflowMemo" className="block text-sm font-medium text-toss-sub mb-1.5">무슨 돈인가요? <span className="font-normal">(선택)</span></label>
-        <input id="inflowMemo" maxLength={30} placeholder="예: 연말 보너스, 성과급" autoComplete="off" value={memo} onChange={(e) => setMemo(e.target.value)} className={inputClass} />
+        <input id="inflowMemo" data-optional maxLength={30} placeholder="예: 연말 보너스, 성과급" autoComplete="off" value={memo} onChange={(e) => setMemo(e.target.value)} className={inputClass} />
       </div>
       <div>
         <div className="flex items-center justify-between mb-1.5">
           <label htmlFor="inflowAmount" className="text-sm font-medium text-toss-sub">얼마 들어왔나요?</label>
           <button type="button" onClick={() => setAmount(0)} aria-label="금액 비우기" className="text-xs font-semibold text-toss-sub hover:text-toss-text">금액 비우기</button>
         </div>
-        <CalcMoneyInput id="inflowAmount" value={amount} onChange={setAmount} endOnDone={!item} />
+        <CalcMoneyInput id="inflowAmount" value={amount} onChange={setAmount} />
         <QuickAddChips amounts={[[100000, "+10만"], [500000, "+50만"], [1000000, "+100만"]]} onAdd={(n) => setAmount((a) => a + n)} />
       </div>
       <div>
@@ -129,7 +129,7 @@ export function useInflowForm({ item, viewedYm, uid, myName, onMovedMonth, onClo
 /** 들어온 돈 하나 고치기 (또는 목록 창의 '＋ 기록'으로 새로) */
 export function InflowSheet(props: FormOptions) {
   const { form, footer } = useInflowForm(props);
-  return <Sheet title={props.item ? "부가 수입 수정" : "💵 부가 수입"} onClose={props.onClose} footer={footer}>{form}</Sheet>;
+  return <Sheet title={props.item ? "부가 수입 수정" : "💵 부가 수입"} onClose={props.onClose} footer={footer} nextOnDone={props.item ? undefined : "empty"}>{form}</Sheet>;
 }
 
 /** 그 달 들어온 돈 목록: 누르면 고치기 */

@@ -146,7 +146,7 @@ export function BudgetSheet({ period, budget, defaultBudget, recurring, onOpenRe
 
   return (
     <Sheet title={isDefault ? "기본 예산 설정" : `${period.m}월 예산 설정`}
-      subtitle={isDefault ? "새 달이 시작되면 이 예산으로" : `${period.y}년 ${period.m}월 예산`} onClose={onClose}
+      subtitle={isDefault ? "새 달이 시작되면 이 예산으로" : `${period.y}년 ${period.m}월 예산`} onClose={onClose} nextOnDone="each"
       footer={<>
         <button type="button" onClick={() => { setDraft(ZERO_BUDGET); toast("모두 비웠어요. 저장해야 반영돼요"); }}
           className="px-4 py-3 rounded-xl bg-toss-bg text-sm font-bold text-toss-sub hover:bg-gray-200 transition">비우기</button>

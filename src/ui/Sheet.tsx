@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { SheetLayerContext } from "./SheetLayers";
-import { toTop } from "./reveal";
+import { nextOnKeyboardDone, toTop, type NextOnDone } from "./reveal";
 import { clearSwipe, useSwipeBack } from "./useSwipeBack";
 
 interface SheetProps {
@@ -12,6 +12,8 @@ interface SheetProps {
   footer?: ReactNode;
   /** 이 값이 바뀌면 내용이 통째로 바뀐 거라 맨 위부터 보여줘요 (기록 창의 탭 · 결산의 연도) */
   view?: string | number;
+  /** 칸을 적고 키보드의 ✓를 누르면 다음 칸으로 (새로 적는 창만 · 안 적으면 그대로) */
+  nextOnDone?: NextOnDone;
 }
 
 // ── 뒤 화면 스크롤 잠금 ──
@@ -48,7 +50,7 @@ export const SHEET_EXIT_MS = 220;
 export const SheetNavContext = createContext<{ canGoBack: boolean; closeAll: () => void } | null>(null);
 
 /** 아래에서 올라오는 시트. 바깥 탭 · ESC · 손잡이를 아래로 끌기 · 왼쪽 끝에서 오른쪽으로 밀기로 닫기 (모두 한 단계 뒤로) */
-export function Sheet({ title, subtitle, onClose, children, footer, view }: SheetProps) {
+export function Sheet({ title, subtitle, onClose, children, footer, view, nextOnDone }: SheetProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -145,7 +147,7 @@ export function Sheet({ title, subtitle, onClose, children, footer, view }: Shee
           </div>
         </div>
         {/* --room: 새로 나온 칸을 보여줄 때 잠깐 생기는 빈자리 (ui/reveal.ts) */}
-        <div ref={bodyRef} data-scroller style={{ touchAction: "pan-y pinch-zoom", paddingBottom: "calc(1rem + var(--room, 0px))" }} className="flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-5 py-4">{children}</div>
+        <div ref={bodyRef} data-scroller onBlur={nextOnDone && ((e) => nextOnKeyboardDone(e.target, e.relatedTarget, nextOnDone))} style={{ touchAction: "pan-y pinch-zoom", paddingBottom: "calc(1rem + var(--room, 0px))" }} className="flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-5 py-4">{children}</div>
         {footer && <div className="shrink-0 flex gap-2 px-5 py-3.5 border-t border-toss-border bg-white">{footer}</div>}
       </div>
     </div>

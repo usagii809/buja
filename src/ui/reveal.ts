@@ -175,7 +175,7 @@ export function toTop(s: HTMLElement) {
   s.scrollTop = 0;
 }
 
-// ── 금액 칸에서 키보드의 ✓(완료)를 누르면 창 맨 아래로 (v3.2.182 · 12/29 태형) ──
+// ── 창 안의 칸에서 키보드의 ✓(완료)를 누르면 다음 칸으로 (v3.2.182 금액 칸 · v3.2.183 다른 칸도 · 12/29 태형) ──
 // 아이폰은 ✓를 눌렀다고 따로 알려주지 않아요: '화면은 안 건드렸는데 입력 칸을 벗어났다'로 알아내요
 let touched = -Infinity;
 function watchTouch() {
@@ -183,16 +183,34 @@ function watchTouch() {
   for (const type of ["pointerdown", "pointerup", "touchstart", "touchend"]) document.addEventListener(type, mark, { capture: true, passive: true });
 }
 
-/** 금액 칸의 onBlur에서: 다른 걸 눌러서 벗어난 게 아니면, 키보드가 내려간 뒤 창 맨 아래로 */
-export function toEndOnKeyboardDone(input: HTMLElement, next: EventTarget | null) {
+/** empty = 아래의 안 적은 칸으로 (data-optional은 건너뜀) · each = 바로 다음 칸으로 (예산처럼 빈칸도 뜻이 있는 창) */
+export type NextOnDone = "empty" | "each";
+
+/** 글자를 치는 칸만 (날짜 · 고르기 · 체크 · 검색 빼고) */
+const isTyped = (el: EventTarget): el is HTMLInputElement => el instanceof HTMLInputElement && el.type === "text";
+
+/** 다음에 보여줄 칸 (없으면 null = 맨 아래로) */
+function nextField(s: HTMLElement, input: HTMLInputElement, mode: NextOnDone): HTMLElement | null {
+  const after = [...s.querySelectorAll<HTMLInputElement | HTMLSelectElement>("input[type=text], input:not([type]), select")]
+    .filter((el) => !!(input.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) && !el.disabled && el.offsetParent !== null);
+  const next = mode === "each" ? after[0] : after.find((el) => !el.value.trim() && !("optional" in el.dataset));
+  // 다 적었으면 저장 버튼으로 (버튼 아래에 다른 내용이 더 있는 창만 data-done을 붙여요)
+  return next ? next.closest<HTMLElement>("[data-field]") ?? next : s.querySelector<HTMLElement>("[data-done]");
+}
+
+/** 창(Sheet)의 onBlur에서: 다른 걸 눌러서 벗어난 게 아니면, 키보드가 내려간 뒤 다음 칸이 보이게. 다음 칸이 없으면 맨 아래로 */
+export function nextOnKeyboardDone(input: EventTarget, to: EventTarget | null, mode: NextOnDone) {
   const left = performance.now();
-  if (next || left - touched < 500) return;
+  if (!isTyped(input) || !input.value.trim() || to || left - touched < 500) return;
   const wait = () => {
-    // 그새 화면을 건드렸거나, 다시 입력 칸을 잡았거나, 창이 닫혔거나, 앱을 벗어났으면 그만
-    if (touched > left || document.activeElement === input || !input.isConnected || document.visibilityState !== "visible") return;
+    // 그새 화면을 건드렸거나, 다시 입력 칸을 잡았거나, 창이 닫혔거나, 확인 창이 떴거나, 앱을 벗어났으면 그만
+    if (touched > left || document.activeElement === input || !input.isConnected || document.visibilityState !== "visible"
+      || document.querySelector("[role=alertdialog]")) return;
     const past = performance.now() - left;
     if (past < 100 || (keyboardHeight() && past < 700)) { requestAnimationFrame(wait); return; }
     const s = scrollerOf(input);
+    const next = nextField(s, input, mode);
+    if (next) { place(s, next, null, null); return; }
     setRoom(s, 0);
     glide(s, s.scrollHeight - s.clientHeight);
   };

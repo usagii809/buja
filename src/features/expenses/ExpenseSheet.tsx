@@ -459,14 +459,14 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
     </span>
   );
   // 💵 들어온 돈 탭: 같은 창(Sheet) 그대로 내용 · 아래 버튼만 바꿔요
-  if (canSwitch && inflowMode) return <Sheet title={tabs} view="inflow" onClose={onClose} footer={inflowForm.footer}>{inflowForm.form}</Sheet>;
+  if (canSwitch && inflowMode) return <Sheet title={tabs} view="inflow" nextOnDone="empty" onClose={onClose} footer={inflowForm.footer}>{inflowForm.form}</Sheet>;
 
   return (
     <Sheet title={canSwitch ? tabs : refund ? (tx ? "환불 기록 수정" : "↩️ 환불 · 취소 기록") : tx ? "기록 수정" : "지출 기록"}
       subtitle={original ? `${original.date.slice(5).replace("-", "/")} ${[original.memo, original.items].filter(Boolean).join(" ") || CATEGORY_MAP[normalizeCategory(original.category)].label} · ${formatKRW(Math.abs(Number(original.amount) || 0))} 결제`
         : copyFrom ? `${copyFrom.date.slice(5).replace("-", "/")} 기록을 그대로 가져왔어요 · 날짜만 확인하세요`
         : siblings.length ? `🧾 ${formatKRW([tx!, ...siblings].reduce((s, t) => s + (Number(t.amount) || 0), 0))}을 ${siblings.length + 1}개로 나눠 적었어요` : undefined}
-      view={refund ? "refund" : "spend"} onClose={onClose}
+      view={refund ? "refund" : "spend"} nextOnDone={tx ? undefined : "empty"} onClose={onClose}
       footer={<>
         {tx && <button type="button" onClick={remove} disabled={!refundsReady} className="px-4 py-3.5 rounded-2xl bg-red-50 hover:bg-red-100 text-toss-red text-sm font-bold transition">지우기</button>}
         <button type="submit" form="expenseForm" disabled={busy || !refundsReady} className={primaryButton}>{busy ? "저장하는 중..." : tx ? "수정하기" : refund ? "환불 기록하기" : "기록하기"}</button>
@@ -534,7 +534,7 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
 
         <div>
           <label htmlFor="expenseMemo" className="block text-sm font-medium text-toss-sub mb-1.5">어디서 썼나요? <span className="font-normal">(선택)</span></label>
-          <input id="expenseMemo" maxLength={30} placeholder="예: 쿠팡, 이마트, 스타벅스" autoComplete="off" value={memo} onChange={(e) => setMemo(e.target.value)} className={inputClass} />
+          <input id="expenseMemo" data-optional maxLength={30} placeholder="예: 쿠팡, 이마트, 스타벅스" autoComplete="off" value={memo} onChange={(e) => setMemo(e.target.value)} className={inputClass} />
           {suggestions.length > 0 && (
             <div className="flex gap-1.5 overflow-x-auto mt-2 pb-1 -mx-1 px-1">
               {suggestions.map((sg) => (
@@ -549,7 +549,7 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
 
         <div>
           <label htmlFor="expenseItems" className="block text-sm font-medium text-toss-sub mb-1.5">무엇을 샀나요? <span className="font-normal">(선택)</span></label>
-          <input id="expenseItems" maxLength={60} placeholder="예: 휴지 30롤, 우유, 계란" autoComplete="off" value={items} onChange={(e) => setItems(e.target.value)} className={inputClass} />
+          <input id="expenseItems" data-optional maxLength={60} placeholder="예: 휴지 30롤, 우유, 계란" autoComplete="off" value={items} onChange={(e) => setItems(e.target.value)} className={inputClass} />
           {itemSuggestions.length > 0 && (
             <div className="flex gap-1.5 overflow-x-auto mt-2 pb-1 -mx-1 px-1">
               {itemSuggestions.map((it) => (
@@ -567,7 +567,7 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
             <label htmlFor="expenseAmount" className="text-sm font-medium text-toss-sub">{refund ? "얼마 돌려받았나요?" : "얼마 썼나요?"}</label>
             <button type="button" onClick={() => setAmount(0)} aria-label="금액 비우기" className="text-xs font-semibold text-toss-sub hover:text-toss-text">금액 비우기</button>
           </div>
-          <CalcMoneyInput id="expenseAmount" value={amount} onChange={setAmount} endOnDone={!tx} />
+          <CalcMoneyInput id="expenseAmount" value={amount} onChange={setAmount} />
           {supported && amount > 0 && (
             <p ref={shareLine} className="support-line mt-2 text-sm text-toss-sub num">내 부담 <b className="text-violet-600">{formatKRW(mine)}</b> · 회사 {formatKRW(amount - mine)}{overLimit && <span className="font-semibold text-amber-700"> ({Number(date.slice(5, 7))}월 한도까지)</span>}</p>
           )}

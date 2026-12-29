@@ -141,6 +141,11 @@ jobs:
         run: |
           python3 e2e/scripts/reveal.py 2>&1 | tee reveal.log
           grep -q "ALL OK" reveal.log
+      - name: next_field.py · ⌨️ 키보드 ✓를 누르면 다음 칸으로
+        if: ${{ !cancelled() }}
+        run: |
+          python3 e2e/scripts/next_field.py 2>&1 | tee next_field.log
+          grep -q "ALL OK" next_field.log
       - name: swipe.py · 👆 옆으로 밀기 · 창 왼쪽 끝에서 뒤로
         if: ${{ !cancelled() }}
         run: |

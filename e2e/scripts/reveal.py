@@ -182,24 +182,6 @@ async def run(w, h, scheme="light", safari=True):
             await tab("analysis", "compare"); tg = "button:is(.insight-toggle, .mt-3.text-xs)"
             await pg.evaluate("(q)=>[...document.querySelectorAll(q)].at(-1).click()", tg); await pg.wait_for_timeout(300)
             await press("카테고리별로 자세히", tg, ".insight-toggle + div, .insight-card .mt-2.space-y-3"); await shot("insight")
-            # ── 금액 칸에서 키보드 ✓ (화면을 안 건드리고 벗어남) → 맨 아래로 ──
-            end = "()=>{const s=[...document.querySelectorAll('[data-scroller]')].at(-1);return [Math.round(s.scrollTop),s.scrollHeight-s.clientHeight];}"
-            async def done(touch=False):
-                """금액 칸을 잡았다가 벗어나기 → (벗어나기 전 자리, 뒤 자리, 끝)"""
-                await pg.locator("#expenseAmount").focus(); await pg.evaluate("(h)=>__kb(h)", KB); await pg.wait_for_timeout(700)
-                # 맨 위로 올려 두고 벗어나야 움직였는지 알 수 있어요
-                await pg.evaluate("[...document.querySelectorAll('[data-scroller]')].at(-1).scrollTop=0"); await pg.wait_for_timeout(600)
-                if touch: await tap(await pg.evaluate("()=>{const r=document.querySelector('[role=dialog] [data-scroller]').getBoundingClientRect();return[r.left+4,r.top+4]}"))
-                a, _ = await pg.evaluate(end)
-                await pg.evaluate("document.activeElement.blur();__kb(0)"); await pg.wait_for_timeout(900)
-                c, bot = await pg.evaluate(end); return a, c, bot
-            await new(); a, c, bot = await done()
-            log(f"{T} ✓ · 금액이 비면 그대로", abs(c - a) <= 1, f"{a}→{c}/{bot}")
-            await new(); await pg.fill("#expenseAmount", "12000"); await pg.wait_for_timeout(600); a, c, bot = await done()
-            log(f"{T} ✓ · 금액을 적으면 맨 아래로", bot - c <= 2 and a < 5, f"{a}→{c}/{bot}")
-            await new(); await pg.fill("#expenseAmount", "12000"); await pg.wait_for_timeout(600); a, c, bot = await done(touch=True)
-            log(f"{T} 화면을 눌러 벗어나면 그대로", abs(c - a) <= 1, f"{a}→{c}/{bot}")
-            await close()
             # ── 알림 · 확인창 (키보드 위) ──
             await new(); await pg.locator("#expenseAmount").focus(); await pg.evaluate("(h)=>__kb(h)", KB); await pg.keyboard.press("Enter"); await pg.wait_for_timeout(400)
             y = await pg.evaluate("()=>Math.round(document.querySelector('.toast-msg').getBoundingClientRect().bottom)")

@@ -61,7 +61,7 @@ function DepositView({ goal, prefill, planned, now, onEdit, onClose }:
   });
 
   return (
-    <Sheet title={`${goal.emoji || "💰"} ${goal.name}`} onClose={onClose}>
+    <Sheet title={`${goal.emoji || "💰"} ${goal.name}`} onClose={onClose} nextOnDone="empty">
       <div className="space-y-4">
         <div className="p-4 rounded-2xl bg-toss-blueLight/70">
           <p className="text-sm text-toss-sub">지금까지 모은 돈</p>
@@ -87,7 +87,7 @@ function DepositView({ goal, prefill, planned, now, onEdit, onClose }:
           </div>
         </div>
 
-        <div className="grid grid-cols-3 gap-2">
+        <div data-done className="grid grid-cols-3 gap-2">
           <button type="button" onClick={() => move(-1)} className="py-3.5 rounded-2xl bg-toss-bg text-sm font-bold text-toss-sub active:scale-[0.99] transition">꺼내기</button>
           <button type="button" id="goalDepositBtn" onClick={() => move(1)} className={`${primaryButton} col-span-2`}>모으기</button>
         </div>
@@ -160,7 +160,7 @@ function EditView({ goal, onClose, onDone }: { goal: Goal | null; onClose: () =>
 
   const money = "w-full bg-toss-bg text-toss-text text-lg font-bold num rounded-xl px-3.5 py-2.5 outline-none focus:ring-2 focus:ring-toss-blue";
   return (
-    <Sheet title={goal ? "목표 수정" : "새 저축 목표"} onClose={onClose}
+    <Sheet title={goal ? "목표 수정" : "새 저축 목표"} onClose={onClose} nextOnDone={goal ? undefined : "empty"}
       footer={<>
         {goal && <button type="button" onClick={remove} className="px-4 py-3.5 rounded-2xl bg-red-50 text-toss-red text-sm font-bold">지우기</button>}
         <button type="submit" form="goalForm" className={primaryButton}>{goal ? "저장하기" : "목표 만들기"}</button>
@@ -185,11 +185,11 @@ function EditView({ goal, onClose, onDone }: { goal: Goal | null; onClose: () =>
         </div>
         <div>
           <label htmlFor="goalSaved" className="block text-sm font-medium text-toss-sub mb-1.5">지금까지 모은 돈 <span className="font-normal">(선택)</span></label>
-          <MoneyInput id="goalSaved" value={saved} onChange={setSaved} className={money} />
+          <MoneyInput id="goalSaved" data-optional value={saved} onChange={setSaved} className={money} />
         </div>
         <div>
           <label htmlFor="goalMonthly" className="block text-sm font-medium text-toss-sub mb-1.5">매달 모을 돈 <span className="font-normal">(선택)</span></label>
-          <MoneyInput id="goalMonthly" value={monthly} onChange={(v) => { setMonthly(v); revealHint(document.activeElement); }} className={money} />
+          <MoneyInput id="goalMonthly" data-optional value={monthly} onChange={(v) => { setMonthly(v); revealHint(document.activeElement); }} className={money} />
           <p ref={hint} className="text-xs text-toss-sub mt-1.5 leading-relaxed">
             정해두면 이 돈을 빼고 한 달에 얼마나 쓸 수 있는지 알려드려요
             {monthly > 0 && target > saved && <><br /><b className="text-toss-blue">{Math.ceil((target - saved) / monthly)}개월 뒤에 목표를 이뤄요</b></>}
