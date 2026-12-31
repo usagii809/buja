@@ -14,6 +14,8 @@ export type SheetKind =
   | { type: "categories" }
   | { type: "budget"; mode?: "default" }
   | { type: "recurring" }
+  /** 💳 카드 등록 · 연회비 · 실적 목표 (나 탭) */
+  | { type: "cards" }
   | { type: "lottery" }
   | { type: "coupons" }
   | { type: "patchNotes" }

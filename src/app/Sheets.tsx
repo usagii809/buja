@@ -5,6 +5,8 @@ import type { useCoupons, useMonthData, useSharedData } from "../data/hooks";
 import { useMemo } from "react";
 import { BriefSheet } from "../features/brief/BriefSheet";
 import { briefPick, lastWeekKey } from "../features/brief/calc";
+import { CardSheet } from "../features/cards/CardSheet";
+import { cardPaid, onCard } from "../features/cards/calc";
 import { BudgetSheet } from "../features/budget/BudgetSheet";
 import type { Summary } from "../features/budget/calc";
 import { extraSpentOf } from "../features/budget/calc";
@@ -78,7 +80,7 @@ export function Sheets({ nav, user, me, now, today, ym, setYm, period, month, sh
   const draw = (view: NonNullable<OpenSheet>) => (
     <>
   {view.type === "expense" && (
-    <ExpenseSheet key={view.tx?.id ?? (view.refundFor ? `refund_${view.refundFor.id}` : view.copyFrom ? `copy_${view.copyFrom.id}` : "new")} tx={view.tx} refundFor={view.refundFor} copyFrom={view.copyFrom}
+    <ExpenseSheet cards={shared.cards} key={view.tx?.id ?? (view.refundFor ? `refund_${view.refundFor.id}` : view.copyFrom ? `copy_${view.copyFrom.id}` : "new")} tx={view.tx} refundFor={view.refundFor} copyFrom={view.copyFrom}
       onDuplicate={(orig) => setSheet({ type: "expense", copyFrom: orig })} nameOf={nameOf} budgetAlertFor={budgetAlertFor}
       onRefund={(orig) => setSheet({ type: "expense", refundFor: orig, back: view.back })} viewedYm={ym} uid={user.uid} history={history} beforeAdd={pinIfNeeded} myName={me?.name} bans={bans}
       refundIndex={refundIndex} onEditOriginal={(orig) => setSheet({ type: "expense", tx: orig })} onMovedMonth={setYm} onClose={closeSheet} />
@@ -123,17 +125,20 @@ export function Sheets({ nav, user, me, now, today, ym, setYm, period, month, sh
     const list = v.txs ? v.txs.map(nowOf).filter((t): t is Transaction => !!t && (!v.pick || v.pick(t)))
       : v.date
       ? pool.filter((t) => t.date === v.date)
+      : v.card !== undefined ? pool.filter((t) => onCard(t, v.card!, refundIndex.byId))
       : v.support ? pool.filter(isSupported)
       // 가계부 기록 중: 항목 · 기간(가용 예산 칸과 같은 기준: 변동지출만) · 누가
       : pool.filter((t) => isHousehold(t)
         && (!v.categories || v.categories.includes(normalizeCategory(t.category)))
         && (!v.range || (isVariable(t) && dayOf(t) >= v.range.from && dayOf(t) <= v.range.to))
         && (!v.spender || normalizeSpender(t.spender) === v.spender));
+    // 💳 환불의 원래 결제는 고른 목록에도 있을 수 있어요 (연간 실적의 오래된 결제)
+    const listIndex = v.txs ? buildRefundIndex(list, [...refundIndex.byId.values()]) : refundIndex;
     const oneDay = !!v.date || (!!v.range && v.range.from === v.range.to);
     return (
       <TxListSheet title={v.date ? v.title : `${v.title} 내역`}
         subtitle={v.date ? (list.length && !list.some((t) => isHousehold(t) && !t.auto) ? "🌱 정기 결제·회사 돈·상품권만 있어서 무지출로 쳐요" : undefined) : v.subtitle ?? `${Number(v.ym.slice(5))}월`}
-        txs={list} now={now} refundIndex={v.txs ? buildRefundIndex(list, [...refundIndex.byId.values()]) : refundIndex} oneDay={oneDay} support={v.support}
+        txs={list} now={now} refundIndex={listIndex} oneDay={oneDay} support={v.support} paidOf={v.card !== undefined ? (t) => cardPaid(t, listIndex.byId) : undefined}
         empty={v.date ? "이날은 지출이 없어요 🌱" : v.range ? "이 기간엔 지출이 없어요 🌱" : "이 달엔 아직 기록이 없어요"}
         onEdit={(tx) => setSheet({ type: "expense", tx, back: v })} onClose={closeSheet} />
     );
@@ -150,7 +155,8 @@ export function Sheets({ nav, user, me, now, today, ym, setYm, period, month, sh
       onOpenList={(title, subtitle, list, year, pick) => setSheet({ type: "txlist", ym, title, subtitle, txs: list, pick, back: { ...view, year } })}
       onOpenTx={(tx, year) => setSheet({ type: "expense", tx, back: { ...view, year } })} />
   )}
-  {view.type === "recurring" && <RecurringSheet rules={shared.recurring} monthTxs={period.state === "current" ? month.txs : undefined} onClose={closeSheet} />}
+  {view.type === "recurring" && <RecurringSheet cards={shared.cards} rules={shared.recurring} monthTxs={period.state === "current" ? month.txs : undefined} onClose={closeSheet} />}
+  {view.type === "cards" && <CardSheet cards={shared.cards} myName={me?.name} onClose={closeSheet} />}
   {view.type === "lottery" && <LotterySheet uid={user.uid} myName={me?.name} today={today} onClose={closeSheet} onOpenCoupons={() => openOver({ type: "coupons" })} />}
   {view.type === "patchNotes" && <PatchNotesSheet onClose={closeSheet} />}
   {view.type === "ranks" && <RankSheet ranks={shared.ranks} loaded={shared.ranksLoaded} today={today} onClose={closeSheet} />}

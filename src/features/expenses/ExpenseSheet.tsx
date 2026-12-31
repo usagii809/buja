@@ -9,11 +9,13 @@ import { SUPPORT_LIMIT, SUPPORT_PERCENT, isSupported, myShare, paidPrice, suppor
 import { defaultDateForMonth, todayStr } from "../../lib/dates";
 import { formatKRW, formatShort } from "../../lib/format";
 import { getPrefs, setPref } from "../../lib/prefs";
-import { isHousehold, isRefund, type Spender, type Transaction } from "../../lib/types";
+import { isHousehold, isRefund, type PayCard, type Spender, type Transaction } from "../../lib/types";
 import { CalcMoneyInput, MoneyInput, QuickAddChips, Segmented, inputClass, primaryButton } from "../../ui/controls";
 import { useFeedback } from "../../ui/feedback";
 import { nextAfterPick, useReveal } from "../../ui/reveal";
 import { Sheet } from "../../ui/Sheet";
+import { CardPicker } from "../cards/CardPicker";
+import { lastCardFor, sortCards } from "../cards/calc";
 import { confetti } from "../fun/confetti";
 import { expenseEgg } from "../fun/eggs";
 import { buildMemoIndex, findDuplicate, frequentExpenses, suggestItems, suggestMemos } from "./memo";
@@ -34,6 +36,8 @@ interface Props {
   onRefund?: (tx: Transaction) => void;
   viewedYm: string;
   uid: string;
+  /** 💳 등록한 카드 (없으면 결제 카드 칸이 안 나와요) */
+  cards?: PayCard[];
   /** 자동완성용 최근 기록 */
   history: Transaction[];
   /** 저장 직전에 호출 (첫 지출이면 그 달 예산 고정) */
@@ -59,7 +63,7 @@ interface Props {
   onClose: () => void;
 }
 
-export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, beforeAdd, myName, bans = {}, refundIndex: liveIndex, onEditOriginal, copyFrom, onDuplicate, nameOf, budgetAlertFor, onMovedMonth, onClose }: Props) {
+export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, cards = [], history, beforeAdd, myName, bans = {}, refundIndex: liveIndex, onEditOriginal, copyFrom, onDuplicate, nameOf, budgetAlertFor, onMovedMonth, onClose }: Props) {
   const { toast, confirm, choose } = useFeedback();
   // ↩️ 오래된 결제면 연결된 환불까지 읽어요 (읽는 동안 환불 · 지우기는 잠깐 막아요)
   const { index: refundIndex, ready: refundsReady } = useRefundFamily(tx || refundFor, liveIndex);
@@ -120,6 +124,15 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
   const keepShare = !!tx && isSupported(tx) && Number(tx.fullPrice) === amount && tx.date.slice(0, 7) === date.slice(0, 7) && !history.some((t) => t.id === tx.id);
   const mine = !supported ? amount : keepShare ? Number(tx.amount) : myShare(amount, supportLeft);
   const overLimit = supported && !keepShare && mine > myShare(amount);
+  // 💳 결제 카드 (v3.2.185): 새 지출은 같은 항목에 지난번 고른 카드를 미리 골라 두고(null), 한 번 누르면 그 뒤로는 고른 대로
+  const [cardPick, setCardPick] = useState<string | null>(tx ? tx.card || "" : copyFrom ? cards.find((c) => c.id === copyFrom.card)?.id ?? "" : null);
+  const autoCard = useMemo(() => (tx || refund ? "" : lastCardFor(history, cards, { uid, category, spender, company: company && spender !== "공동" })),
+    [tx, refund, history, cards, uid, category, spender, company]);
+  const pickedCard = cardPick ?? autoCard;
+  // 상품권은 카드가 없고, 결제에 연결된 환불은 그 결제의 카드를 따라가요 (칸도 안 보여요)
+  const linkedRefund = refund && !!link;
+  const giftPaid = gift && !(company && spender !== "공동");
+  const cardId = giftPaid ? "" : linkedRefund ? (original ? original.card : tx?.card) || "" : pickedCard;
   // 입력 화면 항목: 숨긴 항목은 빼되, 지금 고르고 있는 항목은 보여요
   const cats = visibleCategories();
   if (!cats.some((c) => c.key === category) && CATEGORY_MAP[category]) cats.push(CATEGORY_MAP[category]);
@@ -204,6 +217,8 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
       ...(supported ? { fullPrice: amount } : tx && isSupported(tx) ? { fullPrice: 0 } : {}),
       // 바우처 · 할인을 끄면 0 (고칠 때 원래 가격 표시를 지워요)
       ...(discounted ? { listPrice } : tx && isDiscounted(tx) ? { listPrice: 0 } : {}),
+      // 카드를 빼면 "" (고칠 때 지워요)
+      ...(cardId !== (tx?.card || "") ? { card: cardId } : {}),
       // 연결을 끊으면 "" (고칠 때 원래 연결을 지워요)
       ...(refund && linkTo ? { refundOf: linkTo } : tx?.refundOf ? { refundOf: "" } : {})
     };
@@ -220,6 +235,7 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
         ["사용처", (tx.memo || "").trim(), input.memo],
         ["품목", (tx.items || "").trim(), input.items],
         ["구분", kindOf(tx.company, tx.gift, isSupported(tx), isDiscounted(tx)), kindOf(input.company, input.gift, supported, discounted)],
+        !linkedRefund && ["카드", cards.find((c) => c.id === tx.card)?.name, cards.find((c) => c.id === cardId)?.name],
         ["정가", isDiscounted(tx) && discounted ? formatKRW(Number(tx.listPrice)) : "", isDiscounted(tx) && discounted ? formatKRW(listPrice) : ""],
         (tx.refundOf || "") !== ((refund && linkTo) || "") && `환불 연결 ${!(refund && linkTo) ? "끊기" : tx.refundOf ? "다른 결제로" : "추가"}`
       ]);
@@ -331,7 +347,7 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
     const day = todayStr();
     const input = {
       date: day, category: normalizeCategory(tx.category), spender: normalizeSpender(tx.spender), amount: -txRefundable,
-      memo: tx.memo || "", items: tx.items || "", company: !!tx.company, gift: !!tx.gift && !tx.company, refundOf: tx.id
+      memo: tx.memo || "", items: tx.items || "", company: !!tx.company, gift: !!tx.gift && !tx.company, refundOf: tx.id, ...(tx.card ? { card: tx.card } : {})
     };
     // 되돌리기로 바로 지울 수 있게 id를 미리 정해요
     const newId = `rf${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
@@ -448,7 +464,6 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
   const chip = (on: boolean) => `py-2 rounded-xl text-sm font-semibold transition active:scale-95 ${on ? "bg-toss-blue text-white" : "bg-toss-bg text-toss-sub hover:bg-gray-200"}`;
 
   // 🏢 회사 · 🎁 상품권 · 🎟️ 바우처는 하나만 (다른 걸 누르면 옮겨 가요)
-  const giftOn = gift && !(company && spender !== "공동");
   const pickPay = (k: "company" | "gift" | "discount" | null) => { setCompany(k === "company"); setSupport(false); setGift(k === "gift"); setDiscount(k === "discount"); };
   const payChip = (on: boolean) => `flex-1 min-w-0 py-2.5 rounded-xl border text-sm font-bold whitespace-nowrap transition active:scale-95 ${on ? "bg-toss-blueLight border-toss-blue text-toss-blue" : "bg-white border-toss-border text-toss-sub"}`;
 
@@ -636,7 +651,7 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
             {spender !== "공동" && (
               <button type="button" role="switch" aria-checked={company} onClick={(e) => { pickPay(company ? null : "company"); revealPay(e.currentTarget); }} className={`company-switch ${payChip(company)}`}>🏢 회사</button>
             )}
-            <button type="button" role="switch" aria-checked={giftOn} onClick={(e) => { pickPay(giftOn ? null : "gift"); revealPay(e.currentTarget); }} className={`gift-switch ${payChip(giftOn)}`}>🎁 상품권</button>
+            <button type="button" role="switch" aria-checked={giftPaid} onClick={(e) => { pickPay(giftPaid ? null : "gift"); revealPay(e.currentTarget); }} className={`gift-switch ${payChip(giftPaid)}`}>🎁 상품권</button>
             {!refund && !splitting && (
               <button type="button" role="switch" aria-checked={discounted} onClick={(e) => { pickPay(discounted ? null : "discount"); revealPay(e.currentTarget); }} className={`discount-switch ${payChip(discounted)}`}>🎟️ 바우처</button>
             )}
@@ -662,6 +677,7 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, history, 
               )}
             </div>
           )}
+          {cards.length > 0 && !giftPaid && !linkedRefund && <CardPicker cards={sortCards(cards, myName)} value={pickedCard} onChange={setCardPick} />}
           </div>
         </div>
       </form>

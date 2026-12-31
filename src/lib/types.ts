@@ -25,6 +25,8 @@ export interface Transaction {
   fullPrice?: number;
   /** 🎟️ 바우처 · 할인 전 원래 가격. amount엔 실제로 낸 돈만 있어요 (lib/discount.ts) */
   listPrice?: number;
+  /** 💳 결제한 카드 (cards 문서 id · 없으면 모름 · v3.2.185) */
+  card?: string;
   recurringId?: string;
   /** 환불·부분취소: 원래 결제 기록 id */
   refundOf?: string;
@@ -65,6 +67,8 @@ export interface RecurringRule {
   day: number;
   category: string;
   spender: string;
+  /** 💳 결제 카드 (기록할 때 그대로 옮겨 적어요) */
+  card?: string;
   /** 이미 기록한 달 (YYYY-MM) */
   postedMonths?: string[];
   createdAt?: number;
@@ -157,12 +161,37 @@ export interface ListTarget {
   /** 이 날짜(일)부터 ~ 까지 · 변동지출만 (가용 예산 칸과 같은 기준) */
   range?: { from: number; to: number };
   spender?: string;
+  /** 💳 그 달 이 카드로 결제한 것만 (금액은 카드에 결제된 금액으로) */
+  card?: string;
   /** 📚 그 달 자기계발비만 (금액은 회사가 내준 돈으로) */
   support?: boolean;
   /** 고른 기록을 그대로 (연간 결산처럼 보고 있는 달 밖의 기록) */
   txs?: Transaction[];
   /** txs를 고른 기준 (기록을 고쳐서 기준에 안 맞게 되면 목록에서도 빼요) */
   pick?: (t: Transaction) => boolean;
+}
+
+/**
+ * 💳 카드 (cards/{id} · v3.2.185): 실적 목표 · 연회비. 카드 번호는 저장하지 않아요
+ */
+export interface PayCard {
+  id: string;
+  name: string;
+  owner: "태형" | "경은";
+  /** 연회비 (0 = 안 적음) */
+  fee: number;
+  /** 연회비 나가는 날 (둘 다 있거나 둘 다 0) */
+  feeMonth: number;
+  feeDay: number;
+  /** 한 달 실적 목표 (0 = 없음) */
+  monthlyGoal: number;
+  /** 1년 실적 목표 (0 = 없음) · 채우면 받는 것 · 세기 시작하는 달(1~12) */
+  yearlyGoal: number;
+  yearlyName?: string;
+  yearlyFrom?: number;
+  /** 어떤 카드인지 (features/cards/calc.ts의 CARD_PRESETS · 직접 적은 카드는 없음) */
+  kind?: string;
+  createdAt?: number;
 }
 
 /** 💵 들어온 돈 받은 사람 (보너스 · 성과급처럼 각자 받는 돈이라 '공동'은 없어요 · v3.2.123) */

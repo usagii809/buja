@@ -1,10 +1,11 @@
 import { useState } from "react";
+import { sortCards } from "../cards/calc";
 import { changeText, editConfirm } from "../../lib/changes";
 import { addRecurring, catchUpRecurring, deleteRecurring, updateRecurring, type RecurringInput } from "../../data/db";
 import { dueDateInMonth, todayStr, todayYm } from "../../lib/dates";
 import { CATEGORY_MAP, SPENDERS, normalizeCategory, normalizeSpender, visibleCategories } from "../../lib/categories";
 import { formatKRW } from "../../lib/format";
-import type { RecurringRule, Transaction } from "../../lib/types";
+import type { PayCard, RecurringRule, Transaction } from "../../lib/types";
 import { MoneyInput } from "../../ui/controls";
 import { useFeedback } from "../../ui/feedback";
 import { useReveal } from "../../ui/reveal";
@@ -13,12 +14,12 @@ import { offlineBlocked } from "../../lib/online";
 
 export const dayLabel = (day: number) => (Number(day) >= 31 ? "말일" : `${day}일`);
 
-const emptyForm = (): RecurringInput => ({ memo: "", amount: 0, day: new Date().getDate(), category: "livingTelecom", spender: "공동" });
+const emptyForm = (): RecurringInput => ({ memo: "", amount: 0, day: new Date().getDate(), category: "livingTelecom", spender: "공동", card: "" });
 
 /**
  * @param monthTxs 이번 달 기록 (이번 달 화면일 때만) → 이번 달을 건너뛴 정기 결제를 알려주고 지금 기록할 수 있어요
  */
-export function RecurringSheet({ rules, monthTxs, onClose }: { rules: RecurringRule[]; monthTxs?: Transaction[]; onClose: () => void }) {
+export function RecurringSheet({ rules, cards = [], monthTxs, onClose }: { rules: RecurringRule[]; cards?: PayCard[]; monthTxs?: Transaction[]; onClose: () => void }) {
   const { toast, confirm } = useFeedback();
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<RecurringInput>(emptyForm);
@@ -28,6 +29,7 @@ export function RecurringSheet({ rules, monthTxs, onClose }: { rules: RecurringR
   const set = <K extends keyof RecurringInput>(k: K, v: RecurringInput[K]) => setForm((f) => ({ ...f, [k]: v }));
   const reset = () => { setEditingId(null); setForm(emptyForm()); setPostNow(null); };
 
+  const cardName = (id?: string) => cards.find((c) => c.id === id)?.name ?? "";
   const ym = todayYm();
   const today = todayStr();
   const mm = Number(ym.slice(5));
@@ -49,7 +51,7 @@ export function RecurringSheet({ rules, monthTxs, onClose }: { rules: RecurringR
 
   const startEdit = (r: RecurringRule) => {
     setEditingId(r.id);
-    setForm({ memo: r.memo || "", amount: Number(r.amount) || 0, day: Math.min(31, Number(r.day) || 1), category: normalizeCategory(r.category), spender: normalizeSpender(r.spender) });
+    setForm({ memo: r.memo || "", amount: Number(r.amount) || 0, day: Math.min(31, Number(r.day) || 1), category: normalizeCategory(r.category), spender: normalizeSpender(r.spender), card: r.card || "" });
     revealForm(null, true); // 고치는 칸은 목록 아래라 거기까지 내려가요
   };
 
@@ -65,7 +67,8 @@ export function RecurringSheet({ rules, monthTxs, onClose }: { rules: RecurringR
         ["금액", formatKRW(Number(before.amount) || 0), formatKRW(data.amount)],
         ["날짜", dayLabel(before.day), dayLabel(data.day)],
         ["항목", CATEGORY_MAP[normalizeCategory(before.category)].short, CATEGORY_MAP[normalizeCategory(data.category)].short],
-        ["누가", normalizeSpender(before.spender), normalizeSpender(data.spender)]
+        ["누가", normalizeSpender(before.spender), normalizeSpender(data.spender)],
+        ["카드", cardName(before.card), cardName(data.card)]
       ]);
       if (changes && !(await confirm(editConfirm(changes)))) return;
     }
@@ -115,7 +118,7 @@ export function RecurringSheet({ rules, monthTxs, onClose }: { rules: RecurringR
                 <div className="flex items-center gap-2">
                   <button type="button" onClick={() => startEdit(r)} className="flex-1 min-w-0 text-left">
                     <p className="text-base font-bold text-toss-text truncate">{r.memo || cat.label}</p>
-                    <p className="text-xs text-toss-sub mt-0.5">매달 {dayLabel(r.day)} · {cat.short} · {normalizeSpender(r.spender)}</p>
+                    <p className="text-xs text-toss-sub mt-0.5">매달 {dayLabel(r.day)} · {cat.short} · {normalizeSpender(r.spender)}{cardName(r.card) && ` · 💳 ${cardName(r.card)}`}</p>
                   </button>
                   <span className="text-base font-bold text-toss-text num shrink-0">{formatKRW(r.amount)}</span>
                   <button type="button" onClick={() => remove(r.id)} aria-label="삭제"
@@ -159,6 +162,12 @@ export function RecurringSheet({ rules, monthTxs, onClose }: { rules: RecurringR
               {SPENDERS.map((sp) => <option key={sp} value={sp}>{sp}</option>)}
             </select>
           </div>
+          {cards.length > 0 && (
+            <select id="recCard" aria-label="결제 카드" value={cardName(form.card) ? form.card : ""} onChange={(e) => set("card", e.target.value)} className={`${select} w-full`}>
+              <option value="">결제 카드 (선택)</option>
+              {sortCards(cards).map((c) => <option key={c.id} value={c.id}>{c.owner} · {c.name}</option>)}
+            </select>
+          )}
           {formPassed && (
             <label className="flex items-start gap-2.5 cursor-pointer px-1">
               <input type="checkbox" id="recPostNow" checked={postNowOn} onChange={(e) => setPostNow(e.target.checked)}

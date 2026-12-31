@@ -1,7 +1,7 @@
 import type { User } from "firebase/auth";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { markCouponSeen, migrateBudgetsV29, pinMonthBudget, runRecurring, saveProfile } from "./data/db";
-import { useAuthUser, useCoupons, useInflows, useLottery, useMonthData, useNow, useRecentMonths, useSettlement, useSharedData } from "./data/hooks";
+import { useAuthUser, useCoupons, useInflows, useLottery, useMonthData, useNow, useOlderTxs, useRecentMonths, useSettlement, useSharedData } from "./data/hooks";
 import { inflowTotal } from "./features/inflow/calc";
 import { askPushOnTap, setPushSender, syncPushDevice } from "./lib/push";
 import { isOffline, offlineBlocked, reportFromCache, setOfflineToaster, useOffline } from "./lib/online";
@@ -16,6 +16,8 @@ import { canSettle, settleOptions } from "./features/settle/calc";
 import { SettlePanel } from "./features/settle/SettlePanel";
 import { LoginView } from "./features/auth/LoginView";
 import { AllowanceCard } from "./features/budget/AllowanceCard";
+import { CardsCard, type CardStat } from "./features/cards/CardsCard";
+import { cardTotal, earliestYearStart, onCard, sortCards, txsBetween, yearStartOf, yearWord } from "./features/cards/calc";
 import { CategoryBudgetCard } from "./features/budget/CategoryBudgetCard";
 import { alertFor, computeSummary, extraSpentOf, totalSpentOf } from "./features/budget/calc";
 import { SavingsCard } from "./features/budget/SavingsCard";
@@ -36,7 +38,7 @@ import { TrendCard } from "./features/trend/TrendCard";
 import { CATEGORIES, CATEGORY_MAP, inAllowance, plannedSavingsOf, type CategoryKey } from "./lib/categories";
 import { supportUsed } from "./lib/support";
 import { getPeriodInfo, shiftMonth, toDateStr, todayStr, todayYm } from "./lib/dates";
-import { isHousehold, recurringIsFixed, type Goal, type ListTarget } from "./lib/types";
+import { isHousehold, recurringIsFixed, type Goal, type ListTarget, type PayCard } from "./lib/types";
 import { nameForEmail } from "./lib/people";
 import { confetti } from "./features/fun/confetti";
 import { isOurDay } from "./features/fun/eggs";
@@ -288,6 +290,17 @@ function Dashboard({ user }: { user: User }) {
     [shared.history, month.prevTxs, month.txs]);
 
 
+  // 💳 카드 실적: 이 달 · 연간 목표 기간 (오래된 달은 홈에서 연간 목표가 있는 카드가 있을 때만 읽어요)
+  const yearFrom = useMemo(() => (period.state !== "future" ? earliestYearStart(shared.cards, ym) : null), [period.state, shared.cards, ym]);
+  const older = useOlderTxs(yearFrom, hist, tab === "home" && booted);
+  const yearPool = useMemo(() => (yearFrom && older ? txsBetween(yearFrom, ym, older, shared.history, month.txs) : null), [yearFrom, older, ym, shared.history, month.txs]);
+  const yearIndex = useMemo(() => (yearPool && older?.length ? buildRefundIndex(older, [...refundIndex.byId.values()]) : refundIndex), [yearPool, older, refundIndex]);
+  const yearTxsOf = (c: PayCard) => (yearPool ?? []).filter((t) => t.date >= yearStartOf(c, ym) && onCard(t, c.id, yearIndex.byId));
+  const cardStats: CardStat[] = sortCards(shared.cards).map((c) => ({
+    card: c, month: cardTotal(month.txs, c.id, refundIndex.byId),
+    year: c.yearlyGoal > 0 ? { word: yearWord(c, ym, curYm), spent: yearPool && cardTotal(yearTxsOf(c), c.id, yearIndex.byId) } : null
+  }));
+
   // 🌱 무지출 시작일 · 🏆 최장 기록
   const { noSpendStart, best } = useNoSpendRecord({ shared, month, feedTxs, now, toast });
 
@@ -379,6 +392,11 @@ function Dashboard({ user }: { user: User }) {
     support={(me?.name ?? emailName) === "태형" && period.state !== "future" ? supportUsed(month.txs, ym, refundIndex.totals) : null}
     onOpenSavings={openSavings}
     onOpenSupport={() => openList({ title: `${period.m}월 자기계발비`, support: true, subtitle: "" })} />;
+  // 💳 카드를 등록했을 때만 · 지난 달은 카드로 적은 기록이 있는 달만 (예전 기록엔 카드가 없어서 0원으로 보여요)
+  const cardsEl = cardStats.length > 0 && (period.state === "current" || (period.state === "past" && month.txs.some((t) => t.card))) && (
+    <CardsCard stats={cardStats} period={period} onOpen={(c) => openList({ title: c.name, card: c.id })}
+      onOpenYear={(c) => openList({ title: c.name, subtitle: `${yearWord(c, ym, curYm)}${period.state === "past" ? ` ~ ${period.m}월` : ""}`, card: c.id, txs: yearTxsOf(c), pick: (t) => onCard(t, c.id, yearIndex.byId) })} />
+  );
   const categoriesEl = <CategoryBudgetCard {...budgetProps} monthTxs={month.txs} refunds={refundIndex.totals}
     onOpenExtra={(title, subtitle, pick, support) => openList({ title, subtitle: `${subtitle} · 별도 지출`, txs: month.txs.filter(pick), pick, support })} />;
   // 살짝 보이는 중엔 오래된 달 요약을 안 읽어요 (넘어간 뒤에)
@@ -447,7 +465,7 @@ function Dashboard({ user }: { user: User }) {
       {t === "me" ? (
         <div className="pt-2">
           <SettingsSheet page uid={user.uid} me={me} toVersion={cur && updateReady} nameLocked={!!emailName} email={user.email} ym={ym} txs={month.txs} defaultBudget={month.defaultBudget} rules={shared.recurring}
-            onOpenRecurring={openRecurring} onOpenCategories={() => setSheet({ type: "categories" })} onOpenPatchNotes={() => setSheet({ type: "patchNotes" })}
+            onOpenRecurring={openRecurring} cards={shared.cards} onOpenCards={() => setSheet({ type: "cards" })} onOpenCategories={() => setSheet({ type: "categories" })} onOpenPatchNotes={() => setSheet({ type: "patchNotes" })}
             ranks={shared.ranks} ranksLoaded={shared.ranksLoaded} today={today} onOpenRanks={() => setSheet({ type: "ranks" })} onClose={() => setTab("home")} quick={quick} />
         </div>
       ) : (
@@ -488,6 +506,7 @@ function Dashboard({ user }: { user: User }) {
               {reportEl() /* '지난달 성적표 나왔어요' 알림 (안 본 경우) */}
               {prevSettleEl}
               {allowanceEl}
+              {cardsEl}
               {noSpendEl}
               {goalsEl}
             </>
@@ -503,6 +522,7 @@ function Dashboard({ user }: { user: User }) {
               {savingsEl}
               {goalsEl}
               {allowanceEl}
+              {cardsEl}
               {noSpendEl}
             </>
           )}

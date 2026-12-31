@@ -9,7 +9,7 @@ import { todayStr } from "../../lib/dates";
 import { auth } from "../../lib/firebase";
 import { formatShort } from "../../lib/format";
 import { toAvatarDataUrl } from "../../lib/image";
-import type { Profile, RecurringRule, Transaction } from "../../lib/types";
+import type { PayCard, Profile, RecurringRule, Transaction } from "../../lib/types";
 import { Avatar } from "../../ui/Avatar";
 import { useFeedback } from "../../ui/feedback";
 import { currentRank, RANK_WHO, RANK_WHOS, type Ranks } from "../rank/calc";
@@ -46,6 +46,9 @@ interface Props {
   defaultBudget: Budget;
   rules: RecurringRule[];
   onOpenRecurring: () => void;
+  /** 💳 카드 등록 · 연회비 */
+  cards?: PayCard[];
+  onOpenCards?: () => void;
   onOpenCategories: () => void;
   /** 📋 업데이트 내역 */
   onOpenPatchNotes?: () => void;
@@ -66,7 +69,7 @@ export interface QuickAction {
   run: () => void;
 }
 
-export function SettingsSheet({ uid, me, nameLocked, email, ym, txs, defaultBudget, rules, onOpenRecurring, onOpenCategories, onOpenPatchNotes, ranks, ranksLoaded, today, onOpenRanks, onClose, toVersion, quick = [], page }: Props) {
+export function SettingsSheet({ uid, me, nameLocked, email, ym, txs, defaultBudget, rules, onOpenRecurring, cards = [], onOpenCards, onOpenCategories, onOpenPatchNotes, ranks, ranksLoaded, today, onOpenRanks, onClose, toVersion, quick = [], page }: Props) {
   // 🔴 빨간 점을 보고 들어왔으면 맨 아래 '지금 업데이트'로 바로 내려가요
   useEffect(() => {
     if (!toVersion) return;
@@ -137,7 +140,7 @@ export function SettingsSheet({ uid, me, nameLocked, email, ym, txs, defaultBudg
       message: [
         `기록 ${parsed.transactions.length}건, 월별 예산 ${parsed.months.length}개, 정기 결제 ${parsed.recurring.length}개, 저축 목표 ${parsed.goals.length}개${parsed.defaultBudget ? ", 기본 예산" : ""}`,
         [parsed.settlements.length && `정산 ${parsed.settlements.length}개`, parsed.lottery.length && `복권 ${parsed.lottery.length}장`,
-          parsed.profiles.length && `프로필 ${parsed.profiles.length}개`, parsed.categories && "카테고리 설정", parsed.noSpendBest && "무지출 최장 기록", parsed.ranks && "신랑감 · 주부 등수"].filter(Boolean).join(", "),
+          parsed.profiles.length && `프로필 ${parsed.profiles.length}개`, parsed.cards.length && `카드 ${parsed.cards.length}장`, parsed.categories && "카테고리 설정", parsed.noSpendBest && "무지출 최장 기록", parsed.ranks && "신랑감 · 주부 등수"].filter(Boolean).join(", "),
       ].filter(Boolean).join("\n") + "을 불러와요.\n이미 있는 기록은 덮어써서 중복되지 않아요.",
       okText: "불러오기",
       danger: false
@@ -163,6 +166,8 @@ export function SettingsSheet({ uid, me, nameLocked, email, ym, txs, defaultBudg
   const recurringSub = rules.length
     ? `${rules.length}개 · 매달 ${formatShort(rules.reduce((s, r) => s + (Number(r.amount) || 0), 0))}`
     : "";
+
+  const feeSum = cards.reduce((s, c) => s + (Number(c.fee) || 0), 0);
 
   const item = "w-full py-3 px-4 rounded-2xl bg-toss-bg hover:bg-gray-200/70 text-left flex items-center justify-between transition";
   const logoutBtn = <button type="button" onClick={logout} className="w-full py-3 rounded-2xl bg-red-50 hover:bg-red-100 text-toss-red text-sm font-bold transition">로그아웃</button>;
@@ -227,6 +232,15 @@ export function SettingsSheet({ uid, me, nameLocked, email, ym, txs, defaultBudg
           </div>
           <span className="text-sm font-bold text-toss-blue">→</span>
         </button>
+        {onOpenCards && (
+          <button type="button" id="openCardsBtn" onClick={onOpenCards} className={item}>
+            <div>
+              <p className="text-sm font-bold text-toss-text">💳 카드</p>
+              {cards.length > 0 && <p className="text-xs text-toss-sub num">{[`${cards.length}장`, feeSum > 0 && `연회비 ${formatShort(feeSum)}`].filter(Boolean).join(" · ")}</p>}
+            </div>
+            <span className="text-sm font-bold text-toss-blue">→</span>
+          </button>
+        )}
         <NotifyRow uid={uid} />
         {onOpenRanks && ranks && today && (
           <button type="button" id="openRanksBtn" onClick={onOpenRanks} className={item}>

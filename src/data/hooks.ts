@@ -4,11 +4,11 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { auth } from "../lib/firebase";
 import { applyCategoryConfig, getCategoryVersion, asDefaultBudget, normalizeBudget, ZERO_BUDGET, type Budget } from "../lib/categories";
 import { shiftMonth } from "../lib/dates";
-import type { Goal, Inflow, LotteryTicket, Profile, Reaction, RecurringRule, Settlement, Transaction } from "../lib/types";
+import type { Goal, Inflow, LotteryTicket, PayCard, Profile, Reaction, RecurringRule, Settlement, Transaction } from "../lib/types";
 import type { StreakRecord } from "../features/noSpend/calc";
 import { buildRefundIndex, type RefundIndex } from "../features/expenses/refunds";
 import { EMPTY_RANKS, normalizeRanks, type Ranks } from "../features/rank/calc";
-import { couponQuery, FEED_DAYS, inflowMonthQuery, historyQuery, historyStart, loadFirstRecordDate, loadMonthTransactions, loadOldMonthCached, loadRefundFamily, getOldMonthVersion, subscribeOldMonths, lotteryQuery, monthQuery, recentInflowQuery, refs, saveMonthSummary, withId } from "./db";
+import { couponQuery, FEED_DAYS, inflowMonthQuery, historyQuery, historyStart, loadFirstRecordDate, loadMonthTransactions, loadOldMonthCached, loadOldTransactions, loadRefundFamily, getOldMonthVersion, subscribeOldMonths, lotteryQuery, monthQuery, recentInflowQuery, refs, saveMonthSummary, withId } from "./db";
 
 /** undefined = 확인 중, null = 로그아웃 */
 export function useAuthUser() {
@@ -150,6 +150,8 @@ export function useSharedData() {
   // 🤵👰 신랑감 등수 · 주부 단수 (문서 하나)
   const [ranks, setRanks] = useState<Ranks>(EMPTY_RANKS);
   const [ranksLoaded, setRanksLoaded] = useState(false);
+  // 💳 카드 (몇 장이라 실시간으로)
+  const [cards, setCards] = useState<PayCard[]>([]);
   const [categoryConfig, setCategoryConfig] = useState<{ raw: unknown; version: number } | null>(null);
 
   useEffect(() => {
@@ -171,6 +173,9 @@ export function useSharedData() {
       setRanks(normalizeRanks(snap.exists() ? snap.data() : null));
       setRanksLoaded(true);
     }, (err) => { console.warn("등수 구독 참고:", err); setRanksLoaded(true); });
+    const unsubCards = onSnapshot(refs.cards(), (snap) => {
+      setCards(snap.docs.map((d) => withId<PayCard>(d.id, d.data())));
+    }, (err) => console.warn("카드 구독 참고:", err));
     const unsubProfiles = onSnapshot(refs.profiles(), (snap) => {
       setProfiles(snap.docs.map((d) => ({ uid: d.id, ...d.data() }) as Profile));
     }, (err) => console.warn("프로필 구독 참고:", err));
@@ -186,14 +191,37 @@ export function useSharedData() {
       setHistoryFromCache(snap.metadata.fromCache);
       setHistoryLoaded(true);
     }, (err) => { console.warn("최근 기록 구독 참고:", err); setHistoryLoaded(true); });
-    return () => { unsubRec(); unsubGoals(); unsubBest(); unsubRanks(); unsubProfiles(); unsubCats(); unsubHist(); };
+    return () => { unsubRec(); unsubGoals(); unsubBest(); unsubRanks(); unsubCards(); unsubProfiles(); unsubCats(); unsubHist(); };
   }, []);
 
   return {
-    recurring, recurringLoaded, goals, history, historyLoaded, historyStart: start, historyFromCache, firstRecord, firstRecordLoaded, noSpendBest, profiles, ranks, ranksLoaded,
+    recurring, recurringLoaded, goals, history, historyLoaded, historyStart: start, historyFromCache, firstRecord, firstRecordLoaded, noSpendBest, profiles, ranks, ranksLoaded, cards,
     categoryConfig: categoryConfig?.raw ?? null, categoriesLoaded: !!categoryConfig, categoryVersion: categoryConfig?.version ?? 0
   };
 }
+
+/**
+ * 💳 연간 실적용: 최근 기록보다 오래된 기록 (from 달부터 · 달 묶음에서 한 달에 문서 1개씩)
+ * from이 최근 기록 안이면 아무것도 안 읽어요. 아직 안 읽었거나 못 읽었으면 null · enabled가 한 번 켜지면 그때부터 읽어요 (홈을 볼 때)
+ */
+export function useOlderTxs(from: string | null, hist: HistoryFeed, enabled: boolean): Transaction[] | null {
+  const startYm = hist.start.slice(0, 7);
+  const need = from && from < startYm ? from : null;
+  const [on, setOn] = useState(enabled);
+  if (enabled && !on) setOn(true);
+  const version = useSyncExternalStore(subscribeOldMonths, getOldMonthVersion, getOldMonthVersion);
+  const [state, setState] = useState<{ key: string; txs: Transaction[] } | null>(null);
+  useEffect(() => {
+    if (!need || !on) return;
+    let alive = true;
+    loadOldTransactions(startYm, need)
+      .then((txs) => { if (alive) setState({ key: need, txs }); })
+      .catch((err) => console.warn("연간 실적 조회 참고:", err));
+    return () => { alive = false; };
+  }, [need, startYm, version, on]);
+  return !need ? NO_TXS : state?.key === need ? state.txs : null;
+}
+const NO_TXS: Transaction[] = [];
 
 /** 이번 달 복권 기록 (오늘 결과 · 이달 치맥 횟수) */
 export function useLottery(monthStart: string) {

@@ -19,6 +19,14 @@ export const PATCH_KIND_LABEL: Record<PatchKind, string> = { add: "추가", chan
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.2.185", date: "2027-01-01", title: "💳 카드 실적",
+    items: [
+      { kind: "add", text: "나 › 카드에서 카드와 연회비 · 연회비 나가는 날 · 실적 목표를 등록해요" },
+      { kind: "add", text: "지출과 정기 결제에 어떤 카드로 냈는지 고를 수 있어요. 같은 항목이면 지난번 카드가 골라져 있어요" },
+      { kind: "add", text: "홈에서 카드마다 이번 달 실적이 얼마나 남았는지 보여요. 누르면 그 카드로 쓴 내역이 나와요" }
+    ]
+  },
+  {
     version: "3.2.184", date: "2026-12-29",
     items: [
       { kind: "change", text: "새 기록에서 추천 버튼(사용처 · 품목)을 눌러도 다음 칸으로 넘어가요" },

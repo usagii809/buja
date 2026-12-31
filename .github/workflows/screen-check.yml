@@ -66,6 +66,11 @@ jobs:
         run: |
           python3 e2e/scripts/confirm.py 2>&1 | tee confirm.log
           grep -q "ALL OK" confirm.log
+      - name: cards.py · 💳 카드 등록 · 결제 카드 · 홈 실적
+        if: ${{ !cancelled() }}
+        run: |
+          python3 e2e/scripts/cards.py 2>&1 | tee cards.log
+          grep -q "ALL OK" cards.log
       - name: inflow.py · 💵 들어온 돈 기록 · 가용 예산 · 고치기 · 지우기
         if: ${{ !cancelled() }}
         run: |

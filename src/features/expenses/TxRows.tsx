@@ -8,7 +8,7 @@ import { isGift, isHousehold, isRefund, type Inflow, type Spender, type Transact
 import { normalizeInflowPerson } from "../inflow/calc";
 import { mergedRefundIds, refundStatus, type RefundIndex } from "./refunds";
 
-const SPENDER_BADGE: Record<Spender, string> = {
+export const SPENDER_BADGE: Record<Spender, string> = {
   태형: "bg-blue-50 text-toss-blue",
   경은: "bg-rose-50 text-rose-600",
   공동: "bg-gray-100 text-toss-sub"
@@ -40,7 +40,7 @@ export function withInflows(groups: TxDayGroup[], inflows: Inflow[]): TxDayGroup
   return [...byDate.values()].sort((a, b) => b.date.localeCompare(a.date));
 }
 
-export function TxDayGroups({ groups, now, refundIndex, onEdit, onEditInflow, isFresh, showDate = true, companyView = false, plainAmount = false }: {
+export function TxDayGroups({ groups, now, refundIndex, onEdit, onEditInflow, isFresh, showDate = true, companyView = false, plainAmount = false, paidOf }: {
   groups: TxDayGroup[]; now: Date; refundIndex?: RefundIndex; onEdit: (tx: Transaction) => void;
   onEditInflow?: (item: Inflow) => void;
   isFresh?: (x: { createdAt?: number }) => boolean; showDate?: boolean;
@@ -48,11 +48,13 @@ export function TxDayGroups({ groups, now, refundIndex, onEdit, onEditInflow, is
   companyView?: boolean;
   /** 📚 자기계발비 내역 창: 회사가 내준 돈이라 줄 금액에 마이너스를 안 붙여요 */
   plainAmount?: boolean;
+  /** 💳 카드 실적 내역: 줄 금액 · 날짜 합계를 카드에 결제된 금액으로 (회사 돈 · 자기계발비 정가도 한 합계로) */
+  paidOf?: (tx: Transaction) => number;
 }) {
   return <>{groups.map((g) => {
-        const dayHousehold = companyView ? 0 : sum(g.items.filter(isHousehold));
-        const dayCompany = sum(g.items.filter((tx) => tx.company)) + (companyView ? g.items.reduce((s, tx) => s + netCompanyShare(tx, refundIndex?.totals), 0) : 0);
-        const dayGift = sum(g.items.filter(isGift));
+        const dayHousehold = paidOf ? g.items.reduce((s, tx) => s + paidOf(tx), 0) : companyView ? 0 : sum(g.items.filter(isHousehold));
+        const dayCompany = paidOf ? 0 : sum(g.items.filter((tx) => tx.company)) + (companyView ? g.items.reduce((s, tx) => s + netCompanyShare(tx, refundIndex?.totals), 0) : 0);
+        const dayGift = paidOf ? 0 : sum(g.items.filter(isGift));
         // ↩️ 같은 날 환불은 결제 줄에 합쳐서 (합계엔 그대로 들어가요)
         const merged = mergedRefundIds(g.items);
         const rows = merged.size ? g.items.filter((tx) => !merged.has(tx.id)) : g.items;
@@ -116,11 +118,11 @@ export function TxDayGroups({ groups, now, refundIndex, onEdit, onEditInflow, is
                       </div>
                     </div>
                     <span className="shrink-0 text-right">
-                      <span className={`block text-base font-bold num ${isRefund(tx) ? "text-toss-sub" : rs?.full ? "text-toss-muted line-through" : tx.company || byCompany ? "text-indigo-500" : isGift(tx) ? "text-pink-500" : moneyTone(Number(tx.amount))}`}>{isRefund(tx) ? "+" : byCompany && plainAmount ? "" : "-"}{formatKRW(byCompany ? companyShare(tx) : Math.abs(Number(tx.amount) || 0))}</span>
-                      {byCompany && <span className="block text-xs text-toss-sub num">내 부담 {formatKRW(Number(tx.amount) || 0)}</span>}
-                      {isSupported(tx) && <span className="block text-xs text-toss-sub num">정가 {formatKRW(Number(tx.fullPrice))}</span>}
+                      <span className={`block text-base font-bold num ${isRefund(tx) ? "text-toss-sub" : rs?.full ? "text-toss-muted line-through" : tx.company || byCompany ? "text-indigo-500" : isGift(tx) ? "text-pink-500" : moneyTone(Number(tx.amount))}`}>{isRefund(tx) ? "+" : byCompany && plainAmount ? "" : "-"}{formatKRW(byCompany ? companyShare(tx) : Math.abs(paidOf ? paidOf(tx) : Number(tx.amount) || 0))}</span>
+                      {(byCompany || (paidOf && isSupported(tx))) && <span className="block text-xs text-toss-sub num">내 부담 {formatKRW(Number(tx.amount) || 0)}</span>}
+                      {isSupported(tx) && !paidOf && <span className="block text-xs text-toss-sub num">정가 {formatKRW(Number(tx.fullPrice))}</span>}
                       {isDiscounted(tx) && <span className="block text-xs text-toss-sub num">정가 {formatKRW(Number(tx.listPrice))}</span>}
-                      {rs && !rs.full && <span className="block text-xs text-toss-sub num">실제 {formatKRW(byCompany ? netCompanyShare(tx, refundIndex?.totals) : rs.remaining)}</span>}
+                      {rs && !rs.full && <span className="block text-xs text-toss-sub num">실제 {formatKRW(byCompany ? netCompanyShare(tx, refundIndex?.totals) : paidOf ? Math.round((paidOf(tx) * rs.remaining) / Number(tx.amount)) : rs.remaining)}</span>}
                     </span>
                   </button>
                 );
