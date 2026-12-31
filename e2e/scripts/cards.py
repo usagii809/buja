@@ -74,7 +74,7 @@ async def flow(b, width, scheme):
     await dlg.locator("[data-preset=shinhan-discount-plan-plus]").click(); await submit.click(); await pg.wait_for_timeout(500)
     await dlg.locator("[data-preset=samsung-mileage-platinum]").click(); await submit.click(); await pg.wait_for_timeout(500)
     await dlg.locator("[data-scroller]").evaluate("e=>e.scrollTop=0"); await shot("list")
-    row = dlg.locator(".card-row", has_text="THE 1"); log(f"{t} 목록에 연회비 · 나가는 날", "연회비 245,000원 · 2월 20일" in await row.inner_text(), flat(await row.inner_text()))
+    row = dlg.locator(".card-row", has_text="THE 1"); log(f"{t} 목록에 연회비 · 나가는 날", "연회비 245,000원 · 매년 2월 20일" in await row.inner_text(), flat(await row.inner_text()))
     ids = {x["name"]: x["id"] for x in await pg.evaluate(CARDS)}; THE1, SH, MI = ids["삼성 THE 1"], ids["신한 Discount Plan+"], ids["& MILEAGE PLATINUM"]
 
     # 고치기: 물어보고 · 취소하면 그대로 · 안 바꾸면 안 물어봄
@@ -166,6 +166,36 @@ async def old_year(b):
     n = await pg.evaluate("window.__reads.by['get:monthArchives?__name__,__name__'] || 0"); log("묶음이 있으면 한 달에 1개씩만 읽음", 0 < n <= 4, r)
     await ctx.close()
 
+FEES = "()=>[...window.__store.entries()].filter(([k])=>k.includes('/transactions/fee_')).map(([k,v])=>({id:k.split('/').pop(),...v}))"
+async def fee(b, width, scheme):
+    # 🔁 연회비: 등록하면 그날 지출로 한 번 · 지운 기록은 안 되살아남 · 지난 날짜는 안 남김 · 두 기기 동시
+    t = f"[{width}-{scheme}] 연회비"
+    ctx, pg = await fresh(b, "2027-01-15", width, scheme); dlg = pg.locator("[role=dialog]"); alert = pg.locator("[role=alertdialog]"); submit = pg.locator("#cardSubmitBtn")
+    async def back(day):
+        await pg.clock.set_system_time(f"{day}T09:00:00+09:00"); await pg.evaluate("()=>document.dispatchEvent(new Event('visibilitychange'))"); await pg.wait_for_timeout(900)
+    async def reg(kind, amount, m, d):
+        await dlg.locator(f"[data-preset={kind}]").click(); await pg.fill("#cardFee", amount); await pg.select_option("#cardFeeMonth", m); await pg.select_option("#cardFeeDay", d); await submit.click(); await pg.wait_for_timeout(700)
+    async def home_card(): return flat(await pg.locator("[data-pane=cur] .card-tile", has_text="THE 1").inner_text())
+    await pg.locator("[data-tab=me]").click(); await pg.wait_for_timeout(400); await pg.locator("#openCardsBtn").click(); await pg.wait_for_timeout(400)
+    await reg("samsung-the1", "", "1", "20"); log(f"{t} 금액이 없으면 저장 안 됨", len(await pg.evaluate(CARDS)) == 0)
+    await pg.fill("#cardFee", "245000"); await submit.click(); await pg.wait_for_timeout(700)
+    await reg("shinhan-discount-plan-plus", "50000", "1", "10"); await reg("samsung-mileage-platinum", "47000", "1", "15")
+    f = await pg.evaluate(FEES); log(f"{t} 오늘 것은 바로 · 지난 날짜(1/10) · 앞날(1/20)은 안 남김", len(f) == 1 and (f[0]["memo"], f[0]["amount"], f[0]["date"], f[0]["spender"], f[0]["category"], f[0].get("auto")) == ("& MILEAGE PLATINUM 연회비", 47000, "2027-01-15", "경은", "livingOther", True), str(f))
+    # 항목 바꾸기는 확인 창
+    await dlg.locator(".card-row", has_text="THE 1").locator("button").first.click(); await pg.wait_for_timeout(400); await pg.select_option("#cardFeeCategory", "essentialClothing"); await pg.locator("#cardFeeCategory").scroll_into_view_if_needed(); await pg.screenshot(path=os.path.join(OUT, f"{width}-{scheme}_cards_fee.png")); await submit.click(); await pg.wait_for_timeout(300)
+    m = flat(await alert.inner_text()); log(f"{t} 항목 전 → 후", "연회비 항목 기타 생활 → 의류" in m, m); await alert.locator("button", has_text="수정하기").click(); await pg.wait_for_timeout(500)
+    await pg.keyboard.press("Escape"); await pg.wait_for_timeout(400); await pg.locator("[data-tab=home]").click(); await pg.wait_for_timeout(500); spent = pg.locator("[data-pane=cur] .allowance").first
+    before = flat(await spent.inner_text()); await back("2027-01-19"); log(f"{t} 전날엔 없음", len(await pg.evaluate(FEES)) == 1)
+    await back("2027-01-20"); f = [x for x in await pg.evaluate(FEES) if x["amount"] == 245000]
+    log(f"{t} 나가는 날 기록 · 고른 항목", len(f) == 1 and f[0]["date"] == "2027-01-20" and f[0]["category"] == "essentialClothing" and "card" not in f[0], str(f))
+    toast = await pg.locator("body").inner_text(); log(f"{t} 알림", "삼성 THE 1 연회비를 기록했어요" in toast)
+    log(f"{t} 하루 지출 · 카드 실적엔 안 들어감", "오늘 0원" in flat(await spent.inner_text()) and "0원 / 30만" in await home_card(), flat(await spent.inner_text())[:60] + " | " + await home_card())
+    await pg.locator("[data-tab=list]").click(); await pg.wait_for_timeout(500); row = pg.locator("[data-pane=cur] .tx-row", has_text="THE 1 연회비"); await pg.wait_for_timeout(200); await pg.screenshot(path=os.path.join(OUT, f"{width}-{scheme}_cards_fee_list.png"))
+    await row.click(); await pg.wait_for_timeout(400); await dlg.get_by_role("button", name="지우기", exact=True).click(); await pg.wait_for_timeout(300); await alert.locator("button", has_text="지우기").click(); await pg.wait_for_timeout(700)
+    await back("2027-01-21"); log(f"{t} 지운 기록은 안 되살아남", not [x for x in await pg.evaluate(FEES) if x["amount"] == 245000])
+    await back("2028-01-25"); f = sorted(x["id"].split("_")[-1] + ":" + x["date"] for x in await pg.evaluate(FEES)); log(f"{t} 다음 해엔 세 장 모두", f == ["2027:2027-01-15", "2028:2028-01-10", "2028:2028-01-15", "2028:2028-01-20"], str(f))
+    await ctx.close()
+
 async def her(b):
     ctx, pg = await fresh(b, "2027-01-15", 390, "light", me="경은")
     C = lambda i, n, o: [f"cards/{i}", {"name": n, "owner": o, "fee": 0, "feeMonth": 0, "feeDay": 0, "monthlyGoal": 0, "yearlyGoal": 0, "createdAt": i}]
@@ -180,6 +210,9 @@ async def main():
         for w, s in [(430, "light"), (390, "dark"), (320, "light")]:
             try: await flow(b, w, s)
             except Exception as e: log(f"[{w}] 도중에 멈춤", False, str(e)[:400])
+        for w, s in [(430, "light"), (390, "dark")]:
+            try: await fee(b, w, s)
+            except Exception as e: log(f"[{w}] 연회비 도중에 멈춤", False, str(e)[:400])
         for f in (old_year, her):
             try: await f(b)
             except Exception as e: log(f"{f.__name__} 도중에 멈춤", False, str(e)[:400])

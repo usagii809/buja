@@ -183,6 +183,12 @@ export interface PayCard {
   /** 연회비 나가는 날 (둘 다 있거나 둘 다 0) */
   feeMonth: number;
   feeDay: number;
+  /** 연회비를 지출로 기록할 항목 (없으면 기타 생활비) */
+  feeCategory?: string;
+  /** 이 날짜부터 나가는 연회비만 기록해요 (연회비 · 나가는 날을 정한 날 · 없으면 등록한 날) */
+  feeSince?: string;
+  /** 이미 기록한 해 (YYYY · 기록을 지워도 다시 안 생기게) */
+  feeYears?: string[];
   /** 한 달 실적 목표 (0 = 없음) */
   monthlyGoal: number;
   /** 1년 실적 목표 (0 = 없음) · 채우면 받는 것 · 세기 시작하는 달(1~12) */

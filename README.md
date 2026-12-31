@@ -95,7 +95,7 @@ public/push-sw.js    🔔 알림 받기 · 누르면 같이 보기 · 보고서 
 | `pushSubs/{id}` | 🔔 알림 받을 기기 (uid · 구독 주소 · 꺼둔 알림 종류) |
 | `config/ranks` | 🏆 태형 신랑감 등수 `groom` · 경은 주부 단수 `wife` (`{ "YYYY-MM-DD": 1~9 }` · 날짜마다 그날 마지막 값 · 기록 없는 날은 그 전 값 · 신랑감 1등이 최고 · 주부 9단이 최고 · 처음엔 9등 · 1단). 두 사람이 서로 올리고 내려요 |
 | `inflows/{id}` | 💵 부가 수입 (보너스 · 성과급: `date` · `yearMonth` · `amount` · `who`(태형/경은) · `memo`). 지출 기록과 따로라 무지출 · 그래프엔 안 들어가고, 내역 탭엔 같이 보여요 |
-| `cards/{id}` | 💳 카드 (`name` · `owner`(태형/경은) · `fee` 연회비 · `feeMonth`/`feeDay` 나가는 날(모르면 0) · `monthlyGoal` · `yearlyGoal` · `yearlyName` · `yearlyFrom` 세기 시작하는 달 · `kind`). 지출 · 정기 결제의 `card`가 이 문서 id예요. 카드 번호는 저장하지 않아요 |
+| `cards/{id}` | 💳 카드 (`name` · `owner`(태형/경은) · `fee` 연회비 · `feeMonth`/`feeDay` 나가는 날(모르면 0 · 그날 지출로 자동 기록) · `feeCategory` 항목 · `feeSince` 이 날부터 · `feeYears` 기록한 해 · `monthlyGoal` · `yearlyGoal` · `yearlyName` · `yearlyFrom` 세기 시작하는 달 · `kind`). 지출 · 정기 결제의 `card`가 이 문서 id예요. 카드 번호는 저장하지 않아요 |
 
 ## 🔔 알림 서버 (Cloudflare Workers)
 

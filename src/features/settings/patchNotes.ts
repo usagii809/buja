@@ -19,6 +19,10 @@ export const PATCH_KIND_LABEL: Record<PatchKind, string> = { add: "추가", chan
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.2.186", date: "2027-01-01",
+    items: [{ kind: "add", text: "카드에 연회비와 나가는 날을 적어 두면 그날 지출로 알아서 기록돼요. 어느 항목으로 넣을지도 고를 수 있어요" }]
+  },
+  {
     version: "3.2.185", date: "2027-01-01", title: "💳 카드 실적",
     items: [
       { kind: "add", text: "나 › 카드에서 카드와 연회비 · 연회비 나가는 날 · 실적 목표를 등록해요" },

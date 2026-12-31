@@ -1,7 +1,7 @@
-// 💳 카드 실적 계산 (v3.2.185 · 2027-01-01 태형): 카드마다 이번 달 · 올해 결제한 금액
+// 💳 카드 실적 계산 (v3.2.185 · 2027-01-01 태형): 카드마다 이번 달 · 올해 결제한 금액 · 연회비 나가는 날
 // - 예산 · 저축 계산과는 상관없어요 (가계부 숫자는 그대로 · 카드 칸만 이 파일을 써요)
 import { isSupported, paidPrice } from "../../lib/support";
-import { daysInMonth, shiftMonth } from "../../lib/dates";
+import { dateInMonth, daysInMonth, shiftMonth, toDateStr } from "../../lib/dates";
 import { isGift, type PayCard, type Transaction } from "../../lib/types";
 
 type ById = Map<string, Transaction>;
@@ -85,6 +85,19 @@ export function lastCardFor(txs: Iterable<Transaction>, cards: PayCard[], want: 
 /** 연회비 나가는 날로 고를 수 있는 날 (2월은 29일까지) */
 export const feeDays = (month: number) => (month ? daysInMonth(`2028-${String(month).padStart(2, "0")}`) : 31);
 export const feeDayLabel = (c: Pick<PayCard, "feeMonth" | "feeDay">) => (c.feeMonth && c.feeDay ? `${c.feeMonth}월 ${c.feeDay}일` : "");
+
+/**
+ * 🔁 지금 지출로 남겨야 하는 연회비 날짜들 (오래된 것부터 · 1년에 한 번)
+ * - 정한 날(feeSince)보다 앞선 날짜는 안 남겨요: 이미 지난 날을 등록했다고 옛날 지출이 생기지 않게
+ * - 그날 아무도 앱을 안 열었으면 다음에 열 때 그 날짜로 (12월 31일 것을 1월에 열어도)
+ */
+export function dueFees(c: PayCard, today: string): { year: string; date: string }[] {
+  if (!(c.fee > 0) || !c.feeMonth || !c.feeDay) return [];
+  const since = c.feeSince || (Number(c.createdAt) > 0 ? toDateStr(new Date(Number(c.createdAt))) : today);
+  const y = Number(today.slice(0, 4));
+  return [y - 1, y].map((n) => ({ year: String(n), date: dateInMonth(`${n}-${String(c.feeMonth).padStart(2, "0")}`, c.feeDay) }))
+    .filter((x) => x.date <= today && x.date >= since && !(c.feeYears || []).includes(x.year));
+}
 
 /** 우리가 쓰는 카드 (등록할 때 눌러서 채우기 · 혜택 규칙은 2단계에서 kind로 찾아요). 연회비는 국내용 · 해외용이 달라서 확실한 것만 */
 export const CARD_PRESETS: (Pick<PayCard, "name" | "owner" | "fee" | "monthlyGoal" | "yearlyGoal"> & { kind: string; yearlyName?: string })[] = [

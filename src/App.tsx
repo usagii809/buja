@@ -1,6 +1,6 @@
 import type { User } from "firebase/auth";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { markCouponSeen, migrateBudgetsV29, pinMonthBudget, runRecurring, saveProfile } from "./data/db";
+import { markCouponSeen, migrateBudgetsV29, pinMonthBudget, runCardFees, runRecurring, saveProfile } from "./data/db";
 import { useAuthUser, useCoupons, useInflows, useLottery, useMonthData, useNow, useOlderTxs, useRecentMonths, useSettlement, useSharedData } from "./data/hooks";
 import { inflowTotal } from "./features/inflow/calc";
 import { askPushOnTap, setPushSender, syncPushDevice } from "./lib/push";
@@ -330,6 +330,15 @@ function Dashboard({ user }: { user: User }) {
     // pinIfNeeded는 일부러 빼요: 예산이 바뀔 때마다 다시 돌 필요는 없어서
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shared.recurringLoaded, shared.categoriesLoaded, shared.recurring, now, user.uid, toast, offline]);
+
+  // 💳 연회비 나가는 날이 되면 지출로 (1년에 한 번)
+  useEffect(() => {
+    if (!shared.categoriesLoaded || offline || !shared.cards.length) return;
+    runCardFees(shared.cards, user.uid, pinIfNeeded).then((names) => {
+      if (names.length) toast(names.length === 1 ? `💳 ${names[0]} 연회비를 기록했어요` : `💳 연회비 ${names.length}건을 기록했어요`);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shared.categoriesLoaded, shared.cards, now, user.uid, toast, offline]);
 
   const openGoal = (g: Goal, prefill = 0) => setSheet({ type: "goal", goalId: g.id, mode: "deposit", prefill });
 

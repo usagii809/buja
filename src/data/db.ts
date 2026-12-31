@@ -7,6 +7,7 @@ import { auth, db } from "../lib/firebase";
 import { asDefaultBudget, MONTH_ONLY, applyCategoryConfig, CATEGORY_MAP, DEFAULT_NO_BUDGET, isCustomKey, BUDGET_KEYS, normalizeBudget, normalizeCategory, normalizeSpender, type Budget, type CategoryConfig } from "../lib/categories";
 import { dueDateInMonth, shiftMonth, todayStr, todayYm } from "../lib/dates";
 import type { Goal, Inflow, LotteryTicket, PayCard, Profile, RecurringRule, Settlement, Transaction } from "../lib/types";
+import { dueFees } from "../features/cards/calc";
 import { dueRecurring } from "../features/recurring/calc";
 import { hasRanks, normalizeRanks, type Ranks, type RankWho } from "../features/rank/calc";
 
@@ -170,7 +171,7 @@ export const deleteInflow = (id: string) => deleteDoc(refs.inflow(id));
 export const restoreInflow = ({ id, ...data }: Inflow) => setDoc(refs.inflow(id), clean(data as Record<string, unknown>));
 
 // ── 💳 카드 (실적 목표 · 연회비 · v3.2.185) ──
-export type CardInput = Omit<PayCard, "id" | "createdAt">;
+export type CardInput = Omit<PayCard, "id" | "createdAt" | "feeYears">;
 export const addCard = (input: CardInput) => setDoc(doc(refs.cards()), { ...clean(input), createdAt: Date.now() });
 /** 고치기: 비운 칸(undefined)은 지워요 */
 export const updateCard = (id: string, input: CardInput) =>
@@ -178,6 +179,47 @@ export const updateCard = (id: string, input: CardInput) =>
 /** 카드만 지워요. 이 카드로 적은 기록은 그대로 (되돌리면 다시 이어져요) */
 export const deleteCard = (id: string) => deleteDoc(refs.card(id));
 export const restoreCard = ({ id, ...data }: PayCard) => setDoc(refs.card(id), clean(data as Record<string, unknown>));
+
+let feePosting = false;
+/**
+ * 🔁 날짜가 된 연회비를 지출로 (1년에 한 번 · 정기 결제처럼 고정지출). 기록한 카드 이름들을 돌려줘요
+ * 카드 실적엔 연회비가 안 들어가서 card는 안 적어요. 폰 · PC가 동시에 열어도 한 번만 (트랜잭션 · 문서 id 고정)
+ */
+export async function runCardFees(cards: PayCard[], uid: string, beforeFirstPost?: (ym: string) => Promise<void>): Promise<string[]> {
+  if (feePosting) return [];
+  feePosting = true;
+  const posted: string[] = [];
+  try {
+    for (const c of cards) {
+      for (const { year } of dueFees(c, todayStr())) {
+        const done = await runTransaction(db, async (tr) => {
+          const snap = await tr.get(refs.card(c.id));
+          if (!snap.exists()) return null;
+          // 그사이 다른 기기에서 고쳤을 수 있어서 서버 값으로 다시 봐요
+          const now = withId<PayCard>(c.id, snap.data());
+          const due = dueFees(now, todayStr()).find((x) => x.year === year);
+          if (!due) return null;
+          const ym = due.date.slice(0, 7);
+          tr.set(refs.transaction(`fee_${c.id}_${year}`), {
+            date: due.date, yearMonth: ym, category: normalizeCategory(now.feeCategory || "livingOther"), spender: normalizeSpender(now.owner),
+            amount: Number(now.fee) || 0, memo: `${now.name} 연회비`, auto: true, recurringId: `fee_${c.id}`, createdBy: uid, createdAt: Date.now()
+          });
+          tr.update(refs.card(c.id), { feeYears: arrayUnion(year) });
+          return { name: now.name, date: due.date, ym };
+        });
+        if (!done) continue;
+        posted.push(done.name);
+        await beforeFirstPost?.(done.ym).catch(() => undefined);
+        markSummariesStale([done.date]); // 넉 달 넘게 아무도 안 열었으면 오래된 달이라
+      }
+    }
+  } catch (err) {
+    console.warn("연회비 기록 참고:", err);
+  } finally {
+    feePosting = false;
+  }
+  return posted;
+}
 
 // ── 📦 기록 읽기 줄이기 ──
 // - 최근 몇 달(오늘로부터 120일 전이 속한 달의 1일부터 · 앞으로 날짜 포함)은 실시간 구독 하나로 받아서
@@ -564,17 +606,19 @@ export async function categoryInUse(key: string): Promise<{ txs: number; rules: 
   return { txs: t.size ?? t.docs.length, rules: r.size ?? r.docs.length };
 }
 
-/** 카테고리 지우기: 쓰던 기록 · 자동 기록 · 예산을 다른 카테고리(to)로 옮기고 목록에서 빼요 */
+/** 카테고리 지우기: 쓰던 기록 · 자동 기록 · 예산 · 연회비 항목을 다른 카테고리(to)로 옮기고 목록에서 빼요 */
 export async function removeCategory(key: string, to: string, next: CategoryConfig) {
-  const [t, r, m, d] = await Promise.all([
+  const [t, r, m, d, cards] = await Promise.all([
     getDocs(query(refs.transactions(), where("category", "==", key))),
     getDocs(query(refs.recurring(), where("category", "==", key))),
     getDocs(refs.months()),
-    getDoc(refs.defaultBudget())
+    getDoc(refs.defaultBudget()),
+    getDocs(query(refs.cards(), where("feeCategory", "==", key)))
   ]);
   const ops: ((b: ReturnType<typeof writeBatch>) => void)[] = [];
   t.docs.forEach((x) => ops.push((b) => b.update(x.ref, { category: to, updatedAt: Date.now() })));
   r.docs.forEach((x) => ops.push((b) => b.update(x.ref, { category: to })));
+  cards.docs.forEach((x) => ops.push((b) => b.update(x.ref, { feeCategory: to })));
   // 예산은 옮길 카테고리에 더해요
   const moveBudget = (ref: ReturnType<typeof refs.month>, data: DocumentData | undefined) => {
     const v = Number(data?.[key]) || 0;

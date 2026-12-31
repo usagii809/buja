@@ -2,6 +2,8 @@
 import { useState } from "react";
 import { addCard, deleteCard, restoreCard, updateCard, type CardInput } from "../../data/db";
 import { changeText, editConfirm } from "../../lib/changes";
+import { CATEGORY_MAP, normalizeCategory, visibleCategories } from "../../lib/categories";
+import { todayStr } from "../../lib/dates";
 import { formatKRW, formatShort } from "../../lib/format";
 import { offlineBlocked } from "../../lib/online";
 import type { PayCard } from "../../lib/types";
@@ -12,11 +14,12 @@ import { Sheet, useOnce, useSubmitOnce } from "../../ui/Sheet";
 import { SPENDER_BADGE } from "../expenses/TxRows";
 import { CARD_PRESETS, feeDayLabel, feeDays, sortCards } from "./calc";
 
-const emptyForm = (owner: PayCard["owner"]): CardInput => ({ name: "", owner, fee: 0, feeMonth: 0, feeDay: 0, monthlyGoal: 0, yearlyGoal: 0, yearlyName: "", yearlyFrom: 1 });
+const emptyForm = (owner: PayCard["owner"]): CardInput => ({ name: "", owner, fee: 0, feeMonth: 0, feeDay: 0, feeCategory: "livingOther", monthlyGoal: 0, yearlyGoal: 0, yearlyName: "", yearlyFrom: 1 });
 const formOf = (c: PayCard): CardInput => ({
-  name: c.name, owner: c.owner, fee: Number(c.fee) || 0, feeMonth: Number(c.feeMonth) || 0, feeDay: Number(c.feeDay) || 0,
+  name: c.name, owner: c.owner, fee: Number(c.fee) || 0, feeMonth: Number(c.feeMonth) || 0, feeDay: Number(c.feeDay) || 0, feeCategory: normalizeCategory(c.feeCategory || "livingOther"),
   monthlyGoal: Number(c.monthlyGoal) || 0, yearlyGoal: Number(c.yearlyGoal) || 0, yearlyName: c.yearlyName || "", yearlyFrom: Number(c.yearlyFrom) || 1, kind: c.kind
 });
+const catName = (k?: string) => CATEGORY_MAP[normalizeCategory(k || "livingOther")].short;
 const money = (n: number) => (n > 0 ? formatKRW(n) : "");
 
 export function CardSheet({ cards, myName, onClose }: { cards: PayCard[]; myName?: string; onClose: () => void }) {
@@ -29,6 +32,10 @@ export function CardSheet({ cards, myName, onClose }: { cards: PayCard[]; myName
   const set = (patch: Partial<CardInput>) => setForm((f) => ({ ...f, ...patch }));
   const reset = () => { setEditingId(null); setForm(emptyForm(me)); };
   const list = sortCards(cards);
+  // 숨긴 항목은 빼되, 지금 고른 항목은 보여요
+  const cats = visibleCategories();
+  const feeCat = normalizeCategory(form.feeCategory || "livingOther");
+  if (!cats.some((c) => c.key === feeCat)) cats.push(CATEGORY_MAP[feeCat]);
   // 아직 등록 안 한 우리 카드 (눌러서 채우기)
   const presets = editingId ? [] : CARD_PRESETS.filter((p) => !cards.some((c) => c.kind === p.kind || c.name === p.name));
 
@@ -37,10 +44,13 @@ export function CardSheet({ cards, myName, onClose }: { cards: PayCard[]; myName
     const name = form.name.trim();
     if (!name) { toast("카드 이름을 적어 주세요"); return; }
     if (!form.feeMonth !== !form.feeDay) { toast("연회비 나가는 월과 일을 모두 골라 주세요"); return; }
+    if (form.feeMonth && !form.fee) { toast("연회비 금액을 적어 주세요"); return; }
     const yearly = form.yearlyGoal > 0;
     const data: CardInput = { ...form, name, yearlyName: yearly ? form.yearlyName?.trim() || undefined : undefined, yearlyFrom: yearly ? form.yearlyFrom : undefined };
     const before = cards.find((c) => c.id === editingId);
     if (editingId && !before) { toast("지워진 카드예요"); reset(); return; }
+    // 연회비 날짜를 새로 정했으면 오늘부터만 자동 기록 (이미 지난 날짜로는 안 남겨요)
+    if (data.fee > 0 && data.feeMonth && !(before && before.fee > 0 && before.feeMonth === data.feeMonth && before.feeDay === data.feeDay)) data.feeSince = todayStr();
     if (before) {
       const b = formOf(before), wasYearly = b.yearlyGoal > 0;
       const changes = changeText([
@@ -48,6 +58,7 @@ export function CardSheet({ cards, myName, onClose }: { cards: PayCard[]; myName
         ["누구 카드", b.owner, data.owner],
         ["연회비", money(b.fee), money(data.fee)],
         ["나가는 날", feeDayLabel(b), feeDayLabel(data)],
+        ["연회비 항목", catName(b.feeCategory), catName(data.feeCategory)],
         ["월 실적", money(b.monthlyGoal), money(data.monthlyGoal)],
         ["연간 실적", money(b.yearlyGoal), money(data.yearlyGoal)],
         wasYearly && yearly && ["연간 혜택", b.yearlyName || "", data.yearlyName || ""],
@@ -96,7 +107,7 @@ export function CardSheet({ cards, myName, onClose }: { cards: PayCard[]; myName
           <div className="space-y-2">
             {list.map((c) => {
               const goals = [c.monthlyGoal > 0 && `월 ${formatShort(c.monthlyGoal)}`, c.yearlyGoal > 0 && `연 ${formatShort(c.yearlyGoal)}`].filter(Boolean).join(" · ");
-              const fee = [c.fee > 0 && `연회비 ${formatKRW(c.fee)}`, feeDayLabel(c)].filter(Boolean).join(" · ");
+              const fee = [c.fee > 0 && `연회비 ${formatKRW(c.fee)}`, feeDayLabel(c) && `매년 ${feeDayLabel(c)}`].filter(Boolean).join(" · ");
               return (
                 <div key={c.id} className={`card-row p-3 rounded-2xl border border-toss-border flex items-center gap-2 ${editingId === c.id ? "ring-2 ring-toss-blue" : ""}`}>
                   <button type="button" onClick={() => { setEditingId(c.id); setForm(formOf(c)); revealForm(null, true); }} className="flex-1 min-w-0 text-left">
@@ -148,6 +159,12 @@ export function CardSheet({ cards, myName, onClose }: { cards: PayCard[]; myName
                 {Array.from({ length: feeDays(form.feeMonth) }, (_, i) => i + 1).map((d) => <option key={d} value={d}>{d}일</option>)}
               </select>
             </div>
+          </div>
+          <div>
+            <label htmlFor="cardFeeCategory" className={label}>연회비 항목</label>
+            <select id="cardFeeCategory" value={feeCat} onChange={(e) => set({ feeCategory: e.target.value })} className={`${box} w-full px-2 py-2.5`}>
+              {cats.map((c) => <option key={c.key} value={c.key}>{c.short}</option>)}
+            </select>
           </div>
           {moneyField("cardMonthly", "한 달 실적 목표", form.monthlyGoal, (monthlyGoal) => set({ monthlyGoal }))}
           <div ref={yearBox} className="space-y-3">

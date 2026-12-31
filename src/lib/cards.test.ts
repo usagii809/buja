@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cardIdOf, cardPaid, cardTotal, earliestYearStart, feeDays, lastCardFor, sortCards, txsBetween, yearStartOf, yearWord } from "../features/cards/calc";
+import { cardIdOf, cardPaid, cardTotal, dueFees, earliestYearStart, feeDays, lastCardFor, sortCards, txsBetween, yearStartOf, yearWord } from "../features/cards/calc";
 import type { PayCard, Transaction } from "./types";
 
 const card = (o: Partial<PayCard>): PayCard => ({ id: "a", name: "A", owner: "태형", fee: 0, feeMonth: 0, feeDay: 0, monthlyGoal: 0, yearlyGoal: 0, ...o });
@@ -58,6 +58,28 @@ describe("💳 카드 실적", () => {
     expect(lastCardFor(list, cards, want)).toBe("b");
     expect(lastCardFor(list, cards, { ...want, company: true })).toBe("a");
     expect(lastCardFor(list, cards, { ...want, category: "foodCafe" })).toBe("");
+  });
+  it("연회비는 나가는 날부터 1년에 한 번만 · 정한 날보다 앞선 날짜는 안 남겨요", () => {
+    const c = card({ fee: 245000, feeMonth: 3, feeDay: 5, feeSince: "2027-01-01" });
+    const dates = (o: Partial<PayCard>, today: string) => dueFees({ ...c, ...o }, today).map((x) => x.date);
+    expect(dates({}, "2027-03-04")).toEqual([]);
+    expect(dates({}, "2027-03-05")).toEqual(["2027-03-05"]);
+    expect(dates({}, "2027-07-01")).toEqual(["2027-03-05"]);
+    expect(dates({ feeYears: ["2027"] }, "2027-07-01")).toEqual([]);
+    expect(dates({ feeYears: ["2027"] }, "2028-03-05")).toEqual(["2028-03-05"]);
+    // 이미 지난 날짜를 등록하면 내년부터 · 오늘이면 오늘
+    expect(dates({ feeSince: "2027-04-01" }, "2027-04-01")).toEqual([]);
+    expect(dates({ feeSince: "2027-04-01" }, "2028-03-05")).toEqual(["2028-03-05"]);
+    expect(dates({ feeSince: "2027-03-05" }, "2027-03-05")).toEqual(["2027-03-05"]);
+    // 12월 31일 것을 아무도 안 열었으면 1월에
+    expect(dates({ feeMonth: 12, feeDay: 31 }, "2028-01-02")).toEqual(["2027-12-31"]);
+    // 2월 29일은 평년엔 28일 · 금액이나 날짜가 없으면 없음 · feeSince가 없으면 등록한 날부터
+    expect(dates({ feeMonth: 2, feeDay: 29 }, "2027-02-28")).toEqual(["2027-02-28"]);
+    expect(dates({ fee: 0 }, "2027-07-01")).toEqual([]);
+    expect(dates({ feeMonth: 0, feeDay: 0 }, "2027-07-01")).toEqual([]);
+    const at = (d: string) => new Date(`${d}T12:00:00`).getTime();
+    expect(dates({ feeSince: undefined, createdAt: at("2027-01-01") }, "2027-03-05")).toEqual(["2027-03-05"]);
+    expect(dates({ feeSince: undefined, createdAt: at("2027-05-01") }, "2027-06-01")).toEqual([]);
   });
   it("순서 · 연회비 날짜", () => {
     const l = [card({ id: "k", owner: "경은", createdAt: 1 }), card({ id: "t2", createdAt: 3 }), card({ id: "t1", createdAt: 2 })];
