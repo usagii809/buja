@@ -200,7 +200,7 @@ function GroupPlanHeader({ g, sc, v, onOpen }: { g: GroupInfo; sc: Scoped; v: Bu
 
 /** 예산이 있는 항목 줄 */
 function CategoryBarRow({ cat, sc, v, extra, reserveNames, onOpen }: { cat: Category; sc: Scoped; v: BudgetView; extra: number; reserveNames: string[] | null; onOpen: () => void }) {
-  const mt = v.momText(cat.key, sc.spent);
+  const mt = v.momText(cat.key);
   return (
     <BarRow className="budget-row" sc={sc} extra={extra} marker={cat.paced ? v.rowMarker : null} onOpen={onOpen}
       statusOf={(sp, b) => getStatus(sp, b, v.statusPeriod, cat.paced)}
@@ -224,7 +224,7 @@ function NoBudgetRow({ cat, sc, v, onRemainder, onOpenCategory, onOpenRecurring 
   if (own === 0 && !rec && !(v.extraBy.get(cat.key)!.total > 0)) return null;
   const spent = own ?? sc.spent;
   const recOnly = !!rec && sc.spent === 0;
-  const mt = v.momText(cat.key, sc.spent);
+  const mt = v.momText(cat.key);
   // 날짜는 정기 결제 창에 있으니 여기선 빼요 (여러 개면 정신없어서 · 12/15 태형)
   // 경고만 글로: 아직 안 나간 정기 결제가 있을 때 (v3.1.106 설명 줄이기)
   const recText = rec && !rec.posted ? "아직 안 나간 것 있어요" : null;

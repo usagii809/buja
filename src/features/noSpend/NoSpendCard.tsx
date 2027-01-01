@@ -105,10 +105,11 @@ export function NoSpendCard({ period, txs, prevTxs, now, start, best, onOpenDay,
           const spent = map[ds] || 0;
           const run = runs[ds];
           return (
-            <button type="button" key={d} disabled={future || before} onClick={() => onOpenDay?.(ds)} aria-label={`${md(ds)} 기록 보기`}
+            <button type="button" key={d} disabled={before || (future && !spent)} onClick={() => onOpenDay?.(ds)} aria-label={`${md(ds)} 기록 보기`}
               className={`nospend-day aspect-square rounded-xl active:scale-95 transition disabled:active:scale-100 flex flex-col items-center justify-center gap-0.5 ${run ? "bg-green-50" : before ? "bg-transparent" : "bg-toss-bg/70"} ${ds === today ? "ring-2 ring-toss-blue" : ""}`}>
               <span className={`text-[11px] num leading-none ${future || before ? "text-toss-muted" : "text-toss-sub"}`}>{d}</span>
-              {spent > 0 && !future
+              {/* 앞날로 미리 적은 날도 금액은 보여요 · 무지출 일수와 연속 기록은 오늘까지만 (v3.2.193 · 1/1 태형) */}
+              {spent > 0
                 ? <span className="text-[11px] font-semibold text-toss-sub num leading-none">{compactKRW(spent)}</span>
                 : run ? <span className="text-base leading-none">{sproutEmoji(run)}</span> : null}
             </button>

@@ -410,7 +410,7 @@ function Dashboard({ user }: { user: User }) {
     onOpenExtra={(title, subtitle, pick, support) => openList({ title, subtitle: `${subtitle} · 별도 지출`, txs: month.txs.filter(pick), pick, support })} />;
   // 살짝 보이는 중엔 오래된 달 요약을 안 읽어요 (넘어간 뒤에)
   const catTrend = { period, txs, recentTxs: recentHousehold, pendingBefore: olderPending, today: toDateStr(now), firstRecord: shared.firstRecord, version: cv };
-  const trendEl = (peek: boolean) => <div ref={peek ? undefined : trendRef}><TrendCard period={period} spentSoFar={summary.totalVariableSpent} prevTxs={prevTxs} ym={ym} txs={txs} recentTxs={recentHousehold} pendingBefore={olderPending} today={toDateStr(now)}
+  const trendEl = (peek: boolean) => <div ref={peek ? undefined : trendRef}><TrendCard period={period} prevTxs={prevTxs} ym={ym} txs={txs} recentTxs={recentHousehold} pendingBefore={olderPending} today={toDateStr(now)}
     onOpenList={openList} onGoMonth={goMonthList} />
     <CategoryTrendCard {...catTrend} prevTxs={prevTxs} onOpenList={openList} onOpen={(key) => setSheet({ type: "catTrend", ym, key })} /></div>;
   const yearEl = (

@@ -4,7 +4,7 @@ import { CATEGORIES, CATEGORY_MAP, MONTH_ONLY, RESERVE_KEY, budgetOf, isHiddenCa
 import type { PeriodInfo } from "../../lib/dates";
 import type { Transaction } from "../../lib/types";
 import type { RecurringMonth } from "../recurring/calc";
-import { compareWithPrev, computeAllowance, extraPick, extraSpentOf, groupSpentOf, pctChange, pooledSpent, remainderSpentOf, type AvailableMode, type Summary } from "./calc";
+import { compareWithPrev, computeAllowance, extraPick, extraSpentOf, groupSpentOf, pctChange, pooledSpent, remainderSpentOf, sumByCategory, type AvailableMode, type Summary } from "./calc";
 
 export interface Scoped { spent: number; budget: number }
 export interface RecurringInfo { amount: number; count: number; posted: boolean }
@@ -53,14 +53,16 @@ export function budgetView({ budget, s, period, txs, prevTxs, recurring, scope, 
 
   // 지난달 비교 (이번 달 보기에서만): 기간을 문구에 그대로 ("지난달 1~15일보다 …")
   const mom = scoped ? null : compareWithPrev(s.usage, prevTxs, period);
+  // 견줄 땐 이 달도 오늘까지만 (앞날로 미리 적은 기록은 빼요 · v3.2.193)
+  const soFar = sumByCategory(txs, period.state === "current" ? period.day : null);
   const prevDim = new Date(period.y, period.m - 1, 0).getDate();
   const prevWhen = period.state === "current" && period.day < prevDim ? (period.day === 1 ? "지난달 1일" : `지난달 1~${period.day}일`) : "지난달";
   /** "지난달 1~15일보다 196% 더 썼어요" · "… 35% 덜 썼어요" (지난달 그 기간에 기록이 없으면 아무것도 안 보여요 · v3.1.106) */
-  const momText = (key: string, spent: number): { text: string; tone: string } | null => {
+  const momText = (key: string): { text: string; tone: string } | null => {
     if (!mom) return null;
     const prev = mom.prev[key] ?? 0;
     if (prev > 0) {
-      const ch = pctChange(spent, prev) ?? 0;
+      const ch = pctChange(pooledSpent(soFar, key), prev) ?? 0;
       if (ch === 0) return { text: `${prevWhen}과 똑같이 썼어요`, tone: "text-toss-sub" };
       return { text: `${prevWhen}보다 ${Math.abs(ch)}% ${ch > 0 ? "더" : "덜"} 썼어요`, tone: ch > 0 ? "text-toss-red" : "text-toss-green" };
     }

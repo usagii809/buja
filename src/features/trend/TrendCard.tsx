@@ -4,13 +4,12 @@ import { compactKRW, formatKRW, formatShort } from "../../lib/format";
 import { setPref, usePref } from "../../lib/prefs";
 import type { ListTarget, Transaction } from "../../lib/types";
 import { Card, Segmented } from "../../ui/controls";
-import { comparablePrev, lastSpentDay, sumByCategory, sumUsage } from "../budget/calc";
+import { comparablePrev, sumByCategory, sumUsage } from "../budget/calc";
 import { averageOf, buildDayBars, buildMonthBars, buildWeekBars, monthToBar, type Bar } from "./calc";
 import { Skeleton } from "../../ui/Loading";
 
 interface Props {
   period: PeriodInfo;
-  spentSoFar: number;
   prevTxs: Transaction[];
   /** 보고 있는 달 (YYYY-MM) */
   ym: string;
@@ -29,11 +28,13 @@ interface Props {
 }
 
 /** 지난달 오늘과 비교 + 일별 · 주별 · 월별 지출 막대 */
-export function TrendCard({ period, spentSoFar, prevTxs, ym, txs, recentTxs, pendingBefore, today, onOpenList, onGoMonth }: Props) {
+export function TrendCard({ period, prevTxs, ym, txs, recentTxs, pendingBefore, today, onOpenList, onGoMonth }: Props) {
   if (period.state === "future") return null;
   const isCurrent = period.state === "current";
   // 🔁 정기 결제가 고정지출인 달이면 지난달도 정기 결제를 빼고 비교해요
   const prevSoFar = sumUsage(sumByCategory(comparablePrev(prevTxs, period.key), isCurrent ? period.day : null));
+  // 두 쪽 다 같은 날짜까지: 앞날로 미리 적은 기록은 빼고 견줘요 (v3.2.193 · 1/1 태형)
+  const spentSoFar = sumUsage(sumByCategory(txs, isCurrent ? period.day : null));
   const diff = spentSoFar - prevSoFar;
   const hasPrev = prevTxs.length > 0;
   const scope = isCurrent ? "지난달 오늘" : "지난달";
@@ -50,7 +51,7 @@ export function TrendCard({ period, spentSoFar, prevTxs, ym, txs, recentTxs, pen
           </p>
           <div className="mt-3 space-y-2">
             <CompareRow label={isCurrent ? `${period.m}월 오늘까지` : `${period.m}월`} value={spentSoFar} max={Math.max(spentSoFar, prevSoFar, 1)} cls="bg-toss-blue"
-              onClick={onOpenList && (() => onOpenList({ title: `${period.m}월 변동지출`, range: { from: 1, to: lastSpentDay(txs, period) }, subtitle: isCurrent ? `${period.m}월 1~${lastSpentDay(txs, period)}일` : `${period.m}월` }))} />
+              onClick={onOpenList && (() => onOpenList({ title: `${period.m}월 변동지출`, range: { from: 1, to: isCurrent ? period.day : period.dim }, subtitle: isCurrent ? `${period.m}월 1~${period.day}일` : `${period.m}월` }))} />
             <CompareRow label={isCurrent ? `지난달 ${period.day}일까지` : "지난달"} value={prevSoFar} max={Math.max(spentSoFar, prevSoFar, 1)} cls="bg-toss-muted/60"
               onClick={onGoMonth && (() => onGoMonth(shiftMonth(ym, -1)))} />
           </div>

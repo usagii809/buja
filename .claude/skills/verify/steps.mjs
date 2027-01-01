@@ -385,6 +385,17 @@ export const STEPS = [
     state: (d) => Object.assign(d, Object.fromEntries([tx("f1", "2027-01-22", "foodDining", 80_000, "점검 예약 식당", "공동")])),
     run: async (t) => {
       const open = () => t.tap(t.cur.getByRole("button", { name: /지출 쓴 내역 보기/ }));
+      // 무지출 달력: 미리 적은 22일에도 금액 · 무지출 일수는 오늘까지만
+      const day = (d) => t.cur.locator(".nospend-day").nth(d - 1);
+      await t.text("22일 금액", day(22), "8만");
+      t.ok((await day(23).innerText()).trim() === "23" && await day(23).isDisabled(), "기록 없는 앞날은 그대로 비어 있어야 해요");
+      await t.see("1월 무지출 12일", t.cur); // 1~15일 중 쓴 날은 13 · 14 · 15일
+      await t.bring(day(22));
+      await t.shot("무지출 달력");
+      await t.tap(day(22));
+      await t.text("누르면 그날 내역", t.sheet.locator(".tx-list-summary"), "80,000원");
+      await t.tap("닫기");
+      await t.closed();
       await open();
       await t.text("하루는 오늘 것만", t.sheet.locator(".tx-list-summary"), "30,000원");
       await t.tap("닫기");
@@ -400,7 +411,18 @@ export const STEPS = [
       await t.closed();
       await t.tab("분석", "흐름");
       await t.tap(t.cur.getByRole("button", { name: /1월 오늘까지/ }));
-      await t.text("흐름에서 눌러도 같아요", t.sheet.locator(".tx-list-summary"), "193,500원");
+      // 지난달 비교는 오늘까지만 (v3.2.193): 113,500 − 12월 1~15일 300,000
+      await t.text("흐름은 오늘까지", t.sheet.locator(".tx-list-summary"), "113,500원");
+      await t.tap("닫기");
+      await t.closed();
+      await t.see("지난달 오늘보다 18만 6,500원 적게 썼어요", t.cur);
+      await t.shot("흐름");
+      await t.tab("분석", "예산");
+      // 외식 23,000 ÷ 12월 1~15일 90,000 (금액엔 미리 적은 80,000도 그대로)
+      const dining = t.cur.locator(".budget-row", { hasText: "외식" });
+      await t.text("항목 비교도 오늘까지", dining.locator(".budget-mom"), "지난달 1~15일보다 74% 덜 썼어요");
+      await t.text("항목 남은 돈은 그대로", dining, "197,000원 남음");
+      await t.shot("항목별 예산");
     }
   },
   {
