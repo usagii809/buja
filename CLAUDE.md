@@ -59,7 +59,7 @@
 **돈 계산** (바꾸면 위젯 `widget/buja-widget.js`도 같이 · `widget.test.ts`가 비교해요)
 - 가계부 계산에서 뺄 땐 `isHousehold()` (🏢 회사 돈 · 🎁 상품권 둘 다). `!t.company`만 보지 않기
 - 🔁 정기 결제(코드 이름 `recurring` · `tx.auto`)는 2026년 12월부터 고정지출: 변동지출은 `isVariable()`. 11월까지 결과는 그대로. 정기 결제와 항목은 같이 움직여요
-- ✉️ 경조사비(`livingEvents`)는 예산은 그 달에만(`MONTH_ONLY`). 2027년 1월부터 다른 지출과 똑같이 💸 지출에, 2026년 12월까지는 따로 (`inAllowance(key, ym)` · 달을 꼭 넘기기)
+- ✉️ 경조사비(`livingEvents`)는 예산은 그 달에만(`MONTH_ONLY`). 2027년 1월부터 💸 지출에 넣고 쓴 만큼 그 달 예산도 저절로 늘어요(`withEventBudget` · 계산만 하고 저장 안 함 → 화면엔 `month.budget` 말고 `summary.budget` · 하루 기준은 안 나눔), 2026년 12월까지는 따로 (`inAllowance(key, ym)` · 달을 꼭 넘기기)
 - 📱 통신비처럼 '예산 없이 정기 결제만' 항목은 `config/categories.noBudget`
 - 📦 묶음 예산(`grp_…`): 나머지 = 묶음 − 세부 예산, 넘쳐도 묶음 안에서 메워요 (`groupPlanOf` · `variableBudgetOf`). 💰 예비비는 `reserveFrom` 항목 지출까지 합쳐서 (`pooledSpent`)
 - 📚 자기계발비: `amount` = 내 부담 30%, `fullPrice` = 원래 가격 (`lib/support.ts`). 🏢 회사 돈을 켰을 때만 · 태형만. 회사 지원은 한 달 10만원까지(`SUPPORT_LIMIT`), 넘으면 내 부담

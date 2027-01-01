@@ -19,6 +19,12 @@ export const PATCH_KIND_LABEL: Record<PatchKind, string> = { add: "추가", chan
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.5.199", date: "2027-01-02",
+    items: [
+      { kind: "change", text: "경조사비를 적으면 그 달 지출 예산도 같은 금액만큼 저절로 늘어요. 고치거나 지우면 같이 바뀌어요" }
+    ]
+  },
+  {
     version: "3.5.197", date: "2027-01-01", title: "💳 카드 한 달 흐름",
     items: [
       { kind: "change", text: "카드 창에서 지난달 실적, 이번 달 할인, 이번 달 필수 실적, 내년 식사권이 한 줄로 이어져 보여요" },

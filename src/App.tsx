@@ -263,9 +263,10 @@ function Dashboard({ user }: { user: User }) {
   useRankLink(shared.ranksLoaded, useCallback(() => setSheet({ type: "ranks" }), [setSheet]));
   /** 보고 있는 달에 기록하면: 이 금액으로 항목 예산 80% · 100%를 처음 넘는지 */
   const budgetAlertFor = useCallback((category: CategoryKey, date: string, added: number) =>
-    date.slice(0, 7) === ym ? alertFor(month.budget, summary.usage, category, added) : null, [ym, month.budget, summary]);
+    date.slice(0, 7) === ym ? alertFor(month.budget, summary.usage, category, added, ym) : null, [ym, month.budget, summary]);
   // 저축 목표 예상에 쓰는 '이번 달 계획 저축액'
-  const planned = period.state === "current" ? summary.plannedSavings
+  // (✉️ 이번 달에 저절로 늘어난 경조사비 예산은 매달 있는 게 아니라서 도로 더해요 · 목표 예상이 한 번의 경조사로 안 밀리게)
+  const planned = period.state === "current" ? summary.plannedSavings + summary.eventAuto
     : plannedSavingsOf(month.defaultBudget) - (recurringIsFixed(todayYm(now)) ? rulesTotal(shared.recurring) : 0);
   // 💰 월말 정산: 보고 있는 달(지난 달 화면) + 이번 달 화면에서는 지난달
   const viewedSettle = useSettlement(ym);
@@ -399,7 +400,7 @@ function Dashboard({ user }: { user: User }) {
       onNew={() => setSheet({ type: "goal", goalId: null, mode: "edit" })} />
   );
   // 홈 탭: 가용 예산 / 분석 탭: 항목별 예산 (하루 · 이번 주 · 이번 달은 계정에 저장돼서 둘이 같이 움직여요)
-  const budgetProps = { budget: month.budget, s: summary, period, txs, prevTxs, inflows: inflows.list, onOpenInflows: openInflows,
+  const budgetProps = { budget: summary.budget, s: summary, period, txs, prevTxs, inflows: inflows.list, onOpenInflows: openInflows,
     onOpenCategory: (categories: string[], title: string) => setSheet({ type: "txlist", title, ym, categories }),
     onEditBudget: () => setSheet({ type: "budget" }), recurring: recMonth, onOpenRecurring: openRecurring,
     // 🏠 홈 가용 예산의 '예산 설정' = 기본 예산 (+ 이 달 예산에도 적용)

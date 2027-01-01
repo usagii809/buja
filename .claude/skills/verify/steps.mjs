@@ -427,17 +427,17 @@ export const STEPS = [
   },
   {
     name: "경조사비",
-    // 2026년 12월까지는 따로 · 2027년 1월부터는 다른 지출과 똑같이 (v3.2.191)
+    // 2026년 12월까지는 따로 · 2027년 1월부터는 지출에 넣고 (v3.2.191) 쓴 만큼 그 달 예산도 늘어요 (v3.5.199)
     state: (d) => Object.assign(d, Object.fromEntries([
       tx("e1", "2027-01-15", "livingEvents", 200_000, "점검 결혼식", "공동"),
       tx("e2", "2027-01-06", "livingEvents", 70_000, "점검 돌잔치", "경은"),
       tx("e3", "2026-12-12", "livingEvents", 300_000, "점검 지난 결혼식", "공동")
     ])),
     run: async (t) => {
-      // 오늘 12,000 + 18,000 + 경조사비 200,000
-      await t.text("오늘 지출에 들어가요", t.cur.locator(HOME.spent), "50,000원 오늘 230,000원 썼어요› 180,000원 더 썼어요");
+      // 오늘 12,000 + 18,000 + 경조사비 200,000 · 기준 50,000 + 200,000
+      await t.text("오늘 지출 · 기준에 들어가요", t.cur.locator(HOME.spent), "경조사비 200,000원 포함 250,000원 오늘 230,000원 썼어요› 20,000원 덜 썼어요");
       await t.tap(t.cur.getByRole("button", { name: "이번 달", exact: true }));
-      await t.text("이번 달 지출에도", t.cur.locator(HOME.spent), /1,550,000원.*383,500원 썼어요/); // 113,500 + 270,000
+      await t.text("이번 달 예산 · 지출에도", t.cur.locator(HOME.spent), /경조사비 270,000원 포함 ?1,820,000원.*383,500원 썼어요/); // 1,550,000 + 270,000 · 113,500 + 270,000
       t.ok(!(await t.cur.locator(".outside-allowance").count()), "1월엔 경조사비 줄이 따로 없어야 해요");
       await t.shot("1월 홈", { full: true });
       await t.tap(t.cur.getByRole("button", { name: /지출 쓴 내역 보기/ }));
@@ -457,6 +457,20 @@ export const STEPS = [
       await t.text("지난주 보고에도 들어가요", t.sheet.locator(".brief-total"), "70,000원");
       await t.see("경조사비", t.sheet);
       await t.shot("주간 보고서");
+      await t.tap("닫기");
+      await t.closed();
+      await t.tap("다음 달");
+      await t.tab("분석", "예산");
+      const events = t.cur.locator(".budget-row", { hasText: "경조사비" });
+      await t.text("항목별 예산도 쓴 만큼", events, "270,000원 / 270,000원");
+      await t.bring(events);
+      await t.shot("항목별 예산");
+      await t.tap(t.cur.locator(".budget-edit"));
+      await t.text("예산 설정 합계도 같은 숫자", t.sheet.locator("#variableTotal"), "1,520,000원"); // 1,250,000 + 270,000
+      await t.see("쓴 돈 270,000원으로 계산", t.sheet);
+      t.ok((await t.sheet.locator("#edit_livingEvents").inputValue()) === "", "경조사비 칸에 저절로 늘어난 값이 들어가면 안 돼요 (저장돼 버려요)");
+      await t.bring(t.sheet.locator("#edit_livingEvents"));
+      await t.shot("예산 설정");
     }
   },
   {

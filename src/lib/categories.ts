@@ -41,6 +41,8 @@ export const inAllowance = (key: string, ym: string) => !outsideAllowance(ym).in
  * 매달 같은 예산을 잡으면 안 쓴 달엔 '아낀 돈', 쓴 달엔 '초과'로 틀려 보여서 (12/14 태형)
  */
 export const MONTH_ONLY: readonly string[] = ["livingEvents"];
+/** ✉️ 적은 경조사비만큼 그 달 예산이 저절로 늘어나는 달인지 (v3.5.199 · 2027-01-02 태형 · 지출 칸에 같이 들어가는 달부터) */
+export const eventsAutoBudget = (ym: string) => ym >= EVENTS_IN_ALLOWANCE_FROM;
 /** 기본 예산으로 쓸 때: 그 달에만 잡는 항목은 비워요 */
 export const asDefaultBudget = (b: Budget): Budget => {
   const out = { ...b };

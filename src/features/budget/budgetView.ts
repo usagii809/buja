@@ -29,6 +29,8 @@ export function budgetView({ budget, s, period, txs, prevTxs, recurring, scope, 
     const withPool = pool && key === RESERVE_KEY;
     if (!scoped) return { spent: withPool ? pooledSpent(s.usage, key) : s.usage[key as keyof typeof s.usage] || 0, budget: budgetOf(budget, key) };
     const a = computeAllowance(budgetOf(budget, key), txs, period, catMode, (t) => { const k = normalizeCategory(t.category); return k === key || (withPool && isReserveMember(k)); });
+    // ✉️ 경조사비는 날마다 나누지 않고 그 주에 쓴 만큼이 그 주 예산이에요 (홈 '이번 주'와 같게)
+    if (MONTH_ONLY.includes(key) && s.eventsAuto && period.state === "current") return { spent: a.spent, budget: Math.max(0, a.spent) };
     return { spent: a.spent, budget: a.limit };
   };
   /** 📦 여러 항목을 한 예산으로 (묶음 · 나머지) */

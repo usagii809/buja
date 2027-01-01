@@ -36,6 +36,12 @@ const cases: { name: string; cfg: CategoryConfig; month: Record<string, number |
   { name: "묶음 예산 없이 (예전 방식)", cfg: {}, month: null, txs: [T("a", 2, "foodIngredients", 500000), T("b", 3, "livingOther", 10000)] },
   // 💵 들어온 돈 (v3.2.123): 가용 예산에 더하고, 넘친 만큼 먼저 메워요
   { name: "💵 부가 수입 · 예산 안", cfg, month: null, txs: [T("a", 2, "foodIngredients", 152000)], inflows: [500000, 300000] },
+  // ✉️ 쓴 경조사비만큼 예산도 (v3.5.199)
+  { name: "✉️ 경조사비 예산 없이 · 부가 수입 · 일부 환불", cfg, month: null, txs: [T("a", 2, "foodIngredients", 152000), T("g", 31, "livingEvents", 300000), T("h", 8, "livingEvents", 100000), T("r", 9, "livingEvents", -30000)], inflows: [500000] },
+  { name: "✉️ 적어둔 경조사비 예산이 더 클 때", cfg, month: { ...def, livingEvents: 300000 }, txs: [T("g", 8, "livingEvents", 50000)] },
+  { name: "✉️ 묶음 예산만 있고 세부 예산 없이", cfg: {}, month: { ...oldMonth, foodIngredients: 0, foodDining: 0, foodCafe: 0, livingTransport: 0, livingOther: 0, grp_LIVING: 500000 }, txs: [T("g", 8, "livingEvents", 50000)] },
+  { name: "✉️ 예산을 하나도 안 정함", cfg: {}, month: { ...oldMonth, foodIngredients: 0, foodDining: 0, foodCafe: 0, livingTransport: 0, livingOther: 0 }, txs: [T("g", 8, "livingEvents", 50000)] },
+  { name: "✉️ 경조사비 환불만", cfg, month: null, txs: [T("g", 8, "livingEvents", -50000)] },
   { name: "💵 부가 수입 · 넘친 만큼 메우기", cfg, month: { ...def, grp_LIVING: 400000 }, txs: [T("b", 3, "livingTransport", 600000), T("c", 4, "foodDining", 500000)], inflows: [200000] }
 ];
 

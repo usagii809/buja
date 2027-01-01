@@ -92,7 +92,7 @@ export function Sheets({ nav, user, me, now, today, ym, setYm, period, month, sh
       onRefund={(orig) => setSheet({ type: "expense", refundFor: orig, back: view.back })} viewedYm={ym} uid={user.uid} history={history} beforeAdd={pinIfNeeded} myName={me?.name} bans={bans}
       refundIndex={refundIndex} onEditOriginal={(orig) => setSheet({ type: "expense", tx: orig })} onMovedMonth={setYm} onClose={closeSheet} />
   )}
-  {view.type === "budget" && <BudgetSheet key={view.mode ?? "month"} mode={view.mode ?? "month"} period={period} budget={month.budget} defaultBudget={month.defaultBudget} recurring={recMonth} average={average}
+  {view.type === "budget" && <BudgetSheet key={view.mode ?? "month"} mode={view.mode ?? "month"} period={period} budget={month.budget} usage={summary.usage} defaultBudget={month.defaultBudget} recurring={recMonth} average={average}
     onOpenRecurring={() => openOver({ type: "recurring" })} onClose={closeSheet} />}
   {view.type === "categories" && <CategorySheet config={shared.categoryConfig} rules={shared.recurring} onClose={closeSheet} />}
   {view.type === "catTrend" && (

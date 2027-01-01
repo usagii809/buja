@@ -2,12 +2,12 @@
 // - 문장은 정해둔 규칙으로 만들어요 (AI 없음 · 숫자는 전부 기록에서 직접)
 // - 숫자 기준은 홈 가용 예산과 같아요: 주간은 💸 지출 칸(정기 결제 빼고 · 경조사비는 2026년 12월까지만 빼고), 월간은 전체 쓴 돈 + 지출 예산
 // - 그 주 · 그 달이 '끝났을 때' 모습으로 써요. 알림은 앱이 미리 만들어 둔 문장을 Worker가 월요일 · 1일 아침에 보내요
-import { CATEGORIES, CATEGORY_MAP, budgetOf, inAllowance, isReserveMember, normalizeCategory, type Budget } from "../../lib/categories";
+import { CATEGORIES, CATEGORY_MAP, MONTH_ONLY, budgetOf, inAllowance, isReserveMember, normalizeCategory, type Budget } from "../../lib/categories";
 import { daysInMonth, getPeriodInfo, shiftMonth, toDateStr, todayYm } from "../../lib/dates";
 import { formatKRW } from "../../lib/format";
 import { josa } from "../../lib/josa";
 import { isVariable, type Transaction } from "../../lib/types";
-import { computeSummary, pooledSpent, totalSpentOf } from "../budget/calc";
+import { computeSummary, pooledSpent, totalSpentOf, type Summary } from "../budget/calc";
 
 export type BriefKind = "week" | "month";
 
@@ -101,7 +101,7 @@ function biggestChange(cur: Transaction[], prev: Transaction[], min: number): { 
 
 /** 첫 문장: 기준과 견줘서 어땠는지 */
 function verdict(diff: number, base: number): string {
-  if (diff >= base * 0.2) return "아주 알뜰하게 쓰셨어요.";
+  if (base > 0 && diff >= base * 0.2) return "아주 알뜰하게 쓰셨어요.";
   if (diff >= 0) return "전체로는 잘 지키셨어요.";
   if (diff >= -base * 0.1) return "기준을 살짝 넘었어요.";
   return "평소 기준보다 많이 쓰셨어요.";
@@ -118,8 +118,13 @@ function monthSummary(ym: string, src: BriefSource) {
   const end = getPeriodInfo(ym, new Date(Number(ym.slice(0, 4)), Number(ym.slice(5)), 1));
   return { txs, s: computeSummary(src.budgetOfMonth(ym), txs, end, 0, src.inflowOf(ym)) };
 }
+/** ✉️ 경조사비 예산을 뺀 평소 지출 예산 */
+const usualBudget = (s: Summary) => Math.max(0, s.paceBudget - s.eventBudget);
 /** 💸 지출 칸에 들어가는 기록 (정기 결제 빼고 · ✉️ 경조사비는 그 기록의 달 기준으로). ym을 주면 그 달 기준으로 봐요 */
 const inPace = (t: Transaction, ym = String(t.date).slice(0, 7)) => isVariable(t) && inAllowance(normalizeCategory(t.category), ym);
+
+/** ✉️ 경조사비 중 예산이 쓴 만큼 늘어나는 것 (2027년 1월 기록부터) */
+const isEvent = (t: Transaction) => inPace(t) && MONTH_ONLY.includes(normalizeCategory(t.category));
 
 export function weekBrief(monday: string, src: BriefSource): Brief {
   const sunday = addDays(monday, 6);
@@ -128,20 +133,27 @@ export function weekBrief(monday: string, src: BriefSource): Brief {
   const list = all.filter((t) => inPace(t));
   const total = sum(list);
   // 기준 = 날마다 그 달의 하루 기준을 더한 값 (주가 두 달에 걸쳐도 맞게 · 한 달 안이면 홈 '이번 주'와 같아요)
+  // + ✉️ 그 주에 쓴 경조사비 (쓴 만큼 예산도 늘어서 · v3.5.199). 말투는 경조사비를 뺀 평소 기준으로 정해요
   const daily = new Map<string, number>();
-  let base = 0;
+  const auto = new Set<string>(); // ✉️ 쓴 만큼 예산이 늘어나는 달
+  let usual = 0;
   for (let i = 0; i < 7; i++) {
     const ym = addDays(monday, i).slice(0, 7);
-    if (!daily.has(ym)) daily.set(ym, Math.floor(Math.max(0, monthSummary(ym, src).s.paceBudget) / daysInMonth(ym) / 100) * 100);
-    base += daily.get(ym)!;
+    if (!daily.has(ym)) {
+      const { s } = monthSummary(ym, src);
+      daily.set(ym, Math.floor(usualBudget(s) / daysInMonth(ym) / 100) * 100);
+      if (s.eventsAuto) auto.add(ym);
+    }
+    usual += daily.get(ym)!;
   }
+  const base = usual + Math.max(0, sum(list.filter((t) => isEvent(t) && auto.has(String(t.date).slice(0, 7)))));
   const diff = base - total;
   const top = rowsOf(list);
   const lines: string[] = [];
   const good = base > 0 ? diff >= 0 : null;
   if (!all.length) lines.push("적어두신 지출이 없어요. 빠진 게 있으면 지금 적어주세요.");
   else {
-    if (base > 0) lines.push(verdict(diff, base));
+    if (base > 0) lines.push(verdict(diff, usual));
     // 한 건이 절반 가까이면 그걸 먼저 (환불한 결제는 빼고)
     const refunded = new Set(src.txs.map((t) => t.refundOf).filter(Boolean));
     const one = list.filter((t) => !refunded.has(t.id)).sort((a, b) => amountOf(b) - amountOf(a))[0];
@@ -176,9 +188,11 @@ export function weekBrief(monday: string, src: BriefSource): Brief {
 function monthOutlook(sunday: string, src: BriefSource): string | null {
   const ym = sunday.slice(0, 7), m = Number(ym.slice(5));
   const { txs, s } = monthSummary(ym, src);
-  if (s.paceBudget <= 0) return null;
-  const left = s.paceBudget - sum(txs.filter((t) => inPace(t) && t.date <= sunday));
+  if (usualBudget(s) <= 0) return null;
   const days = daysInMonth(ym) - Number(sunday.slice(8));
+  // ✉️ 달이 남았으면 경조사비는 예산 · 지출 둘 다에서 빼요 (앞날로 미리 적은 축의금 몫까지 '하루 얼마'로 나누지 않게)
+  const left = days === 0 ? s.paceBudget - s.paceSpent
+    : usualBudget(s) - sum(txs.filter((t) => inPace(t) && !isEvent(t) && t.date <= sunday));
   if (days === 0) return left >= 0 ? `${m}월 지출 예산은 ${formatKRW(left)} 남기고 마치셨어요.` : `${m}월 지출 예산은 ${formatKRW(-left)} 넘기고 끝났어요.`;
   if (left <= 0) return `${m}월 지출 예산은 이미 ${left < 0 ? `${formatKRW(-left)} 넘었어요` : "다 쓰셨어요"}. 남은 ${days}일은 꼭 필요한 것만 쓰시는 게 좋겠어요.`;
   return `${m}월 지출 예산은 ${formatKRW(left)} 남아서, 남은 ${days}일은 하루 ${formatKRW(Math.floor(left / days / 100) * 100)} 안쪽이면 맞출 수 있어요.`;
@@ -187,18 +201,18 @@ const diffLine = (diff: number, than: string) => (diff === 0 ? `${than}에 딱 �
 
 export function monthBrief(ym: string, src: BriefSource): Brief {
   const m = Number(ym.slice(5));
-  const budget = src.budgetOfMonth(ym);
   const { txs, s } = monthSummary(ym, src);
+  const budget = s.budget; // ✉️ 쓴 경조사비만큼 늘어난 예산
   const pending = Math.max(0, src.pendingOf(ym));
   const total = totalSpentOf(s) + pending + src.extraOf(ym);
   const saved = s.income > 0 ? s.projectedSavings - pending : null;
-  const base = Math.max(0, s.paceBudget), spent = s.paceSpent, diff = base - spent;
+  const base = Math.max(0, s.paceBudget), spent = s.paceSpent, diff = base - spent, usual = usualBudget(s);
   const variable = txs.filter(isVariable);
   const top = rowsOf(variable);
   const lines: string[] = [];
   const good = base > 0 ? diff >= 0 : null;
   if (!variable.length) lines.push("적어두신 지출이 없어요. 빠진 게 있으면 지금 적어주세요.");
-  else if (base > 0) lines.push(diff >= base * 0.2 ? "예산보다 훨씬 알뜰하게 쓰셨어요." : diff >= 0 ? "지출 예산을 잘 지키셨어요." : diff >= -base * 0.1 ? "지출 예산을 살짝 넘었어요." : "지출 예산을 많이 넘었어요.");
+  else if (base > 0) lines.push(usual > 0 && diff >= usual * 0.2 ? "예산보다 훨씬 알뜰하게 쓰셨어요." : diff >= 0 ? "지출 예산을 잘 지키셨어요." : diff >= -usual * 0.1 ? "지출 예산을 살짝 넘었어요." : "지출 예산을 많이 넘었어요.");
   if (saved !== null && s.plannedSavings > 0) {
     if (Math.abs(s.gap) >= 10000) lines.push(`저축은 계획보다 ${formatKRW(Math.abs(s.gap))} ${s.gap > 0 ? "더 하셨어요" : "모자랐어요"}.`);
   }

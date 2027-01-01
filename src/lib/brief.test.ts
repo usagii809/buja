@@ -83,7 +83,27 @@ describe("📮 주간 보고서", () => {
     const total = (...a: [string?, boolean?]) => list.filter(briefPick(b, ...a)).reduce((s, t) => s + t.amount, 0);
     expect([total(), total("livingEvents"), total("livingEvents", true)]).toEqual([70000, 50000, 100000]);
     const jan = weekBrief("2027-01-04", src([tx("2027-01-05", "livingEvents", 100000)]));
-    expect([jan.total, jan.outside, jan.diff]).toEqual([100000, 0, 110000]);
+    // 평소 기준 21만 + 쓴 경조사비 10만
+    expect([jan.total, jan.outside, jan.base, jan.diff]).toEqual([100000, 0, 310000, 210000]);
+  });
+  it("✉️ 쓴 경조사비만큼 예산도 늘어요: 기준 · 말투 · 남은 돈 · 월간 (v3.5.199)", () => {
+    const list = [tx("2027-01-05", "foodDining", 100000), tx("2027-01-06", "livingEvents", 300000), tx("2027-01-31", "livingEvents", 200000)];
+    const w = weekBrief("2027-01-04", src(list));
+    expect([w.total, w.base, w.diff]).toEqual([400000, 510000, 110000]);
+    expect(w.lines[0]).toBe("아주 알뜰하게 쓰셨어요."); // 11만 ÷ 평소 기준 21만
+    // 93만 − 10만 = 83만 · 남은 21일 (1/31로 미리 적은 20만은 나눠 쓸 돈이 아니에요)
+    expect(w.lines.join()).toContain("830,000원 남아서, 남은 21일은 하루 39,500원");
+    // 경조사비가 없을 때와 더/덜 쓴 금액이 같아요
+    expect(w.diff).toBe(weekBrief("2027-01-04", src(list.slice(0, 1))).diff);
+    const last = weekBrief("2027-01-25", src(list));
+    expect(last.lines.join()).toContain("1월 지출 예산은 830,000원 남기고 마치셨어요.");
+    const m = monthBrief("2027-01", src(list));
+    expect([m.base, m.spent, m.diff]).toEqual([1430000, 600000, 830000]);
+    expect(m.lines.join()).not.toContain("경조사비는 예산을");
+    // 경조사비 예산만 적은 달: 딱 맞게 쓴 걸 '훨씬 알뜰하게'라고 안 해요
+    const only = src([tx("2027-01-06", "livingEvents", 200000)], { budgetOfMonth: () => ({ ...ZERO_BUDGET, livingEvents: 200000 }) });
+    expect([weekBrief("2027-01-04", only), monthBrief("2027-01", only)].map((b) => [b.base, b.diff, b.lines[0]])).toEqual([[200000, 0, "전체로는 잘 지키셨어요."], [200000, 0, "지출 예산을 잘 지키셨어요."]]);
+    expect(m.lines.join()).toContain("저축은 계획보다 830,000원 더 하셨어요");
   });
   it("✉️ 전주와 견줄 땐 같은 기준으로 (12월에 뺀 경조사비 때문에 늘었다고 하지 않아요)", () => {
     const food = (d: string) => [1, 2, 3].map((i) => tx(d, "foodDining", 20000 + i));

@@ -1,5 +1,5 @@
 import { isSupported, netCompanyShare } from "../../lib/support";
-import { CATEGORIES, CATEGORY_MAP, GROUPS, RESERVE_KEY, budgetOf, groupPlansOf, isReserveMember, remainderPlanFor, reserveMemberKeys, type Budget, type CategoryKey, type GroupPlan, fixedTotalOf, normalizeCategory, outsideAllowance, variableBudgetOf } from "../../lib/categories";
+import { CATEGORIES, CATEGORY_MAP, GROUPS, MONTH_ONLY, RESERVE_KEY, budgetOf, eventsAutoBudget, groupPlansOf, isReserveMember, remainderPlanFor, reserveMemberKeys, type Budget, type CategoryKey, type GroupPlan, fixedTotalOf, normalizeCategory, outsideAllowance, variableBudgetOf } from "../../lib/categories";
 import type { PeriodInfo } from "../../lib/dates";
 import { isFixedRecurring, isGift, isHousehold, isVariable, recurringIsFixed, type Transaction } from "../../lib/types";
 
@@ -57,6 +57,14 @@ export interface Summary {
   /** 🔁 고정지출로 치는 정기 결제 (이미 나간 것 + 이번 달 아직 안 나간 것) */
   recurring: number;
   usage: Usage;
+  /** 계산에 쓴 예산 = 저장된 예산 + ✉️ 저절로 늘어난 경조사비 (화면 계산용 · 저장하지 않아요) */
+  budget: Budget;
+  /** ✉️ 가용 예산(paceBudget)에 들어 있는 경조사비 예산 (2026년 12월까지는 0) */
+  eventBudget: number;
+  /** ✉️ 쓴 경조사비만큼 예산이 늘어나는 달인지 (2027년 1월부터 · 예산을 정한 달만) */
+  eventsAuto: boolean;
+  /** ✉️ 그중 저장된 예산보다 저절로 늘어난 만큼 */
+  eventAuto: number;
   totalVariableBudget: number;
   totalVariableSpent: number;
   /** 가용 예산 · 한마디용: 변동지출 예산(+ 💵 들어온 돈) · 쓴 돈. ✉️ 2026년 12월까지는 경조사비를 빼요 */
@@ -76,13 +84,28 @@ export interface Summary {
   livingHex: string;
 }
 
+const hasEventsAuto = (stored: Budget, ym: string) => eventsAutoBudget(ym) && variableBudgetOf(stored) > 0;
 /**
+ * ✉️ 적은 경조사비만큼 그 달 예산을 저절로 늘려요 (v3.5.199 · 2027-01-02 태형): max(적어둔 예산, 쓴 돈).
+ * 그때그때 계산만 하고 저장하지 않아서, 기록을 고치거나 지우면 예산도 바로 따라가요.
+ * 예산을 하나도 안 정한 달은 그대로 (경조사비만으로 예산이 있는 달처럼 보이지 않게) · 위젯도 같게
+ */
+export function withEventBudget(stored: Budget, usage: Usage, ym: string): Budget {
+  if (!hasEventsAuto(stored, ym)) return stored;
+  const out = { ...stored };
+  MONTH_ONLY.forEach((k) => { out[k] = Math.max(budgetOf(stored, k), usage[k] || 0); });
+  return out;
+}
+
+/**
+ * @param stored 저장된 그 달 예산
  * @param txs 그 달 가계부 기록 (정기 결제 포함 · 2026년 12월부터 정기 결제는 고정지출로 따로 셈)
  * @param pendingRecurring 이번 달 아직 안 나간 정기 결제 합계 (진행 중인 달 · 다음 달 화면에서만)
  * @param inflow 💵 그 달 들어온 돈 합계 (보너스 · 성과급): 가용 예산에 더하고, 저축률은 기본 수입 + 들어온 돈 기준
  */
-export function computeSummary(budget: Budget, txs: Transaction[], period: PeriodInfo, pendingRecurring = 0, inflow = 0): Summary {
+export function computeSummary(stored: Budget, txs: Transaction[], period: PeriodInfo, pendingRecurring = 0, inflow = 0): Summary {
   const usage = sumByCategory(txs);
+  const budget = withEventBudget(stored, usage, period.key);
   const income = budget.income;
   const extra = Math.max(0, Number(inflow) || 0);
   const totalIncome = income + extra;
@@ -95,6 +118,9 @@ export function computeSummary(budget: Budget, txs: Transaction[], period: Perio
   const outside = outsideAllowance(period.key);
   const outsideBudget = outside.reduce((t, k) => t + budgetOf(budget, k), 0);
   const outsideSpent = outside.reduce((t, k) => t + (usage[k as keyof Usage] || 0), 0);
+
+  const eventBudget = MONTH_ONLY.reduce((t, k) => (outside.includes(k) ? t : t + budgetOf(budget, k)), 0);
+  const eventAuto = totalVariableBudget - variableBudgetOf(stored);
 
   // 💰 예비비에서 쓰는 항목은 따로 세지 않고 예비비 하나로 (예비비 예산 안이면 저축이 그대로예요)
   // 📦 묶음 예산이 있는 묶음은 묶음 단위로: 한 항목이 넘쳐도 묶음 안에서 메워져요
@@ -139,6 +165,10 @@ export function computeSummary(budget: Budget, txs: Transaction[], period: Perio
     fixedBudget,
     recurring,
     usage,
+    budget,
+    eventBudget,
+    eventsAuto: hasEventsAuto(stored, period.key),
+    eventAuto,
     totalVariableBudget,
     totalVariableSpent,
     paceBudget: totalVariableBudget - outsideBudget + extra,
@@ -161,6 +191,7 @@ export type AvailableMode = "day" | "week" | "month";
  * - 하루: 하루 기준 vs 오늘 쓴 돈
  * - 이번 주: 하루 기준 × 이번 주(월~일, 이번 달 안) 일수 vs 이번 주 쓴 돈
  * - 이번 달: 하루 기준 × 오늘까지 일수 vs 이번 달 쓴 돈 (끝난 달은 예산 전체 vs 쓴 돈)
+ * - ✉️ 경조사비(eventBudget)는 날마다 나누지 않고, 그 기간에 쓴 만큼만 기준에 더해요 (하루 기준이 안 바뀌게 · v3.5.199)
  */
 export interface Allowance {
   monthBudget: number;
@@ -169,8 +200,12 @@ export interface Allowance {
   daily: number;
   /** 기준에 들어간 날 수 */
   days: number;
-  /** 기준 금액 */
+  /** 기준 금액 (✉️ events 포함) */
   limit: number;
+  /** ✉️ 기준에 더한 경조사비 (그 기간에 쓴 만큼 · 끝난 달 · 다음 달은 경조사비 예산) */
+  events: number;
+  /** ✉️ monthBudget에 들어 있는 경조사비 예산 */
+  eventBudget: number;
   /** 그 기간에 쓴 돈 */
   spent: number;
   /** 기준 − 쓴 돈 (+ 덜 씀 / − 더 씀) */
@@ -180,24 +215,33 @@ export interface Allowance {
   to: number;
 }
 
-export function computeAllowance(monthBudget: number, txs: Transaction[], period: PeriodInfo, mode: AvailableMode, pick: (t: Transaction) => boolean = () => true): Allowance {
-  const daily = period.dim > 0 ? Math.floor(monthBudget / period.dim / 100) * 100 : 0;
+export function computeAllowance(monthBudget: number, txs: Transaction[], period: PeriodInfo, mode: AvailableMode, pick: (t: Transaction) => boolean = () => true,
+  /** ✉️ monthBudget 중 경조사비 예산 (s.eventsAuto인 달만 · 아니면 null) */ events: number | null = null): Allowance {
+  const eventBudget = events ?? 0;
+  const daily = period.dim > 0 ? Math.floor((monthBudget - eventBudget) / period.dim / 100) * 100 : 0;
   const list = txs.filter((t) => isVariable(t) && pick(t));
   const dayOf = (t: Transaction) => Number(String(t.date).slice(8, 10)) || 0;
-  const spentIn = (from: number, to: number) => list.reduce((s, t) => { const d = dayOf(t); return d >= from && d <= to ? s + (Number(t.amount) || 0) : s; }, 0);
+  const sumIn = (rows: Transaction[], from: number, to: number) => rows.reduce((s, t) => { const d = dayOf(t); return d >= from && d <= to ? s + (Number(t.amount) || 0) : s; }, 0);
+  const spentIn = (from: number, to: number) => sumIn(list, from, to);
+  const eventTxs = events !== null ? list.filter((t) => MONTH_ONLY.includes(normalizeCategory(t.category))) : [];
+  // 환불만 있는 날은 0으로 (기준이 마이너스가 되지 않게)
+  const eventsIn = (from: number, to: number) => Math.max(0, sumIn(eventTxs, from, to));
   const monthSpent = spentIn(1, 31);
-  const base = { monthBudget, monthSpent, daily };
+  const base = { monthBudget, monthSpent, daily, eventBudget };
 
   if (period.state !== "current" || mode === "month") {
     if (period.state !== "current") {
-      return { ...base, days: period.dim, limit: monthBudget, spent: monthSpent, diff: monthBudget - monthSpent, from: 1, to: period.dim };
+      return { ...base, days: period.dim, limit: monthBudget, events: eventBudget, spent: monthSpent, diff: monthBudget - monthSpent, from: 1, to: period.dim };
     }
-    const limit = daily * period.day;
-    return { ...base, days: period.day, limit, spent: monthSpent, diff: limit - monthSpent, from: 1, to: period.day };
+    const spentEvents = eventsIn(1, 31); // 쓴 돈처럼 앞날로 미리 적은 것까지
+    const limit = daily * period.day + spentEvents;
+    return { ...base, days: period.day, limit, events: spentEvents, spent: monthSpent, diff: limit - monthSpent, from: 1, to: period.day };
   }
   if (mode === "day") {
     const spent = spentIn(period.day, period.day);
-    return { ...base, days: 1, limit: daily, spent, diff: daily - spent, from: period.day, to: period.day };
+    const spentEvents = eventsIn(period.day, period.day);
+    const limit = daily + spentEvents;
+    return { ...base, days: 1, limit, events: spentEvents, spent, diff: limit - spent, from: period.day, to: period.day };
   }
   // 이번 주: 월요일 ~ 일요일, 이번 달 안쪽만
   const dow = new Date(period.y, period.m - 1, period.day).getDay();
@@ -206,8 +250,9 @@ export function computeAllowance(monthBudget: number, txs: Transaction[], period
   const to = Math.min(period.dim, monday + 6);
   const days = to - from + 1;
   const spent = spentIn(from, to);
-  const limit = daily * days;
-  return { ...base, days, limit, spent, diff: limit - spent, from, to };
+  const spentEvents = eventsIn(from, to);
+  const limit = daily * days + spentEvents;
+  return { ...base, days, limit, events: spentEvents, spent, diff: limit - spent, from, to };
 }
 
 /**
@@ -272,8 +317,10 @@ export function budgetAlert(label: string, budget: number, spentBefore: number, 
  * - 💰 예비비에서 쓰는 항목(병원비 등)은 예비비 예산이 있으면 예비비로
  * - 📦 세부 예산 없이 묶음 나머지를 쓰는 항목은 '생활 나머지'로
  * - 그 밖엔 그 항목 예산 (없으면 알림 없음)
+ * - ✉️ 경조사비는 쓴 만큼 예산이 늘어나는 달엔 알림 없음 (넘을 수가 없어요)
  */
-export function alertFor(budget: Budget, usage: Usage, category: string, added: number): string | null {
+export function alertFor(budget: Budget, usage: Usage, category: string, added: number, ym = ""): string | null {
+  if (MONTH_ONLY.includes(category) && eventsAutoBudget(ym)) return null;
   const target = isReserveMember(category) && budgetOf(budget, RESERVE_KEY) > 0 ? RESERVE_KEY : category;
   if (budgetOf(budget, target) <= 0) {
     const plan = remainderPlanFor(budget, isReserveMember(category) ? RESERVE_KEY : category);

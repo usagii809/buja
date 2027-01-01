@@ -1,4 +1,4 @@
-// 부자 되기 프로젝트 💰 — Scriptable 위젯 v10 (✉️ 경조사비도 2027년 1월부터 지출에 · 바뀐 기록만 읽기 · 정기 결제는 고정지출)
+// 부자 되기 프로젝트 💰 — Scriptable 위젯 v11 (✉️ 2027년 1월부터 경조사비도 지출에 · 쓴 만큼 예산도 저절로 · 바뀐 기록만 읽기 · 정기 결제는 고정지출)
 // 여러 화면을 넘겨 보려면: 위젯을 여러 개 만들고(Parameter만 다르게) 하나를 다른 위젯 위로 끌어다 놓으면 '스택'이 돼요. 위아래로 스와이프.
 // 크기 (홈 화면 앱 아이콘 칸 기준): 2×2 · 4×2 · 4×4(전체 대시보드)
 // 위젯 편집 → Parameter 칸에 보기 모드를 적어요:
@@ -277,6 +277,11 @@ function summarize({ defaultBudget, monthBudget, catConfig, txs, prevTxs = [], f
     }
   });
   todayList.sort((a, b) => num(b.createdAt) - num(a.createdAt));
+
+  // ✉️ 앱의 withEventBudget: 쓴 경조사비만큼 이 달 예산도 늘어요 (예산을 하나도 안 정한 달은 그대로)
+  if (ym >= EVENTS_IN_ALLOWANCE_FROM && (cats.some((c) => bud(c.key) > 0) || GROUP_KEYS.some((g) => num(budget[`grp_${g}`]) > 0))) {
+    MONTH_ONLY.forEach((k) => { budget[k] = Math.max(num(budget[k]), usage[k] || 0); });
+  }
 
   const statusOf = (s, b, paced) => {
     if (b <= 0) return s > 0 ? "over" : "ok";

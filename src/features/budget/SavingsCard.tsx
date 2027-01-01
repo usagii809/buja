@@ -44,6 +44,8 @@ function gapMessage(s: Summary, period: PeriodInfo): { text: string; cls: string
       cls: "font-semibold text-toss-red"
     };
   }
+  // ✉️ 경조사비로 예산이 늘어 계획도 마이너스인 달: 계획대로여도 칭찬하지 않아요 (v3.5.199)
+  if (s.projectedSavings < 0) return { text: "", cls: "" };
   if (s.gap > 0) return { text: `계획보다 ${formatShort(s.gap)} 더 모았어요 🎉`, cls: "font-semibold text-toss-green" };
   return { text: period.state === "past" ? "계획한 만큼 딱 모았어요 👏" : "계획대로 가는 중 · 아낀 만큼 더 쌓여요", cls: "font-medium text-toss-sub" };
 }

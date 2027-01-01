@@ -2,7 +2,7 @@ import { useState } from "react";
 import { changeText, editConfirm, type ChangeRow } from "../../lib/changes";
 import { useDragSort } from "../../ui/dragSort";
 import { saveBudget, saveCategoryOrder, saveDefaultBudget } from "../../data/db";
-import { CATEGORIES, CATEGORY_MAP, RESERVE_KEY, isReserveMember, reserveMemberKeys, FIXED_FIELDS, LEGACY_FIXED_FIELDS, MONTH_ONLY, BUDGET_KEYS, budgetOf, isHiddenCategory, isNoBudget, GROUPS, moveInOrder, groupBudgetKey, groupBudgetOf, groupPlanOf, ZERO_BUDGET, fixedTotalOf, plannedSavingsOf, variableBudgetOf, type Budget, type BudgetKey } from "../../lib/categories";
+import { CATEGORIES, CATEGORY_MAP, RESERVE_KEY, isReserveMember, reserveMemberKeys, FIXED_FIELDS, LEGACY_FIXED_FIELDS, MONTH_ONLY, BUDGET_KEYS, budgetOf, eventsAutoBudget, isHiddenCategory, isNoBudget, GROUPS, moveInOrder, groupBudgetKey, groupBudgetOf, groupPlanOf, ZERO_BUDGET, fixedTotalOf, plannedSavingsOf, variableBudgetOf, type Budget, type BudgetKey } from "../../lib/categories";
 import type { PeriodInfo } from "../../lib/dates";
 import { recurringIsFixed } from "../../lib/types";
 import { formatKRW } from "../../lib/format";
@@ -11,6 +11,7 @@ import { useFeedback } from "../../ui/feedback";
 import { Sheet, useSubmitOnce } from "../../ui/Sheet";
 import { HelpButton, HelpNote, useHelp } from "../../ui/Help";
 import { offlineBlocked } from "../../lib/online";
+import { withEventBudget, type Usage } from "./calc";
 import { fillBudget, suggestLabel, type SpendAverage } from "./suggest";
 import type { RecurringMonth } from "../recurring/calc";
 import { dayLabel } from "../recurring/RecurringSheet";
@@ -33,10 +34,12 @@ function Field({ id, label, value, onChange, hint, empty = "0", handle, locked }
   );
 }
 
-export function BudgetSheet({ period, budget, defaultBudget, recurring, onOpenRecurring, onClose, mode = "month", average }: {
+export function BudgetSheet({ period, budget, usage, defaultBudget, recurring, onOpenRecurring, onClose, mode = "month", average }: {
   period: PeriodInfo;
   /** 이 달 예산 */
   budget: Budget;
+  /** 이 달 항목별로 쓴 돈 (✉️ 적은 경조사비만큼 예산이 저절로 늘어나는 걸 합계에 보여주려고) */
+  usage?: Usage;
   /** month = 이 달 예산 (+ 다음 달에도) · default = 기본 예산 (+ 이 달 예산에도) */
   mode?: "month" | "default";
   /** 기본 예산 (이 달 예산이 기본과 다르면 '다음 달에도'를 끈 채로 열어요) */
@@ -84,7 +87,10 @@ export function BudgetSheet({ period, budget, defaultBudget, recurring, onOpenRe
 
   const rec = recurring?.total || 0;
   const fixedAll = fixedTotalOf(draft) + rec;
-  const planned = plannedSavingsOf(draft) - rec;
+  // ✉️ 합계는 저절로 늘어난 경조사비까지 (홈 · 분석과 같은 숫자로). 저장은 칸에 적은 값(draft)만
+  const counted = !isDefault && usage ? withEventBudget(draft, usage, period.key) : draft;
+  const eventHint = (key: string) => (MONTH_ONLY.includes(key) && budgetOf(counted, key) > budgetOf(draft, key) ? `✉️ 쓴 돈 ${formatKRW(budgetOf(counted, key))}으로 계산` : undefined);
+  const planned = plannedSavingsOf(counted) - rec;
   // ✂️ v3.1.106 설명 줄이기: 줄마다 붙던 회색 설명은 빼고, 값 · 상태만 (설명은 지출 예산 옆 ? 에)
   // 🔁 정기 결제만 항목: 잠긴 칸에 그 항목 정기 결제 합계
   const lockedText = (key: string) => {
@@ -160,7 +166,7 @@ export function BudgetSheet({ period, budget, defaultBudget, recurring, onOpenRe
         </div>
 
         {/* 한눈에 보기: 수입 = 고정 + 변동 + 저축 */}
-        <BudgetFlow income={draft.income} fixed={fixedAll} variable={variableBudgetOf(draft)} planned={planned} rate={rate} />
+        <BudgetFlow income={draft.income} fixed={fixedAll} variable={variableBudgetOf(counted)} planned={planned} rate={rate} />
 
         <section className="rounded-2xl bg-toss-bg p-3.5 space-y-2.5">
           <div className="flex items-end justify-between">
@@ -200,7 +206,7 @@ export function BudgetSheet({ period, budget, defaultBudget, recurring, onOpenRe
               <p className="text-base font-bold text-toss-blue">🛒 지출 예산</p>
               <HelpButton open={help} onClick={toggleHelp} label="지출 예산 설명" />
             </span>
-            <span id="variableTotal" className="text-lg font-bold num text-toss-blue">{formatKRW(variableBudgetOf(draft))}</span>
+            <span id="variableTotal" className="text-lg font-bold num text-toss-blue">{formatKRW(variableBudgetOf(counted))}</span>
           </div>
           {help && (
             <HelpNote onClose={toggleHelp}>
@@ -208,7 +214,7 @@ export function BudgetSheet({ period, budget, defaultBudget, recurring, onOpenRe
               <p>📦 <b>묶음 예산</b>을 적으면 세부 예산이 없는 항목이 <b>나머지</b>를 같이 써요. 한 항목이 넘쳐도 묶음 안에서 메워져요.</p>
               <p>💰 <b>예비비</b>는 '예비비에서 쓰기'를 켠 항목(병원비 등)의 지출도 받아줘요.</p>
               <p>🔁 <b>정기 결제</b>는 고정지출로 따로 계산해요. '예산 없이 정기 결제만' 항목은 칸이 잠겨요.</p>
-              <p>✉️ <b>경조사비</b>는 경조사가 있는 달에만 그 달 예산(분석 › 예산 › 예산 설정)에 적어요.</p>
+              <p>✉️ <b>경조사비</b>는 쓴 만큼 그 달 예산에 저절로 더해져요. 미리 잡아둘 땐 그 달 예산(분석 › 예산 › 예산 설정)에 적어요.</p>
             </HelpNote>
           )}
           {average && period.state !== "past" && (
@@ -244,13 +250,13 @@ export function BudgetSheet({ period, budget, defaultBudget, recurring, onOpenRe
                 {cats.map((c, i) => (
                   <div key={c.key} data-sort-row={c.key} style={drag.styleOf(g.key, i)}>
                   <Field id={`edit_${c.key}`} label={c.label} value={budgetOf(draft, c.key)} onChange={setCat(c.key)}
-                    empty={usesRemainder(c.key) && !budgetOf(draft, c.key) ? "나머지에서" : isReserveMember(c.key) ? "예비비에서" : "기록만"}
+                    empty={usesRemainder(c.key) && !budgetOf(draft, c.key) ? "나머지에서" : isReserveMember(c.key) ? "예비비에서" : MONTH_ONLY.includes(c.key) && eventsAutoBudget(period.key) ? "쓴 만큼" : "기록만"}
                     locked={locked(c.key) ? lockedText(c.key) : undefined}
                     handle={cats.length > 1 ? (
                       <button type="button" aria-label={`${c.short} 순서 바꾸기`} className="sort-handle -ml-1.5 w-6 self-stretch shrink-0 flex items-center justify-center text-toss-muted text-base cursor-grab active:cursor-grabbing select-none"
                         style={{ touchAction: "none" }} onPointerDown={(e) => drag.start(e, g.key, i, shown)}>⠿</button>
                     ) : undefined}
-                    hint={reserveHint(c.key)} />
+                    hint={reserveHint(c.key) ?? eventHint(c.key)} />
                   </div>
                 ))}
                 </div>
