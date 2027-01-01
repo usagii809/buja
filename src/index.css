@@ -257,8 +257,8 @@ html.dark [class*="to-yellow-"]:not(.to-yellow-500), html.dark [class*="to-pink-
 .animate-row-in { animation: row-in 1.2s cubic-bezier(0.22, 1, 0.36, 1); }
 
 /* ✨ 아래 탭: 고른 아이콘 뒤로 번지는 파란 빛 (blur · drop-shadow는 아이폰에서 무겁고 잘려 보일 수 있어서 그라데이션으로) */
-.tab-glow { --glow: 0.3; position: relative; isolation: isolate; }
-html.dark .tab-glow { --glow: 0.5; }
+.tab-glow { --glow: 0.24; position: relative; isolation: isolate; }
+html.dark .tab-glow { --glow: 0.4; }
 .tab-glow::before {
   content: "";
   position: absolute;

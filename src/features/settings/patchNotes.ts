@@ -19,6 +19,10 @@ export const PATCH_KIND_LABEL: Record<PatchKind, string> = { add: "추가", chan
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.2.190", date: "2027-01-01",
+    items: [{ kind: "change", text: "아래 메뉴 아이콘의 빛을 조금 더 은은하게 했어요" }]
+  },
+  {
     version: "3.2.189",
     date: "2027-01-01",
     items: [{ kind: "change", text: "아래 메뉴에서 고른 아이콘이 파란색으로 은은하게 빛나요" }]
