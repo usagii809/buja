@@ -15,7 +15,9 @@ export type SheetKind =
   | { type: "budget"; mode?: "default" }
   | { type: "recurring" }
   /** 💳 카드 등록 · 연회비 · 실적 목표 (나 탭) */
-  | { type: "cards" }
+  | { type: "cards"; edit?: string }
+  /** 💳 카드 하나: 이번 달 쓸 금액 · 남은 혜택 (홈 · v3.3.0) */
+  | { type: "card"; id: string }
   | { type: "lottery" }
   | { type: "coupons" }
   | { type: "patchNotes" }

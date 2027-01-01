@@ -63,7 +63,7 @@
 - 📱 통신비처럼 '예산 없이 정기 결제만' 항목은 `config/categories.noBudget`
 - 📦 묶음 예산(`grp_…`): 나머지 = 묶음 − 세부 예산, 넘쳐도 묶음 안에서 메워요 (`groupPlanOf` · `variableBudgetOf`). 💰 예비비는 `reserveFrom` 항목 지출까지 합쳐서 (`pooledSpent`)
 - 📚 자기계발비: `amount` = 내 부담 30%, `fullPrice` = 원래 가격 (`lib/support.ts`). 🏢 회사 돈을 켰을 때만 · 태형만. 회사 지원은 한 달 10만원까지(`SUPPORT_LIMIT`), 넘으면 내 부담
-- 💳 카드 실적: `tx.card` = `cards` 문서 id. 카드에 결제된 금액은 `cardPaid()`(회사 돈 · 자기계발비 정가 포함 · 상품권 빼고), 어느 카드인지는 `cardIdOf()`(연결된 환불은 원래 결제를 따라감) · `features/cards/calc.ts` 한 곳에서. 예산 계산과는 따로
+- 💳 카드 실적: `tx.card` = `cards` 문서 id. 카드에 결제된 금액은 `cardPaid()`(회사 돈 · 자기계발비 정가 포함 · 상품권 빼고), 어느 카드인지는 `cardIdOf()`(연결된 환불은 원래 결제를 따라감) · `features/cards/calc.ts`. 혜택 · 실적 조건은 `rules.ts`에만(바뀌면 여기 + 확인한 날), 목표 · 남은 혜택 계산은 `benefits.ts`. 이번 달 쓴 돈 = **다음 달** 혜택. 예산 계산과는 따로
 - 🎟️ 바우처 · 할인: `amount` = 실제로 낸 돈, `listPrice` = 원래 가격 (`lib/discount.ts` · 표시용이라 계산엔 안 써요)
 - 💵 부가 수입(`inflows` · v3.2.176까지 '들어온 돈' · 화면 문구는 '지출' / '부가 수입')은 지출과 따로: 💸 지출 예산에 더하고, 저축은 기본 수입 + 부가 수입
 - ↩️ 환불은 결제에서 시작 (`refundOf`). 같은 날 연결된 환불은 결제 한 줄로, 무지출 상쇄도 같은 날만

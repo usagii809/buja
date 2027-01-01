@@ -1,9 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { cardIdOf, cardPaid, cardTotal, dueFees, earliestYearStart, feeDays, lastCardFor, sortCards, txsBetween, yearStartOf, yearWord } from "../features/cards/calc";
+import { cardView, earliestNeeded, giftRows, giftUntil, isFresh, leftToSpend, monthShare, perkOpen } from "../features/cards/benefits";
+import { cardIdOf, cardPaid, dueFees, feeDays, lastCardFor, sortCards, yearStartOf } from "../features/cards/calc";
+import { CARD_RULES, limitSum, rulesOf, shinhanSkip } from "../features/cards/rules";
+import { buildRefundIndex } from "../features/expenses/refunds";
 import type { PayCard, Transaction } from "./types";
 
 const card = (o: Partial<PayCard>): PayCard => ({ id: "a", name: "A", owner: "태형", fee: 0, feeMonth: 0, feeDay: 0, monthlyGoal: 0, yearlyGoal: 0, ...o });
 const tx = (o: Partial<Transaction>): Transaction => ({ id: "t", date: "2027-01-05", yearMonth: "2027-01", category: "foodDining", amount: 10000, card: "a", ...o });
+/** 그 달 카드 화면 그대로 */
+const view = (c: PayCard, ym: string, l: Transaction[], ready = true) => { const ix = buildRefundIndex(l); return cardView(c, ym, [...ix.byId.values()], ix.byId, ready, ix.totals); };
+const spent = (l: Transaction[], id: string) => view(card({ id }), "2027-01", l).spent;
 const byId = (l: Transaction[]) => new Map(l.map((t) => [t.id, t]));
 
 describe("💳 카드 실적", () => {
@@ -13,15 +19,15 @@ describe("💳 카드 실적", () => {
       tx({ id: "4", amount: 48000, listPrice: 448000 }), tx({ id: "5", amount: 99999, gift: true }), tx({ id: "6", card: "b" }), tx({ id: "7", card: undefined }),
       tx({ id: "8", amount: 5000, auto: true })
     ];
-    expect(cardTotal(list, "a")).toBe(10000 + 20000 + 10000 + 48000 + 5000);
+    expect(spent(list, "a")).toBe(10000 + 20000 + 10000 + 48000 + 5000);
   });
   it("환불은 빼고, 연결된 환불은 원래 결제의 카드를 따라가요", () => {
     const pay = tx({ id: "p", amount: 50000, card: "b" });
     const back = tx({ id: "r", amount: -20000, card: "a", refundOf: "p" });
     const ix = byId([pay, back]);
     expect(cardIdOf(back, ix)).toBe("b");
-    expect(cardTotal([pay, back], "a", ix)).toBe(0);
-    expect(cardTotal([pay, back], "b", ix)).toBe(30000);
+    expect(spent([pay, back], "a")).toBe(0);
+    expect(spent([pay, back], "b")).toBe(30000);
     // 원래 결제를 모르면 적힌 카드로
     expect(cardIdOf(back)).toBe("a");
   });
@@ -29,23 +35,16 @@ describe("💳 카드 실적", () => {
     const pay = tx({ id: "p", amount: 2079, fullPrice: 6930 }), back = tx({ id: "r", amount: -2079, refundOf: "p" });
     const ix = byId([pay, back]);
     expect(cardPaid(back, ix)).toBe(-6930);
-    expect(cardTotal([pay, back], "a", ix)).toBe(0);
+    expect(spent([pay, back], "a")).toBe(0);
   });
   it("연간 목표는 시작하는 달부터 세요", () => {
     expect(yearStartOf(card({}), "2027-01")).toBe("2027-01");
     expect(yearStartOf(card({ yearlyFrom: 3 }), "2027-02")).toBe("2026-03");
     expect(yearStartOf(card({ yearlyFrom: 3 }), "2027-03")).toBe("2027-03");
-    expect(yearWord(card({}), "2027-05", "2027-05")).toBe("올해");
-    expect(yearWord(card({}), "2026-12", "2027-01")).toBe("2026년");
-    expect(yearWord(card({ yearlyFrom: 3 }), "2027-02", "2027-02")).toBe("2026년 3월부터");
-    expect(yearWord(card({ yearlyFrom: 3 }), "2027-05", "2027-05")).toBe("3월부터");
-    expect(earliestYearStart([card({ yearlyFrom: 3 })], "2027-05")).toBeNull();
-    expect(earliestYearStart([card({ yearlyGoal: 1 }), card({ yearlyGoal: 1, yearlyFrom: 6 })], "2027-05")).toBe("2026-06");
-  });
-  it("기간 안의 기록만 · 같은 기록은 최신 것 하나", () => {
-    const old = [tx({ id: "x", date: "2026-12-31" }), tx({ id: "y", date: "2027-01-01", amount: 1 })];
-    const now = [tx({ id: "y", date: "2027-01-01", amount: 2 }), tx({ id: "z", date: "2027-03-01" })];
-    expect(txsBetween("2027-01", "2027-02", old, now).map((t) => [t.id, t.amount])).toEqual([["y", 2]]);
+    expect(earliestNeeded([card({ yearlyFrom: 3 })], "2027-05")).toBeNull();
+    expect(earliestNeeded([card({ yearlyGoal: 1 }), card({ yearlyGoal: 1, yearlyFrom: 6 })], "2027-05")).toBe("2026-06");
+    // 1년 횟수를 기록에서 세는 카드는 지난해 12월부터 (1월 혜택을 정하는 달)
+    expect(earliestNeeded([card({ kind: "samsung-the1", yearlyGoal: 1, yearlyFrom: 3 })], "2027-05")).toBe("2026-12");
   });
   it("지난번에 고른 카드: 내가 · 같은 항목 · 같은 사람 · 회사 돈끼리 · 지운 카드는 빼고", () => {
     const cards = [card({ id: "a" }), card({ id: "b" })];
@@ -87,5 +86,144 @@ describe("💳 카드 실적", () => {
     expect(sortCards([...l, card({ id: "t3", createdAt: 9, monthlyGoal: 800000 })]).map((c) => c.id)).toEqual(["t3", "t1", "t2", "k"]);
     expect(sortCards(l, "경은").map((c) => c.id)).toEqual(["k", "t1", "t2"]);
     expect([feeDays(2), feeDays(4), feeDays(12)]).toEqual([29, 30, 31]);
+  });
+});
+
+describe("💳 카드 혜택", () => {
+  const the1 = (o: Partial<PayCard> = {}) => card({ kind: "samsung-the1", monthlyGoal: 300_000, yearlyGoal: 6_000_000, yearlyName: "호텔 식사권", createdAt: new Date("2027-01-01T12:00:00").getTime(), ...o });
+  const sh = (o: Partial<PayCard> = {}) => card({ kind: "shinhan-discount-plan-plus", monthlyGoal: 800_000, createdAt: new Date("2027-01-01T12:00:00").getTime(), ...o });
+  const stepsOf = (v: ReturnType<typeof view>) => v.steps.map((s) => [s.label, s.need, s.left, s.done]);
+
+  it("THE 1: 이번 달 30만은 다음 달 할인, 50만은 내년 식사권 몫", () => {
+    const v = view(the1(), "2027-01", [tx({ amount: 120_000 })]);
+    expect(stepsOf(v)).toEqual([["2월 할인", 300_000, 180_000, false], ["내년 식사권", 500_000, 380_000, false]]);
+    expect(leftToSpend(v)).toBe(380_000);
+    expect(v.year).toMatchObject({ from: "2027-01", spent: 120_000, left: 5_880_000, monthsLeft: 12 });
+  });
+  it("많이 쓴 달이 있으면 남은 달 몫이 줄고, 12월 다음은 1월", () => {
+    const list = [tx({ id: "1", amount: 3_000_000 }), tx({ id: "2", date: "2027-12-03", amount: 100_000 })];
+    // 2월: (600 − 300) ÷ 11 = 27.27… → 28만
+    expect(view(the1(), "2027-02", list).steps[1]).toMatchObject({ need: 280_000, done: false });
+    expect(stepsOf(view(the1(), "2027-12", list))).toEqual([["1월 할인", 300_000, 200_000, false], ["내년 식사권", 3_000_000, 2_900_000, false]]);
+    expect(monthShare(6_000_000, 6_000_000, 3)).toBe(0);
+    expect(view(the1(), "2027-02", [tx({ amount: 6_000_000 })]).steps[1]).toMatchObject({ need: 0, left: 0, done: true });
+  });
+  it("세기 시작하는 달이 1월이 아니면 '다음 식사권' · 오래된 기록을 읽는 중이면 1년 실적은 비워요", () => {
+    const v = view(the1({ yearlyFrom: 6 }), "2027-01", [tx({ id: "1", date: "2026-07-01", amount: 1_000_000 }), tx({ id: "2", date: "2026-05-01", amount: 9 })]);
+    expect(v.year).toMatchObject({ from: "2026-06", spent: 1_000_000, monthsLeft: 5 });
+    expect(v.steps[1]).toMatchObject({ label: "다음 식사권", need: 1_000_000 });
+    const w = view(the1(), "2027-01", [], false);
+    expect(w.year!.spent).toBeNull();
+    expect(w.steps.map((s) => s.key)).toEqual(["goal"]);
+  });
+  it("지난달 실적: 모르면 물어보고, 고른 값이 먼저 · 등록한 뒤로는 적은 지출로 · 새 카드는 다음 달까지 그냥", () => {
+    const p = rulesOf("samsung-the1")!.perks[0];
+    const dec = [tx({ date: "2026-12-05", amount: 100_000 })];
+    expect(view(the1(), "2027-01", dec).reached).toBeNull();
+    expect(perkOpen(view(the1(), "2027-01", dec), p)).toBeNull();
+    expect(view(the1(), "2027-01", [tx({ date: "2026-12-05", amount: 300_000 })]).reached).toBe(300_000);
+    expect(view(the1({ months: { "2026-12": { met: 300_000 } } }), "2027-01", dec).reached).toBe(300_000);
+    expect(view(the1({ months: { "2026-12": { met: 0 } } }), "2027-01", dec).reached).toBe(0);
+    expect(view(the1({ months: { "2026-12": { adj: 199_999 } } }), "2027-01", dec).reached).toBe(0);
+    expect(view(the1({ months: { "2026-12": { adj: 200_000 } } }), "2027-01", dec).reached).toBe(300_000);
+    expect(view(the1(), "2027-02", [tx({ amount: 299_999 })]).reached).toBe(0);
+    const fresh = the1({ issued: "2027-01" });
+    expect([1, 2, 3].map((m) => view(fresh, `2027-0${m}`, []).reached)).toEqual([300_000, 300_000, 0]);
+    expect(isFresh({ issued: "2026-12" }, "2027-01")).toBe(true);
+    expect(isFresh({ issued: "2026-12" }, "2027-02")).toBe(false);
+  });
+  it("횟수: 기록에서 세고(1만원 이상 · 전액 환불 빼고 · 나눠 적기는 한 번) 손으로 더하고 빼요", () => {
+    const c = the1({ months: { "2026-12": { met: 300_000 } } });
+    const use = (o: Partial<PayCard>, l: Transaction[], ym = "2027-01", key = "starbucks") => view({ ...c, ...o }, ym, l).perks.find((x) => x.perk.key === key)!;
+    const s = (id: string, amount: number, o: Partial<Transaction> = {}) => tx({ id, amount, memo: "스타벅스", ...o });
+    expect(use({}, [s("1", 9_999)])).toMatchObject({ usedMonth: 0, left: 2 });
+    expect(use({}, [s("1", 10_000), s("2", 12_000, { card: "b" })])).toMatchObject({ usedMonth: 1, left: 1 });
+    expect(use({}, [s("1", 10_000), s("2", 10_000), s("3", 10_000)])).toMatchObject({ usedMonth: 2, left: 0 });
+    expect(use({}, [s("1", 15_000), s("r", -15_000, { refundOf: "1" })])).toMatchObject({ usedMonth: 0 });
+    expect(use({}, [s("1", 6_000, { splitId: "x" }), s("2", 6_000, { splitId: "x" })])).toMatchObject({ usedMonth: 1 });
+    expect(use({ months: { ...c.months, "2027-01": { uses: { starbucks: { n: 0, auto: 1 } } } } }, [s("1", 10_000)])).toMatchObject({ usedMonth: 0, left: 2 });
+    expect(use({ months: { ...c.months, "2027-01": { uses: { starbucks: { n: 2, auto: 1 } } } } }, [s("1", 10_000)])).toMatchObject({ usedMonth: 2 });
+    // ＋를 먼저 누르고 같은 결제를 나중에 적어도 한 번 · 줄인 뒤에 새로 적은 것은 더해요
+    const hand = (n: number, auto: number) => ({ months: { ...c.months, "2027-01": { uses: { starbucks: { n, auto } } } } });
+    expect(use(hand(1, 0), [s("1", 10_000)])).toMatchObject({ usedMonth: 1, left: 1 });
+    expect(use(hand(0, 1), [s("1", 10_000), s("2", 10_000)])).toMatchObject({ usedMonth: 1 });
+    expect(use(hand(0, 1), [])).toMatchObject({ usedMonth: 0 });
+    // 충전 · 캡슐 · 다른 공항은 안 세요
+    expect(use({}, [s("1", 30_000, { memo: "스타벅스 카드 충전" }), s("2", 30_000, { memo: "이마트", items: "스타벅스 캡슐" })])).toMatchObject({ usedMonth: 0 });
+    expect(use({}, [s("1", 40_000, { memo: "김포공항 주차" }), s("2", 40_000, { memo: "제주공항 주차장" })], "2027-01", "airportParking")).toMatchObject({ usedMonth: 0 });
+    expect(use({}, [s("1", 40_000, { memo: "인천공항", items: "주차" })], "2027-01", "airportParking")).toMatchObject({ usedMonth: 1 });
+    // 1년 한도 (주차 연 4회) · 지난달 실적을 못 채운 달은 안 세요
+    const park = (m: number) => tx({ id: `p${m}`, date: `2027-0${m}-03`, amount: 400_000, memo: "인천공항 주차" });
+    expect(use({}, [1, 2, 3, 4, 5].map(park), "2027-05", "airportParking")).toMatchObject({ usedYear: 4, left: 0 });
+    expect(use({ months: { "2026-12": { met: 0 } } }, [park(1)], "2027-01", "airportParking")).toMatchObject({ usedMonth: 0 });
+  });
+  it("신한: 구간별 한도 · 이번 달에 열릴 할인 · 새 카드는 40만 구간", () => {
+    const r = rulesOf("shinhan-discount-plan-plus")!;
+    expect([0, 300_000, 400_000, 800_000, 1_200_000, 1_500_000, 1_800_000].map((n) => limitSum(r, n))).toEqual([0, 0, 30_000, 50_000, 70_000, 70_000, 95_000]);
+    expect(stepsOf(view(sh(), "2027-01", [tx({ amount: 100_000 })]))).toEqual([["2월 할인 최대 3만원", 400_000, 300_000, false], ["2월 할인 최대 5만원", 800_000, 700_000, false]]);
+    expect(stepsOf(view(sh(), "2027-01", [tx({ amount: 500_000 })]))).toEqual([["2월 할인 최대 5만원", 800_000, 300_000, false]]);
+    expect(view(sh({ issued: "2027-01" }), "2027-02", [tx({ amount: 10_000 })]).limits.map((l) => l.limit)).toEqual([5000, 15_000, 5000, 5000]);
+    expect(view(sh({ issued: "2027-01" }), "2027-02", [tx({ amount: 850_000 })]).limits.map((l) => l.limit)).toEqual([10_000, 25_000, 10_000, 5000]);
+  });
+  it("신한: 관리비 · 상품권 등은 실적에서 빼고, 환불은 처음 결제한 달에서 빼요 (삼성은 환불한 달)", () => {
+    const list = [
+      tx({ id: "1", amount: 500_000 }), tx({ id: "2", amount: 200_000, memo: "아파트 관리비" }), tx({ id: "3", amount: 50_000, items: "문화상품권" }),
+      tx({ id: "r", date: "2027-02-03", amount: -120_000, refundOf: "1" }), tx({ id: "r2", date: "2027-02-04", amount: -200_000, refundOf: "2" })
+    ];
+    const jan = view(sh(), "2027-01", list);
+    expect([jan.spent, jan.skippedTxs.map((t) => t.id)]).toEqual([380_000, ["2", "3", "r2"]]);
+    expect(view(sh(), "2027-02", list)).toMatchObject({ spent: 0, reached: 300_000 });
+    expect([view(the1(), "2027-01", list).spent, view(the1(), "2027-02", list).spent]).toEqual([750_000, -320_000]);
+  });
+  it("맞춘 차이는 이 달 · 1년 실적에 더해요", () => {
+    const c = the1({ months: { "2027-01": { adj: 7_900 } }, yearAdj: { "2027-01": { n: -10_000, ym: "2027-01" } } });
+    const v = view(c, "2027-01", [tx({ amount: 120_000 })]);
+    expect([v.spent, v.adj, v.year!.spent]).toEqual([127_900, 7_900, 117_900]);
+  });
+  it("식사권: 신청한 날부터 1년 · 작년에 신청한 것도 쓸 수 있으면 보여요 · 받은 혜택", () => {
+    expect([giftUntil("2026-10-03"), giftUntil("2028-02-29")]).toEqual(["2027-10-03", "2029-02-28"]);
+    const c = the1({ gifts: { "2026": { state: "asked", at: "2026-10-03" } } });
+    expect(giftRows(c, "2027-10-03").map((g) => [g.year, g.state])).toEqual([["2026", "asked"], ["2027", "before"]]);
+    expect(giftRows(c, "2027-10-04").map((g) => g.year)).toEqual(["2027"]);
+    const d = the1({ gifts: { "2027": { state: "used" } }, months: { "2026-12": { met: 300_000 }, "2027-01": { uses: { taxi: { n: 1, auto: 0 } } } } });
+    expect(view(d, "2027-01", []).received).toBe(152_000);
+    // 작년 것을 올해 다녀오면: 줄은 남고(되돌릴 수 있게) 올해 받은 혜택에
+    const e = the1({ gifts: { "2026": { state: "used", at: "2026-10-03", usedAt: "2027-01-09" } } });
+    expect(giftRows(e, "2027-01-10").map((g) => g.year)).toEqual(["2026", "2027"]);
+    expect([view(e, "2027-01", []).received, view(e, "2026-12", []).received]).toEqual([150_000, 0]);
+  });
+  it("환불로 이번 달이 음수여도 1년에 남은 만큼만 · 마지막 달은 올림 없이 · 지난해를 보면 연도로", () => {
+    const list = [tx({ id: "1", amount: 6_100_000 }), tx({ id: "r", date: "2027-02-05", amount: -200_000, refundOf: "1" })];
+    expect(view(the1(), "2027-02", list).steps[1]).toMatchObject({ need: 0, left: 100_000, done: false });
+    expect(view(the1(), "2027-12", [tx({ amount: 5_995_433 })]).steps[1]).toMatchObject({ need: 4_567, left: 4_567 });
+    const ix = buildRefundIndex([]);
+    expect(cardView(the1(), "2027-12", [], ix.byId, true, ix.totals, "2028-01").steps[1].label).toBe("2028년 식사권");
+  });
+  it("새 카드는 다음 달 혜택을 그냥 받으니까 그 구간은 안 채워도 돼요", () => {
+    expect(view(the1({ issued: "2027-01" }), "2027-01", []).steps.map((s) => s.key)).toEqual(["year"]);
+    expect(view(the1({ issued: "2026-12" }), "2027-01", []).steps.map((s) => s.key)).toEqual(["goal", "year"]);
+    expect(view(sh({ issued: "2027-01" }), "2027-01", []).steps.map((s) => s.need)).toEqual([800_000]);
+    expect(view(sh({ issued: "2027-01", monthlyGoal: 400_000 }), "2027-01", []).steps).toEqual([]);
+  });
+  it("신한 180만 목표: 이미 열린 7만원을 다시 보여주지 않아요", () => {
+    expect(stepsOf(view(sh({ monthlyGoal: 1_800_000 }), "2027-01", [tx({ amount: 1_300_000 })]))).toEqual([["2월 할인 최대 9.5만원", 1_800_000, 500_000, false]]);
+  });
+  it("달 중간에 등록했으면 그 달은 다 적었다고 안 봐요 (30만원을 넘겼을 때만)", () => {
+    const c = the1({ createdAt: new Date("2027-01-31T12:00:00").getTime() });
+    expect(view(c, "2027-02", []).reached).toBeNull();
+    expect(view(c, "2027-02", [tx({ amount: 300_000 })]).reached).toBe(300_000);
+    expect(view(c, "2027-03", []).reached).toBe(0);
+  });
+  it("신한 실적 제외: 비슷한 말은 안 빼고, 띄어 써도 빼요", () => {
+    for (const t of ["자동차세차", "전기세척기", "미국세제", "한국세탁소", "중국세트메뉴", "얼큰한전골", "신선한전복", "피부관리비", "헬스 등록금", "코레일유통 편의점", "쿠팡", ""]) expect([t, shinhanSkip(t)]).toEqual([t, false]);
+    for (const t of ["아파트 관리비", "관리비", "1월 관리비", "전기 요금", "전기세", "수도 요금", "TV 수신료", "도시가스", "가스비", "4대보험", "선불카드 충전", "티머니 충전", "학교 납입금", "국세", "자동차세 납부", "종합부동산세", "문화상품권", "KTX 부산", "코레일"]) expect([t, shinhanSkip(t)]).toEqual([t, true]);
+  });
+  it("규칙 표: 한도는 작은 구간부터 · 월 횟수 ≤ 연 횟수 · 목표는 구간에 있는 값", () => {
+    for (const r of CARD_RULES) {
+      for (const g of r.limits) expect([...g.by].sort((a, b) => a[0] - b[0])).toEqual(g.by);
+      for (const p of r.perks) expect(p.month ?? 1).toBeLessThanOrEqual(p.year ?? 99);
+      if (r.monthlyGoal) expect(r.tiers).toContain(r.monthlyGoal);
+      for (const n of r.goalChoices ?? []) expect(r.tiers).toContain(n);
+    }
   });
 });

@@ -125,7 +125,7 @@ export const STEPS = [
       await t.text("하루 예산", t.cur.locator(HOME.spent), "50,000원 오늘 30,000원 썼어요› 20,000원 덜 썼어요");
       // 530만 − 155만 − 고정 126만 5천
       await t.text("예상 저축액", t.cur.locator(HOME.savings), "2,485,000원");
-      await t.text("태형 카드 실적", t.cur.locator(".card-tile", { hasText: "점검 카드" }), "23,000원 / 30만 277,000원 남음");
+      await t.text("태형 카드 실적", t.cur.locator(".card-tile", { hasText: "점검 카드" }), "23,000원 › 1월 목표 · 30만 277,000원 남음");
       await t.shot("첫 화면");
       await t.shot("이번 달", { full: true });
       await t.tap(t.cur.getByRole("button", { name: "이번 달", exact: true }));
@@ -176,7 +176,7 @@ export const STEPS = [
       await t.text("전체 지출", t.cur.locator(".list-total"), "1,443,500원");
       await t.shot("저장한 뒤 내역");
       await t.tab("홈");
-      await t.text("카드 실적", t.cur.locator(".card-tile", { hasText: "점검 카드" }), "38,000원 / 30만");
+      await t.text("카드 실적", t.cur.locator(".card-tile", { hasText: "점검 카드" }), "38,000원 › 1월 목표 · 30만");
       // 껐다 켜도 그대로여야 해요
       await t.reopen();
       await t.text("오늘 쓴 돈", t.cur.locator(HOME.spent), "오늘 45,000원 썼어요");
@@ -308,7 +308,7 @@ export const STEPS = [
       await t.closed();
       await t.saved("−3,000원이 그 결제에 연결", (d) => (added(d).length === 1 ? same(added(d)[0], { amount: -3_000, refundOf: "a2", card: "c1", category: "foodDining" }) : added(d)));
       await t.tab("홈");
-      await t.text("카드 실적", t.cur.locator(".card-tile", { hasText: "점검 카드" }), "20,000원 / 30만 280,000원 남음");
+      await t.text("카드 실적", t.cur.locator(".card-tile", { hasText: "점검 카드" }), "20,000원 › 1월 목표 · 30만 280,000원 남음");
     }
   },
   {
@@ -669,6 +669,34 @@ export const STEPS = [
     }
   },
   {
+    // 💳 v3.2.185에서 등록한 카드(새 칸 없음)도 새 화면에 맞게 (v3.3.0)
+    name: "카드 혜택",
+    changes: ["cards/c1"],
+    state: (d) => {
+      Object.assign(d["cards/c1"], { name: "삼성 THE 1", kind: "samsung-the1", fee: 245_000, yearlyGoal: 6_000_000, yearlyName: "호텔 식사권", yearlyFrom: 1, createdAt: Date.parse("2027-01-01T03:00:00+09:00") });
+      d["transactions/a2"].amount = 120_000;
+    },
+    run: async (t) => {
+      await t.tab("홈");
+      const tile = t.cur.locator(".card-tile", { hasText: "THE 1" });
+      await t.bring(tile);
+      await t.shot("홈");
+      // 30만 − 120,000 / (600만 ÷ 12달 = 50만) − 120,000
+      await t.text("홈 카드", tile, "120,000원 › 2월 할인 · 30만 180,000원 남음 내년 식사권 · 이번 달 50만 380,000원 남음 1월 혜택 12월에 30만원 이상 썼나요? 올해 식사권 신청 전");
+      await t.tap(tile);
+      await t.sheet.waitFor();
+      await t.shot("카드 창");
+      await t.tap(t.sheet.locator("[data-met='300000']"));
+      await t.saved("지난달 실적", (d) => d.cards.c1.months?.["2026-12"]?.met === 300_000);
+      await t.tap(t.sheet.getByLabel("택시 한 번 썼어요"));
+      await t.saved("택시 한 번 · 나머지 칸은 그대로", (d) => only({ ...d.cards.c1, months: undefined }, "cards/c1", { name: "삼성 THE 1", kind: "samsung-the1", fee: 245_000, yearlyGoal: 6_000_000, yearlyName: "호텔 식사권", yearlyFrom: 1, createdAt: Date.parse("2027-01-01T03:00:00+09:00"), months: undefined }) === true
+        && JSON.stringify(d.cards.c1.months) === '{"2026-12":{"met":300000},"2027-01":{"uses":{"taxi":{"n":1,"auto":0}}}}');
+      await t.tap("닫기");
+      await t.closed();
+      await t.text("남은 혜택", tile, "1월 혜택 스타벅스 2번 · 공항 주차 1번");
+    }
+  },
+  {
     name: "카드",
     changes: ["cards/c1", /^cards\/auto\d+$/, /^transactions\/fee_auto\d+_2027$/],
     run: async (t) => {
@@ -677,6 +705,7 @@ export const STEPS = [
       await t.tap(t.cur.locator("#openCardsBtn"));
       await t.sheet.waitFor();
       await t.shot("카드 목록");
+      await t.sheet.getByRole("button", { name: "다른 카드 직접 적기" }).tap();
       await t.sheet.getByLabel("카드 이름").fill("점검 새 카드");
       await t.sheet.getByRole("button", { name: "태형", exact: true }).tap();
       await money(t, t.sheet.locator("#cardFee"), 20_000);

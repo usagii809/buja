@@ -5,8 +5,10 @@ import type { useCoupons, useMonthData, useSharedData } from "../data/hooks";
 import { useMemo } from "react";
 import { BriefSheet } from "../features/brief/BriefSheet";
 import { briefPick, lastWeekKey } from "../features/brief/calc";
+import type { CardView } from "../features/cards/benefits";
+import { CardInfoSheet } from "../features/cards/CardInfoSheet";
 import { CardSheet } from "../features/cards/CardSheet";
-import { cardPaid, onCard } from "../features/cards/calc";
+import { cardPaid } from "../features/cards/calc";
 import { BudgetSheet } from "../features/budget/BudgetSheet";
 import type { Summary } from "../features/budget/calc";
 import { extraSpentOf } from "../features/budget/calc";
@@ -34,7 +36,7 @@ import { inAllowance, normalizeCategory, normalizeSpender, type CategoryKey } fr
 import { shiftMonth, type PeriodInfo } from "../lib/dates";
 import { isSupported } from "../lib/support";
 import { isGift, isHousehold, isVariable, type Inflow, type Profile, type Transaction } from "../lib/types";
-import { SheetExitContext, SheetNavContext } from "../ui/Sheet";
+import { Sheet, SheetExitContext, SheetNavContext } from "../ui/Sheet";
 import { SheetLayers } from "../ui/SheetLayers";
 import type { useBriefs } from "./useBriefs";
 import { sheetDepth, type OpenSheet, type SheetKind, type useSheetNav } from "./sheetNav";
@@ -58,6 +60,8 @@ export interface SheetsProps {
   planned: number;
   /** 💵 보고 있는 달 들어온 돈 */
   inflows: Inflow[];
+  /** 💳 카드마다 이번 달 실적 · 혜택 */
+  cardViews: CardView[];
   /** 📈 항목별 흐름 그래프에 쓰는 기록 */
   catTrend: CatTrendData;
   /** 보고 있는 달 예산 · 쓴 돈 요약 */
@@ -68,7 +72,7 @@ export interface SheetsProps {
   onGoMonth: (ym: string) => void;
 }
 
-export function Sheets({ nav, user, me, now, today, ym, setYm, period, month, shared, recMonth, history, refundIndex, bans, nameOf, budgetAlertFor, pinIfNeeded, noSpendStart, coupons, feed, feedLoaded, markFeedSeen, planned, inflows, catTrend, onGoMonth, summary, briefs }: SheetsProps) {
+export function Sheets({ nav, user, me, now, today, ym, setYm, period, month, shared, recMonth, history, refundIndex, bans, nameOf, budgetAlertFor, pinIfNeeded, noSpendStart, coupons, feed, feedLoaded, markFeedSeen, planned, inflows, catTrend, onGoMonth, summary, briefs, cardViews }: SheetsProps) {
   const { sheet, view, setSheet, closeSheet, openOver, sheetNav } = nav;
   // 📊 예산 채우기용 평균 (예산 창을 열 때만 계산 · 카테고리가 바뀌면 다시)
   const budgetOpen = view?.type === "budget";
@@ -122,10 +126,15 @@ export function Sheets({ nav, user, me, now, today, ym, setYm, period, month, sh
     // (최근 기록은 실시간 목록에 없으면 지워진 것 · 오래된 기록은 이 기기에서 바꾼 것만 알 수 있어요)
     const latest = v.txs ? new Map(history.map((t) => [t.id, t])) : null;
     const nowOf = (t: Transaction) => latest!.get(t.id) ?? (shared.historyLoaded && t.date >= shared.historyStart ? null : withLocalEdit(t));
+    // 💳 카드 창의 숫자와 늘 같게 그때그때 (목록에서 환불 · 고치기를 해도 · v3.3.0)
+    const cardList = (id: string, part: "month" | "skipped" | "year") => {
+      const c = v.ym === ym ? cardViews.find((x) => x.card.id === id) : undefined;
+      return !c ? [] : part === "year" ? c.yearTxs : part === "skipped" ? c.skippedTxs : c.monthTxs;
+    };
     const list = v.txs ? v.txs.map(nowOf).filter((t): t is Transaction => !!t && (!v.pick || v.pick(t)))
       : v.date
       ? pool.filter((t) => t.date === v.date)
-      : v.card !== undefined ? pool.filter((t) => onCard(t, v.card!, refundIndex.byId))
+      : v.card !== undefined ? cardList(v.card, v.cardPart ?? "month")
       : v.support ? pool.filter(isSupported)
       // 가계부 기록 중: 항목 · 기간(가용 예산 칸과 같은 기준: 변동지출만) · 누가
       : pool.filter((t) => isHousehold(t)
@@ -133,7 +142,7 @@ export function Sheets({ nav, user, me, now, today, ym, setYm, period, month, sh
         && (!v.range || (isVariable(t) && dayOf(t) >= v.range.from && dayOf(t) <= v.range.to))
         && (!v.spender || normalizeSpender(t.spender) === v.spender));
     // 💳 환불의 원래 결제는 고른 목록에도 있을 수 있어요 (연간 실적의 오래된 결제)
-    const listIndex = v.txs ? buildRefundIndex(list, [...refundIndex.byId.values()]) : refundIndex;
+    const listIndex = v.txs || v.card !== undefined ? buildRefundIndex(list, [...refundIndex.byId.values()]) : refundIndex;
     const oneDay = !!v.date || (!!v.range && v.range.from === v.range.to);
     return (
       <TxListSheet title={v.date ? v.title : `${v.title} 내역`}
@@ -156,7 +165,17 @@ export function Sheets({ nav, user, me, now, today, ym, setYm, period, month, sh
       onOpenTx={(tx, year) => setSheet({ type: "expense", tx, back: { ...view, year } })} />
   )}
   {view.type === "recurring" && <RecurringSheet cards={shared.cards} rules={shared.recurring} monthTxs={period.state === "current" ? month.txs : undefined} onClose={closeSheet} />}
-  {view.type === "cards" && <CardSheet cards={shared.cards} myName={me?.name} onClose={closeSheet} />}
+  {view.type === "cards" && <CardSheet key={view.edit ?? "all"} cards={shared.cards} editId={view.edit} myName={me?.name}
+    // 카드 창에서 왔는데 그 카드를 지웠으면 모두 닫기
+    onClose={() => (view.edit && !shared.cards.some((c) => c.id === view.edit) ? setSheet(null) : closeSheet())} />}
+  {view.type === "card" && (() => {
+    const v = cardViews.find((x) => x.card.id === view.id);
+    if (!v) return <Sheet title="💳 카드" onClose={closeSheet}><p className="py-10 text-center text-sm text-toss-sub">지워진 카드예요</p></Sheet>;
+    return (
+      <CardInfoSheet key={v.card.id} v={v} today={today} past={period.state === "past"} onClose={closeSheet} onEdit={() => openOver({ type: "cards", edit: v.card.id })}
+        onOpenList={(title, subtitle, cardPart) => openOver({ type: "txlist", ym, title, subtitle, card: v.card.id, cardPart })} />
+    );
+  })()}
   {view.type === "lottery" && <LotterySheet uid={user.uid} myName={me?.name} today={today} onClose={closeSheet} onOpenCoupons={() => openOver({ type: "coupons" })} />}
   {view.type === "patchNotes" && <PatchNotesSheet onClose={closeSheet} />}
   {view.type === "ranks" && <RankSheet ranks={shared.ranks} loaded={shared.ranksLoaded} today={today} onClose={closeSheet} />}

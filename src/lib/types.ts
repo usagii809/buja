@@ -161,8 +161,9 @@ export interface ListTarget {
   /** 이 날짜(일)부터 ~ 까지 · 변동지출만 (가용 예산 칸과 같은 기준) */
   range?: { from: number; to: number };
   spender?: string;
-  /** 💳 그 달 이 카드로 결제한 것만 (금액은 카드에 결제된 금액으로) */
+  /** 💳 이 카드로 결제한 것만 (금액은 카드에 결제된 금액으로) · 그 달 실적 / 실적에서 빠진 것 / 1년 실적 */
   card?: string;
+  cardPart?: "month" | "skipped" | "year";
   /** 📚 그 달 자기계발비만 (금액은 회사가 내준 돈으로) */
   support?: boolean;
   /** 고른 기록을 그대로 (연간 결산처럼 보고 있는 달 밖의 기록) */
@@ -195,9 +196,34 @@ export interface PayCard {
   yearlyGoal: number;
   yearlyName?: string;
   yearlyFrom?: number;
-  /** 어떤 카드인지 (features/cards/calc.ts의 CARD_PRESETS · 직접 적은 카드는 없음) */
+  /** 어떤 카드인지 (features/cards/rules.ts의 CARD_RULES · 직접 적은 카드는 없음) */
   kind?: string;
   createdAt?: number;
+  /** 발급한 달 (YYYY-MM · 모르면 없음 · v3.3.0). 새 카드는 다음 달까지 실적 없이 혜택을 줘요 */
+  issued?: string;
+  /** 달마다 손으로 적은 것 (YYYY-MM) */
+  months?: Record<string, CardMonth>;
+  /** 1년 실적을 카드사 앱 금액으로 맞춘 차이 (세기 시작하는 달 YYYY-MM → 차이 · 맞춘 달) */
+  yearAdj?: Record<string, { n: number; ym: string }>;
+  /** 1년에 한 번 받는 것(호텔 식사권)의 상태 (해 YYYY) */
+  gifts?: Record<string, CardGift>;
+}
+export type GiftState = "before" | "asked" | "used" | "none";
+export interface CardGift {
+  state: GiftState;
+  /** 신청한 날 · 다녀왔다고 적은 날 (YYYY-MM-DD) */
+  at?: string;
+  usedAt?: string;
+}
+export interface CardMonth {
+  /** 그 달 실적 구간을 직접 고른 것 (원 · 0 = 못 채움). 적은 지출보다 먼저 봐요 */
+  met?: number;
+  /** 카드사 앱 금액 − 적은 지출 */
+  adj?: number;
+  /** 횟수 혜택을 손으로 고친 것: n = 고친 횟수, auto = 그때 기록에서 센 횟수 */
+  uses?: Record<string, { n: number; auto: number }>;
+  /** 한도 혜택: 그 달에 받은 금액 */
+  got?: Record<string, number>;
 }
 
 /** 💵 들어온 돈 받은 사람 (보너스 · 성과급처럼 각자 받는 돈이라 '공동'은 없어요 · v3.2.123) */

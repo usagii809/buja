@@ -1,7 +1,7 @@
-// 💳 카드 실적 계산 (v3.2.185 · 2027-01-01 태형): 카드마다 이번 달 · 올해 결제한 금액 · 연회비 나가는 날
+// 💳 카드 기본 계산: 어느 카드로 얼마 결제했는지 · 연회비 나가는 날 (혜택 · 목표는 benefits.ts, 카드별 규칙은 rules.ts)
 // - 예산 · 저축 계산과는 상관없어요 (가계부 숫자는 그대로 · 카드 칸만 이 파일을 써요)
 import { isSupported, paidPrice } from "../../lib/support";
-import { dateInMonth, daysInMonth, shiftMonth, toDateStr } from "../../lib/dates";
+import { dateInMonth, daysInMonth, toDateStr } from "../../lib/dates";
 import { isGift, type PayCard, type Transaction } from "../../lib/types";
 
 type ById = Map<string, Transaction>;
@@ -23,14 +23,8 @@ export function cardPaid(t: Transaction, byId?: ById): number {
   return paidPrice(t);
 }
 
-/** 그 카드의 실적에 들어가는 기록인지 */
+/** 그 카드로 결제한 기록인지 (카드사가 실적에서 빼는 것까지 · 실적은 benefits.ts의 countsFor) */
 export const onCard = (t: Transaction, id: string, byId?: ById) => !isGift(t) && cardIdOf(t, byId) === id;
-
-export const cardTotal = (txs: Iterable<Transaction>, id: string, byId?: ById) => {
-  let sum = 0;
-  for (const t of txs) if (onCard(t, id, byId)) sum += cardPaid(t, byId);
-  return sum;
-};
 
 const startMonth = (c: Pick<PayCard, "yearlyFrom">) => Math.min(12, Math.max(1, Number(c.yearlyFrom) || 1));
 
@@ -38,27 +32,6 @@ const startMonth = (c: Pick<PayCard, "yearlyFrom">) => Math.min(12, Math.max(1, 
 export function yearStartOf(c: Pick<PayCard, "yearlyFrom">, ym: string): string {
   const m = startMonth(c), y = Number(ym.slice(0, 4));
   return `${Number(ym.slice(5)) >= m ? y : y - 1}-${String(m).padStart(2, "0")}`;
-}
-
-/** 연간 목표 옆에 붙는 기간: 올해 · 2026년 · 3월부터 */
-export function yearWord(c: Pick<PayCard, "yearlyFrom">, ym: string, todayYm: string): string {
-  const from = yearStartOf(c, ym);
-  if (startMonth(c) !== 1) return `${from.slice(0, 4) === todayYm.slice(0, 4) ? "" : `${from.slice(0, 4)}년 `}${startMonth(c)}월부터`;
-  return from.slice(0, 4) === todayYm.slice(0, 4) ? "올해" : `${from.slice(0, 4)}년`;
-}
-
-/** 연간 목표가 있는 카드들이 필요로 하는 가장 이른 달 (없으면 null) */
-export function earliestYearStart(cards: PayCard[], ym: string): string | null {
-  const list = cards.filter((c) => c.yearlyGoal > 0).map((c) => yearStartOf(c, ym)).sort();
-  return list[0] ?? null;
-}
-
-/** from 달 1일부터 ym 달 말일까지의 기록 (같은 id는 한 번 · 뒤에 온 목록이 최신) */
-export function txsBetween(from: string, ym: string, ...lists: Transaction[][]): Transaction[] {
-  const end = shiftMonth(ym, 1);
-  const m = new Map<string, Transaction>();
-  for (const l of lists) for (const t of l) m.set(t.id, t);
-  return [...m.values()].filter((t) => { const k = String(t.date || "").slice(0, 7); return k >= from && k < end; });
 }
 
 /** 화면 순서 (시안 A대로): 태형 → 경은, 같은 사람은 월 목표가 큰 카드 → 등록한 순서 (first를 주면 그 사람 카드가 먼저) */
@@ -98,10 +71,3 @@ export function dueFees(c: PayCard, today: string): { year: string; date: string
   return [y - 1, y].map((n) => ({ year: String(n), date: dateInMonth(`${n}-${String(c.feeMonth).padStart(2, "0")}`, c.feeDay) }))
     .filter((x) => x.date <= today && x.date >= since && !(c.feeYears || []).includes(x.year));
 }
-
-/** 우리가 쓰는 카드 (등록할 때 눌러서 채우기 · 혜택 규칙은 2단계에서 kind로 찾아요). 연회비는 국내용 · 해외용이 달라서 확실한 것만 */
-export const CARD_PRESETS: (Pick<PayCard, "name" | "owner" | "fee" | "monthlyGoal" | "yearlyGoal"> & { kind: string; yearlyName?: string })[] = [
-  { kind: "samsung-the1", name: "삼성 THE 1", owner: "태형", fee: 0, monthlyGoal: 300_000, yearlyGoal: 6_000_000, yearlyName: "호텔 식사권" },
-  { kind: "shinhan-discount-plan-plus", name: "신한 Discount Plan+", owner: "태형", fee: 50_000, monthlyGoal: 800_000, yearlyGoal: 0 },
-  { kind: "samsung-mileage-platinum", name: "& MILEAGE PLATINUM", owner: "경은", fee: 0, monthlyGoal: 0, yearlyGoal: 0 }
-];

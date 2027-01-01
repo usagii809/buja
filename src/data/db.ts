@@ -6,7 +6,7 @@ import {
 import { auth, db } from "../lib/firebase";
 import { asDefaultBudget, MONTH_ONLY, applyCategoryConfig, CATEGORY_MAP, DEFAULT_NO_BUDGET, isCustomKey, BUDGET_KEYS, normalizeBudget, normalizeCategory, normalizeSpender, type Budget, type CategoryConfig } from "../lib/categories";
 import { dueDateInMonth, shiftMonth, todayStr, todayYm } from "../lib/dates";
-import type { Goal, Inflow, LotteryTicket, PayCard, Profile, RecurringRule, Settlement, Transaction } from "../lib/types";
+import type { CardGift, Goal, Inflow, LotteryTicket, PayCard, Profile, RecurringRule, Settlement, Transaction } from "../lib/types";
 import { dueFees } from "../features/cards/calc";
 import { dueRecurring } from "../features/recurring/calc";
 import { hasRanks, normalizeRanks, type Ranks, type RankWho } from "../features/rank/calc";
@@ -171,11 +171,25 @@ export const deleteInflow = (id: string) => deleteDoc(refs.inflow(id));
 export const restoreInflow = ({ id, ...data }: Inflow) => setDoc(refs.inflow(id), clean(data as Record<string, unknown>));
 
 // ── 💳 카드 (실적 목표 · 연회비 · v3.2.185) ──
-export type CardInput = Omit<PayCard, "id" | "createdAt" | "feeYears">;
-export const addCard = (input: CardInput) => setDoc(doc(refs.cards()), { ...clean(input), createdAt: Date.now() });
+export type CardInput = Omit<PayCard, "id" | "createdAt" | "feeYears" | "months" | "yearAdj" | "gifts">;
+export const addCard = (input: CardInput & Pick<PayCard, "months" | "gifts">) => setDoc(doc(refs.cards()), { ...clean(input), createdAt: Date.now() });
 /** 고치기: 비운 칸(undefined)은 지워요 */
 export const updateCard = (id: string, input: CardInput) =>
   updateDoc(refs.card(id), { ...Object.fromEntries(Object.entries(input).map(([k, v]) => [k, v === undefined ? deleteField() : v])), updatedAt: Date.now() });
+const orDelete = (v: unknown) => (v === undefined ? deleteField() : v);
+/** 그 달에 손으로 적은 것 하나 (met · uses.이름 · got.이름). 그 칸만 써서 둘이 같이 고쳐도 다른 칸은 그대로 · 없애려면 undefined */
+export const setCardMonth = (id: string, ym: string, key: "met" | `uses.${string}` | `got.${string}`, value: number | { n: number; auto: number } | undefined) =>
+  updateDoc(refs.card(id), { [`months.${ym}.${key}`]: orDelete(value), updatedAt: Date.now() });
+/** 카드사 앱 금액으로 맞춘 차이: 그 달 · 1년 (from = 세기 시작하는 달). 둘 다 바뀌면 한 번에 */
+export const setCardFit = (id: string, fit: { month?: { ym: string; n: number }; year?: { from: string; n: number; ym: string } }) =>
+  updateDoc(refs.card(id), {
+    ...(fit.month ? { [`months.${fit.month.ym}.adj`]: fit.month.n } : {}),
+    ...(fit.year ? { [`yearAdj.${fit.year.from}`]: { n: fit.year.n, ym: fit.year.ym } } : {}),
+    updatedAt: Date.now()
+  });
+/** 그 해 식사권 상태 (없애려면 undefined) */
+export const setCardGift = (id: string, year: string, gift: CardGift | undefined) =>
+  updateDoc(refs.card(id), { [`gifts.${year}`]: gift ? clean(gift) : deleteField(), updatedAt: Date.now() });
 /** 카드만 지워요. 이 카드로 적은 기록은 그대로 (되돌리면 다시 이어져요) */
 export const deleteCard = (id: string) => deleteDoc(refs.card(id));
 export const restoreCard = ({ id, ...data }: PayCard) => setDoc(refs.card(id), clean(data as Record<string, unknown>));
