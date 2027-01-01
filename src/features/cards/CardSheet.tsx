@@ -1,4 +1,4 @@
-// 💳 카드 등록 · 고치기 · 지우기 (나 탭 › 카드). 아는 카드는 고르면 조건을 앱이 채워요 (rules.ts · v3.3.0). 카드 번호는 적지 않아요
+// 💳 카드 등록 · 고치기 · 지우기 (나 탭 › 카드). 아는 카드는 고르면 조건을 앱이 채워요 (rules.ts · v3.3.194). 카드 번호는 적지 않아요
 import { useState } from "react";
 import { addCard, deleteCard, restoreCard, updateCard, type CardInput } from "../../data/db";
 import { changeText, editConfirm } from "../../lib/changes";

@@ -1,4 +1,4 @@
-// ₿ 비트코인 창: 지금 금액 · 산 기록 · 업비트 금액으로 맞추기 · 등록 · 고치기 (v3.4.0)
+// ₿ 비트코인 창: 지금 금액 · 산 기록 · 업비트 금액으로 맞추기 · 등록 · 고치기 (v3.4.196)
 import { useState } from "react";
 import { createCoin, deleteCoin, updateCoin } from "../../data/db";
 import { changeText, editConfirm } from "../../lib/changes";

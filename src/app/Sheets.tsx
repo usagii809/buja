@@ -129,7 +129,7 @@ export function Sheets({ nav, user, me, now, today, ym, setYm, period, month, sh
     // (최근 기록은 실시간 목록에 없으면 지워진 것 · 오래된 기록은 이 기기에서 바꾼 것만 알 수 있어요)
     const latest = v.txs ? new Map(history.map((t) => [t.id, t])) : null;
     const nowOf = (t: Transaction) => latest!.get(t.id) ?? (shared.historyLoaded && t.date >= shared.historyStart ? null : withLocalEdit(t));
-    // 💳 카드 창의 숫자와 늘 같게 그때그때 (목록에서 환불 · 고치기를 해도 · v3.3.0)
+    // 💳 카드 창의 숫자와 늘 같게 그때그때 (목록에서 환불 · 고치기를 해도 · v3.3.194)
     const cardList = (id: string, part: "month" | "skipped" | "year") => {
       const c = v.ym === ym ? cardViews.find((x) => x.card.id === id) : undefined;
       return !c ? [] : part === "year" ? c.yearTxs : part === "skipped" ? c.skippedTxs : c.monthTxs;

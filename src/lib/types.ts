@@ -199,7 +199,7 @@ export interface PayCard {
   /** 어떤 카드인지 (features/cards/rules.ts의 CARD_RULES · 직접 적은 카드는 없음) */
   kind?: string;
   createdAt?: number;
-  /** 발급한 달 (YYYY-MM · 모르면 없음 · v3.3.0). 새 카드는 다음 달까지 실적 없이 혜택을 줘요 */
+  /** 발급한 달 (YYYY-MM · 모르면 없음 · v3.3.194). 새 카드는 다음 달까지 실적 없이 혜택을 줘요 */
   issued?: string;
   /** 횟수 혜택으로 센 결제를 손으로 고친 것: 혜택 → 결제 id(나눠 적었으면 splitId) → 추가(true) / 제외(false). 날짜를 옮겨도 그대로라 달로 안 나눠요 */
   picks?: Record<string, Record<string, boolean>>;

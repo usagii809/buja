@@ -1,7 +1,7 @@
 import asyncio, json, os, re, sys, time
 from datetime import datetime, timedelta, timezone
 from playwright.async_api import async_playwright
-# ₿ 비트코인 모으기 (v3.4.0): 등록 → 홈 금액 · 수익률 → 사는 시각이 지나면 저절로 쌓기 → 맞추기 → 멈추기 · 지우기 · 되돌리기 · 10초에 한 번
+# ₿ 비트코인 모으기 (v3.4.196): 등록 → 홈 금액 · 수익률 → 사는 시각이 지나면 저절로 쌓기 → 맞추기 → 멈추기 · 지우기 · 되돌리기 · 10초에 한 번
 # 업비트는 가짜예요 (진짜처럼 10초 안에 또 부르면 거절해요)
 URL = os.environ.get("BUJA_URL", "http://localhost:4173/")
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "out"); os.makedirs(OUT, exist_ok=True)

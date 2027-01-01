@@ -33,7 +33,7 @@ export const refs = {
   /** 🤵👰 태형 신랑감 등수 · 경은 주부 단수 (날짜별 · v3.2.134) */
   ranks: () => doc(db, `${BASE}/config/ranks`),
   categories: () => doc(db, `${BASE}/config/categories`),
-  /** ₿ 비트코인 모으기 (v3.4.0) */
+  /** ₿ 비트코인 모으기 (v3.4.196) */
   coin: () => doc(db, `${BASE}/config/coin`),
   settlements: () => collection(db, `${BASE}/settlements`),
   profiles: () => collection(db, `${BASE}/profiles`),
@@ -890,7 +890,7 @@ export async function skipSettlement(ym: string, by?: string) {
 // ── 백업 / 복원 ──
 const docsOf = (snap: { docs: { id: string; data: () => DocumentData }[] }) => snap.docs.map((d) => ({ id: d.id, ...d.data() }));
 
-/** 전체 백업 (v5): 기록 · 예산 · 설정 · 💵 들어온 돈 (v3.2.150부터) · 💳 카드 (v3.2.185부터) · ₿ 비트코인 (v3.4.0부터) */
+/** 전체 백업 (v5): 기록 · 예산 · 설정 · 💵 들어온 돈 (v3.2.150부터) · 💳 카드 (v3.2.185부터) · ₿ 비트코인 (v3.4.196부터) */
 export async function exportBackup(defaultBudget: Budget) {
   const [txSnap, monthSnap, recSnap, goalSnap, settleSnap, lotterySnap, profileSnap, bestSnap, catSnap, rankSnap, inflowSnap, cardSnap, coinSnap] = await Promise.all([
     getDocs(refs.transactions()), getDocs(refs.months()), getDocs(refs.recurring()), getDocs(refs.goals()),

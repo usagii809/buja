@@ -1,4 +1,4 @@
-// ₿ 홈: 지금 얼마가 됐는지 (v3.4.0 · 2027-01-01 태형). 누르면 비트코인 창
+// ₿ 홈: 지금 얼마가 됐는지 (v3.4.196 · 2027-01-01 태형). 누르면 비트코인 창
 import { useEffect, useState } from "react";
 import { formatKRW } from "../../lib/format";
 import { Card } from "../../ui/controls";

@@ -1,4 +1,4 @@
-// 💳 홈: 이번 달 얼마 더 쓰면 무엇이 열리는지 + 지금 남은 혜택 (v3.3.0 · 2027-01-01 태형). 누르면 카드 창
+// 💳 홈: 이번 달 얼마 더 쓰면 무엇이 열리는지 + 지금 남은 혜택 (v3.3.194 · 2027-01-01 태형). 누르면 카드 창
 import type { PeriodInfo } from "../../lib/dates";
 import { shiftMonth } from "../../lib/dates";
 import { formatKRW, formatShort } from "../../lib/format";

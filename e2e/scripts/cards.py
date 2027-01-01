@@ -1,6 +1,6 @@
 import asyncio, os, re, sys
 from playwright.async_api import async_playwright
-# 💳 카드 (v3.3.0): 나 탭 등록(카드를 고르면 조건은 앱이) · 연회비 · 고치기/지우기 확인 → 지출에 결제 카드 → 홈 목표 · 혜택 → 카드 창(횟수 · 식사권 · 맞추기 · 내역 합계)
+# 💳 카드 (v3.3.194): 나 탭 등록(카드를 고르면 조건은 앱이) · 연회비 · 고치기/지우기 확인 → 지출에 결제 카드 → 홈 목표 · 혜택 → 카드 창(횟수 · 식사권 · 맞추기 · 내역 합계)
 URL = os.environ.get("BUJA_URL", "http://localhost:4173/")
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "out"); os.makedirs(OUT, exist_ok=True)
 LAUNCH = {"args": ["--no-sandbox"], **({"executable_path": os.environ["CHROME"]} if os.environ.get("CHROME") else {})}

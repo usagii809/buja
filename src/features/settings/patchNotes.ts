@@ -19,28 +19,28 @@ export const PATCH_KIND_LABEL: Record<PatchKind, string> = { add: "추가", chan
 
 export const PATCH_NOTES: PatchNote[] = [
   {
-    version: "3.5.0", date: "2027-01-01", title: "💳 카드 한 달 흐름",
+    version: "3.5.197", date: "2027-01-01", title: "💳 카드 한 달 흐름",
     items: [
       { kind: "change", text: "카드 창에서 지난달 실적, 이번 달 할인, 이번 달 필수 실적, 내년 식사권이 한 줄로 이어져 보여요" },
       { kind: "add", text: "혜택을 누르면 어느 결제에서 할인받았는지 보고, 빠진 결제를 추가하거나 제외할 수 있어요" }
     ]
   },
   {
-    version: "3.4.0", date: "2027-01-01", title: "₿ 비트코인 모으기",
+    version: "3.4.196", date: "2027-01-01", title: "₿ 비트코인 모으기",
     items: [
       { kind: "add", text: "나 › 비트코인 모으기에 등록하면 홈에서 지금 금액 · 모은 돈 · 평균 매수가 · 수익률이 실시간으로 보여요" },
       { kind: "add", text: "매일 사는 시각이 지나면 그때 시세로 저절로 쌓이고, 업비트 금액으로 맞출 수 있어요" }
     ]
   },
   {
-    version: "3.3.1", date: "2027-01-01",
+    version: "3.3.195", date: "2027-01-01",
     items: [
       { kind: "add", text: "카드를 골라 지출을 적으면 받은 혜택이 저절로 등록되고, 어떤 혜택인지 알림에 나와요" },
       { kind: "change", text: "지난달 실적을 고르면 질문은 사라지고 결과만 보여요" }
     ]
   },
   {
-    version: "3.3.0", date: "2027-01-01", title: "💳 카드 혜택",
+    version: "3.3.194", date: "2027-01-01", title: "💳 카드 혜택",
     items: [
       { kind: "change", text: "홈 카드 칸에 이번 달 얼마 더 쓰면 무엇이 열리는지, 지금 남은 혜택과 식사권 상태가 보여요" },
       { kind: "add", text: "카드를 누르면 남은 횟수 · 받은 할인 · 식사권 · 1년 실적을 보고, 카드사 앱 금액으로 맞출 수 있어요" },

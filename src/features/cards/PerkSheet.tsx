@@ -1,4 +1,4 @@
-// 💳 혜택 하나 (카드 창에서 누르면 · v3.5.0): 어느 결제에서 받았는지 · 빠진 결제 추가 · 식사권 신청
+// 💳 혜택 하나 (카드 창에서 누르면 · v3.5.197): 어느 결제에서 받았는지 · 빠진 결제 추가 · 식사권 신청
 import { useState, type ReactNode } from "react";
 import { setCardGift, setCardMonth, setCardPick } from "../../data/db";
 import { formatKRW, formatShort } from "../../lib/format";
