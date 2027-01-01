@@ -19,6 +19,13 @@ export const PATCH_KIND_LABEL: Record<PatchKind, string> = { add: "추가", chan
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.5.0", date: "2027-01-01", title: "💳 카드 한 달 흐름",
+    items: [
+      { kind: "change", text: "카드 창에서 지난달 실적, 이번 달 할인, 이번 달 필수 실적, 내년 식사권이 한 줄로 이어져 보여요" },
+      { kind: "add", text: "혜택을 누르면 어느 결제에서 할인받았는지 보고, 빠진 결제를 추가하거나 제외할 수 있어요" }
+    ]
+  },
+  {
     version: "3.4.0", date: "2027-01-01", title: "₿ 비트코인 모으기",
     items: [
       { kind: "add", text: "나 › 비트코인 모으기에 등록하면 홈에서 지금 금액 · 모은 돈 · 평균 매수가 · 수익률이 실시간으로 보여요" },

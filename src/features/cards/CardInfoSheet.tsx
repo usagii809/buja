@@ -1,214 +1,179 @@
-// 💳 카드 창 (홈 카드 칸을 누르면 · v3.3.0): 이번 달 쓸 금액 · 남은 혜택 · 식사권 · 1년 실적 · 카드사 앱 금액으로 맞추기
+// 💳 카드 창 (홈 카드 칸을 누르면): 지난달 실적 → 이번 달 할인 → 이번 달 필수 실적 → 내년 식사권이 한 줄로 이어져요 (v3.5.0 · 시안 A · 2027-01-01 태형)
+// - 문구는 명사형으로 ("할인 이어 받기" 말고 "1월 필수 실적" · 태형)
+// - 혜택 하나를 누르면 PerkSheet (어느 결제에서 받았는지)
 import { useState, type ReactNode } from "react";
-import { setCardFit, setCardGift, setCardMonth } from "../../data/db";
-import { editConfirm } from "../../lib/changes";
+import { setCardFit, setCardMonth } from "../../data/db";
 import { shiftMonth } from "../../lib/dates";
 import { formatKRW, formatShort } from "../../lib/format";
-import { offlineBlocked } from "../../lib/online";
-import type { CardGift, GiftState } from "../../lib/types";
-import { MoneyInput, ProgressBar } from "../../ui/controls";
-import { useFeedback } from "../../ui/feedback";
 import { HelpButton, HelpNote, useHelp } from "../../ui/Help";
-import { useRevealOnMount } from "../../ui/reveal";
-import { Sheet, useOnce } from "../../ui/Sheet";
-import { GIFT_LABEL, giftRows, giftUntil, monthShare, perkOpen, type CardView, type PerkView } from "./benefits";
-import { dayText, man, StepBars } from "./CardsCard";
+import { Sheet } from "../../ui/Sheet";
+import { discountOpen, GIFT_LABEL, giftRows, giftUntil, leftOff, perkOpen, type CardView, type PerkView } from "./benefits";
+import { chip, md, MoneyEdit, useCardWrite } from "./cardUi";
+import { dayText, man } from "./CardsCard";
 import { RULES_CHECKED } from "./rules";
 
+const num = (v: unknown) => Number(v) || 0;
 const signed = (n: number) => `${n > 0 ? "+" : "-"}${formatKRW(Math.abs(n))}`;
-const chip = (on: boolean) => `px-3 py-1.5 rounded-full text-sm font-bold transition active:scale-95 ${on ? "bg-toss-blue text-white" : "bg-white text-toss-sub"}`;
+const TONE = {
+  done: "bg-toss-green text-white", now: "bg-toss-blue text-white", must: "bg-toss-card border-2 border-toss-amber text-toss-text",
+  ask: "bg-toss-amber text-white", next: "bg-toss-card border-2 border-toss-border text-toss-sub"
+};
 
-/** 금액 하나 적고 저장 (눌렀을 때만 나와요) */
-function MoneyEdit({ id, label, start, onSave, onClose }: { id: string; label: string; start: number; onSave: (n: number) => Promise<boolean>; onClose: () => void }) {
-  const box = useRevealOnMount();
-  const [value, setValue] = useState(Math.max(0, start));
-  const save = useOnce(async () => { if (await onSave(value)) onClose(); });
-  return (
-    <div ref={box} className="money-edit mt-2">
-      <label htmlFor={id} className="block text-xs font-medium text-toss-sub mb-1">{label}</label>
-      <div className="flex gap-2">
-        <div className="relative flex-1 min-w-0">
-          <MoneyInput id={id} value={value} onChange={setValue} placeholder="0" className="w-full bg-white text-toss-text text-base font-bold num rounded-xl pl-3.5 pr-9 py-2.5 outline-none focus:ring-2 focus:ring-toss-blue" />
-          <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-sm font-bold text-toss-sub">원</span>
-        </div>
-        <button type="button" onClick={() => save()} className="shrink-0 px-4 rounded-xl bg-toss-blue text-white text-sm font-bold">저장</button>
+/** 흐름의 한 칸: 왼쪽 동그라미 + 아래로 이어지는 줄 */
+const Node = ({ name, mark, tone, title, right, last, children }: { name: string; mark: string; tone: keyof typeof TONE; title: string; right?: ReactNode; last?: boolean; children?: ReactNode }) => (
+  <li className={`flow-${name} flex gap-3`}>
+    <span className="flex flex-col items-center shrink-0" aria-hidden="true">
+      <span className={`flex items-center justify-center w-7 h-7 rounded-full text-xs font-bold ${TONE[tone]}`}>{mark}</span>
+      {!last && <span className={`flex-1 w-0.5 ${tone === "done" ? "bg-toss-green" : "bg-toss-border"}`} />}
+    </span>
+    <div className={`flex-1 min-w-0 ${last ? "" : "pb-6"}`}>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-2 min-h-7">
+        <h4 className="text-base font-bold text-toss-text leading-7">{title}</h4>
+        {right && <span className="text-sm text-toss-sub num whitespace-nowrap">{right}</span>}
       </div>
+      {children}
     </div>
-  );
-}
-
-const Box = ({ title, right, children, className = "" }: { title: string; right?: ReactNode; children: ReactNode; className?: string }) => (
-  <section className={`p-4 rounded-2xl bg-toss-bg ${className}`}>
-    <div className="flex items-center justify-between gap-2 mb-2"><h4 className="text-sm font-bold text-toss-text">{title}</h4>{right}</div>
-    {children}
-  </section>
+  </li>
+);
+const Bar = ({ pct, done }: { pct: number; done: boolean }) => (
+  <span className="relative block mt-2 h-2.5 rounded-full bg-toss-border overflow-hidden">
+    <span className={`progress-fill absolute inset-y-0 left-0 rounded-full ${done ? "bg-toss-green" : "bg-toss-blue"}`} style={{ width: `${Math.min(100, Math.max(0, pct))}%` }} />
+  </span>
 );
 
-export function CardInfoSheet({ v, today, past, onOpenList, onEdit, onClose }: {
+export function CardInfoSheet({ v, today, past, onOpenList, onOpenPerk, onEdit, onClose }: {
   v: CardView; today: string; past: boolean;
   onOpenList: (title: string, subtitle: string, part: "month" | "skipped" | "year") => void;
+  /** 혜택 하나 크게 (perk · limit 이름 또는 "gift") */
+  onOpenPerk: (key: string) => void;
   /** 카드 등록 창으로 */
   onEdit: () => void;
   onClose: () => void;
 }) {
-  const { toast, confirm } = useFeedback();
+  const { write, change } = useCardWrite();
   const [help, toggleHelp] = useHelp();
-  const [edit, setEdit] = useState<string | null>(null);
+  const [edit, setEdit] = useState<"month" | "year" | null>(null);
   /** 지난달 실적을 이미 알면 질문을 접어 둬요 */
   const [asking, setAsking] = useState(false);
-  const c = v.card, r = v.rules, m = `${Number(v.ym.slice(5))}월`, prevYm = shiftMonth(v.ym, -1), prev = `${Number(prevYm.slice(5))}월`;
-  const thisYear = today.slice(0, 4), yearName = v.ym.slice(0, 4) === thisYear ? "올해" : `${v.ym.slice(0, 4)}년`, lastYear = String(Number(thisYear) - 1);
+  const c = v.card, r = v.rules, m = `${Number(v.ym.slice(5))}월`, next = `${Number(shiftMonth(v.ym, 1).slice(5))}월`, prevYm = shiftMonth(v.ym, -1), prev = `${Number(prevYm.slice(5))}월`;
+  const thisYear = today.slice(0, 4), yearName = v.ym.slice(0, 4) === thisYear ? "올해" : `${v.ym.slice(0, 4)}년`;
 
-  const write = useOnce(async (fn: () => Promise<unknown>) => {
-    if (offlineBlocked()) return;
-    try { await fn(); } catch (err) { console.error("카드 혜택 저장 오류:", err); toast("저장하지 못했어요. 다시 시도해 주세요"); }
-  });
-  /** 숫자 고치기: 물어보고 저장 (안 바뀌면 그냥 닫기) */
-  const change = async (label: string, before: number, after: number, fn: () => Promise<unknown>) => {
-    if (before === after) return true;
-    if (offlineBlocked() || !(await confirm(editConfirm(`${label} ${formatKRW(before)} → ${formatKRW(after)}`)))) return false;
-    try { await fn(); toast("저장했어요"); return true; } catch (err) { console.error("카드 금액 저장 오류:", err); toast("저장하지 못했어요. 다시 시도해 주세요"); return false; }
-  };
-  const row = (label: string, onClick: () => void, value = "", cls = "") => (
-    <button type="button" onClick={onClick} className={`${cls} w-full flex items-center justify-between gap-2 py-2 text-sm text-left active:opacity-70`}>
-      <span className="text-toss-sub">{label}</span><span className="num font-semibold text-toss-text">{value} <b className="text-toss-blue">›</b></span>
+  const small = (text: ReactNode, onClick: () => void, extra: Record<string, unknown> = {}, cls = "") => (
+    <button type="button" onClick={onClick} {...extra} className={`${cls} px-3 py-2 rounded-xl bg-toss-bg text-xs font-semibold text-toss-sub num active:scale-95 transition`}>{text}</button>
+  );
+  const fitBtn = (key: "month" | "year") => small("카드사 앱 금액 반영", () => setEdit(edit === key ? null : key), { "aria-expanded": edit === key, "data-fit": key });
+
+  // 혜택 한 줄: 누르면 어느 결제에서 받았는지
+  const benefit = (key: string, icon: string, label: string, sub: string, right: string, state: "on" | "off" | "used", got = false, attr: Record<string, string> = {}) => (
+    <button key={key} type="button" {...attr} onClick={() => onOpenPerk(key)} className={`benefit-row w-full flex items-center gap-3 py-3 text-left border-b border-toss-border last:border-0 active:opacity-70 ${state === "off" ? "opacity-50" : ""}`}>
+      <span className="text-xl shrink-0" aria-hidden="true">{icon}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm font-semibold text-toss-text">{label}</span>
+        <span className={`block text-xs num ${got ? "font-semibold text-toss-green" : "text-toss-sub"}`}>{sub}</span>
+      </span>
+      <span className={`shrink-0 text-sm font-semibold num ${state === "used" ? "text-toss-green" : "text-toss-text"}`}>{right} <b className="text-toss-blue">›</b></span>
     </button>
   );
-  const fitBtn = (key: string) => (
-    <button type="button" onClick={() => setEdit(edit === key ? null : key)} aria-expanded={edit === key} data-fit={key}
-      className="w-full mt-1 py-2 rounded-xl bg-white text-sm font-semibold text-toss-sub active:scale-[0.99]">카드사 앱 금액으로 맞추기</button>
-  );
-
   const perkRow = (p: PerkView) => {
-    const { perk } = p, open = perkOpen(v, perk);
-    const set = (d: number) => write(() => setCardMonth(c.id, v.ym, `uses.${perk.key}`, p.usedMonth + d === p.auto ? undefined : { n: p.usedMonth + d, auto: p.auto }));
-    const used = perk.month ? p.usedMonth : p.usedYear, total = perk.month ?? perk.year ?? 0;
-    return (
-      <div key={perk.key} data-perk={perk.key} className={`perk-row flex items-center gap-2 py-2 ${open === false ? "opacity-50" : ""}`}>
-        <span className="text-lg shrink-0" aria-hidden="true">{perk.icon}</span>
-        <span className="min-w-0 flex-1">
-          <span className="block text-sm font-semibold text-toss-text">{perk.label}{perk.unsure && <span className="ml-1 text-[11px] font-semibold text-toss-amber whitespace-nowrap">확인 필요</span>}</span>
-          <span className="block text-xs text-toss-sub num">{perk.info}</span>
-          <span className="perk-count block text-xs text-toss-sub num">{perk.month ? (past ? m : "이번 달") : yearName} <b className="text-toss-text">{used}</b> / {total}번{perk.month && perk.year ? ` · ${yearName} ${p.usedYear} / ${perk.year}번` : ""}</span>
-        </span>
-        <button type="button" aria-label={`${perk.label} 한 번 빼기`} disabled={p.usedMonth <= 0} onClick={() => set(-1)} className="w-9 h-9 shrink-0 rounded-full bg-white text-lg font-bold text-toss-sub disabled:opacity-40 active:scale-95">−</button>
-        <button type="button" aria-label={`${perk.label} 한 번 썼어요`} disabled={p.left <= 0 || open === false} onClick={() => set(1)} className="w-9 h-9 shrink-0 rounded-full bg-toss-blue text-lg font-bold text-white disabled:opacity-40 active:scale-95">+</button>
-      </div>
-    );
+    const { perk } = p, open = perkOpen(v, perk), used = perk.month ? p.usedMonth : p.usedYear, got = used > 0 && open !== null;
+    const sub = !got ? perk.info : p.pays.length === used ? `${p.pays.map((x) => md(x.date)).join(" · ")} 결제${perk.off ? ` ${formatKRW(used * perk.off)} 할인` : ""}` : `${used}번 사용`;
+    return benefit(perk.key, perk.icon, perk.label, sub, open === false ? "없음" : open === null ? "확인 필요" : p.left ? `${p.left}번 남음` : "모두 사용 ✓", open === false ? "off" : p.left ? "on" : "used", got, { "data-perk": perk.key });
   };
+  const monthly = v.perks.filter((p) => p.perk.month), yearly = v.perks.filter((p) => !p.perk.month);
+  const gifts = r?.gift && !past ? giftRows(c, today) : [];
 
-  const tierChoices: [string, number][] = !r ? [] : r.limits.length
-    ? [[`${man(r.tiers[0])} 미만`, 0], ...r.tiers.map((x): [string, number] => [`${man(x)}~`, x])]
-    : [["네", r.tiers[0]], ["아니요", 0]];
-  const met = c.months?.[prevYm]?.met;
-  const y = v.year, yFrom = y ? Number(y.from.slice(5)) : 1;
-  const share = y && y.spent !== null ? monthShare(c.yearlyGoal, y.spent - v.spent, y.monthsLeft) : 0;
+  const tiers: [string, number][] = !r ? [] : r.limits.length ? [["미달", 0], ...r.tiers.map((x): [string, number] => [`${man(x)}`, x])] : [[`${formatShort(r.tiers[0])} 달성`, r.tiers[0]], ["미달", 0]];
+  const known = v.fresh || (v.reached !== null && !asking);
+  const goals = v.steps.filter((s) => s.key !== "year"), goal = goals[goals.length - 1], yearStep = v.steps.find((s) => s.key === "year");
+  const opened = discountOpen(v);
+  const free = !goal && num(c.monthlyGoal) > 0;
+  const y = v.year, yFrom = y ? Number(y.from.slice(5)) : 1, leftWon = leftOff(v);
 
   return (
     <Sheet title={c.name} subtitle={`${c.owner} · ${m}`} onClose={onClose}>
-      <div className="space-y-3">
-        <Box title={`${m}에 쓴 금액`} className="info-month" right={<b className="text-base text-toss-text num">{formatKRW(v.spent)}</b>}>
-          <StepBars v={v} past={past} />
-          <div className="mt-2 border-t border-toss-border pt-1">
-            {row(`${m} 내역`, () => onOpenList(c.name, m, "month"), `${v.monthTxs.length}건`, "open-month")}
-            {v.adj !== 0 && <p className="text-xs text-toss-sub num pb-1">적은 지출 {formatKRW(v.spent - v.adj)} · 맞춘 차이 {signed(v.adj)}</p>}
-            {v.skippedTxs.length > 0 && row("실적에서 빠진 결제", () => onOpenList("실적에서 빠진 결제", m, "skipped"), `${v.skippedTxs.length}건`, "open-skipped")}
-            {fitBtn("month")}
-            {edit === "month" && <MoneyEdit id="cardFitMonth" label={`카드사 앱에 나온 ${m} 이용금액`} start={v.spent} onClose={() => setEdit(null)}
-              onSave={(n) => change(`${m}에 쓴 금액`, v.spent, n, () => {
+      <div className="space-y-6">
+        <ol className="card-flow">
+          {r && (
+            <Node name="prev" mark={known ? (opened ? "✓" : "–") : "?"} tone={known ? (opened ? "done" : "next") : "ask"}
+              title={v.fresh ? "새 카드" : !known ? `${prev} 실적 확인` : opened ? `${prev} 실적 달성` : `${prev} 실적 미달`}
+              right={v.fresh ? `${Number(shiftMonth(c.issued!, 1).slice(5))}월까지 실적 면제` : known ? <>{v.reached ? formatShort(v.reached) : ""}<button type="button" onClick={() => setAsking(true)} className="ask-again ml-1 px-2 py-1 text-xs font-semibold text-toss-sub underline underline-offset-2">변경</button></> : v.prevSpent > 0 ? `기록 ${formatKRW(v.prevSpent)}` : undefined}>
+              {!known && (
+                <div className="flex flex-wrap gap-1.5 mt-2">
+                  {tiers.map(([label, n]) => (
+                    <button key={n} type="button" aria-pressed={v.reached === n} data-met={n} className={chip(v.reached === n)}
+                      onClick={() => { setAsking(false); if (v.reached !== n) write(() => setCardMonth(c.id, prevYm, "met", n)); }}>{label}</button>
+                  ))}
+                </div>
+              )}
+            </Node>
+          )}
+
+          {r && (v.limits.length > 0 || monthly.length > 0) && (
+            <Node name="benefits" mark={opened ? "%" : "–"} tone={opened ? "now" : "next"} title={`${m} 할인`}
+              right={past || !opened ? undefined : leftWon > 0 ? <><b className="text-toss-blue">{formatKRW(leftWon)}</b> 남음</> : undefined}>
+              <div className="mt-2 px-4 rounded-2xl bg-toss-bg">
+                {v.limits.map(({ group: g, limit, got, hand }) => benefit(g.key, g.icon, g.label, got ? `${hand ? "" : "예상 "}${formatKRW(got)} 할인` : limit ? `월 한도 ${formatKRW(limit)}` : `${prev} 실적 ${formatShort(g.by[0][0])} 이상`,
+                  !limit ? "없음" : got >= limit ? "모두 사용 ✓" : `${formatKRW(limit - got)} 남음`, !limit ? "off" : got >= limit ? "used" : "on", got > 0, { "data-limit": g.key }))}
+                {monthly.map(perkRow)}
+              </div>
+            </Node>
+          )}
+
+          <Node name="month" last={!y} mark={goal?.done || free ? "✓" : goal ? "!" : "₩"} tone={goal?.done || free ? "done" : goal ? "must" : "next"}
+            title={!goal ? `${m} 사용 금액` : r ? `${m} 필수 실적` : `${m} 목표 실적`}
+            right={!goal ? free ? "실적 면제" : <b className="text-toss-text">{formatKRW(v.spent)}</b> : goal.done ? <b className="text-toss-green">달성 ✓</b> : <><b className={past ? "text-toss-sub" : "text-toss-blue"}>{formatKRW(goal.left)}</b> {past ? "부족" : "남음"}</>}>
+            {goal && (
+              <>
+                <Bar pct={(v.spent / goal.need) * 100} done={goal.done} />
+                <div className="flex flex-wrap justify-between gap-x-2 mt-1.5 text-xs text-toss-sub num"><span>{formatKRW(v.spent)} / {formatShort(goal.need)}</span>{r && goals.length === 1 && <span>달성 시 {r.limits.length ? goal.label : `${next} 할인`}</span>}</div>
+                {goals.length > 1 && goals.map((s) => <div key={s.key} className="flex flex-wrap justify-between gap-x-2 mt-1 text-xs text-toss-sub num"><span>{formatShort(s.need)} 달성 시 {s.label}</span><span>{formatKRW(s.left)} 남음</span></div>)}
+              </>
+            )}
+            {!goal && free && <p className="mt-1 text-sm font-bold text-toss-text num">{formatKRW(v.spent)}</p>}
+            {v.adj !== 0 && <p className="mt-1 text-xs text-toss-sub num">기록 {formatKRW(v.spent - v.adj)} · 반영한 차이 {signed(v.adj)}</p>}
+            <div className="flex flex-wrap gap-1.5 mt-2.5">
+              {small(<>{m} 결제 {v.monthTxs.length}건 <b className="text-toss-blue">›</b></>, () => onOpenList(c.name, m, "month"), {}, "open-month")}
+              {v.skippedTxs.length > 0 && small(<>실적 제외 {v.skippedTxs.length}건 <b className="text-toss-blue">›</b></>, () => onOpenList("실적 제외 결제", m, "skipped"), {}, "open-skipped")}
+              {fitBtn("month")}
+            </div>
+            {edit === "month" && <MoneyEdit id="cardFitMonth" label={`카드사 앱의 ${m} 이용금액`} start={v.spent} onClose={() => setEdit(null)}
+              onSave={(n) => change(`${m} 이용금액`, v.spent, n, () => {
                 const adj = n - (v.spent - v.adj);
                 // 이 달에 1년 실적도 맞췄으면 거기엔 이미 들어 있으니까 그만큼 빼서, 맞춰 둔 1년 금액은 그대로
                 return setCardFit(c.id, { month: { ym: v.ym, n: adj }, ...(y && y.fitYm === v.ym ? { year: { from: y.from, n: y.adj - (adj - v.adj), ym: v.ym } } : {}) });
               })} />}
-          </div>
-        </Box>
+          </Node>
 
-        {r && (
-          <Box title={`${m} 혜택`} className="info-perks">
-            {!v.fresh && v.reached !== null && !asking ? (
-              <div className="prev-known mb-1 flex items-center justify-between gap-2 text-sm">
-                <span className={v.reached ? "font-semibold text-toss-green" : "text-toss-sub"}>{v.reached ? `${prev}에 ${formatShort(v.reached)} 이상 썼어요 ✓` : `${prev}에 ${formatShort(r.tiers[0])}을 못 채워서 할인이 없어요`}</span>
-                <button type="button" onClick={() => setAsking(true)} className="ask-again shrink-0 px-2 py-1 text-xs font-semibold text-toss-sub">바꾸기</button>
-              </div>
-            ) : v.fresh ? <p className="text-xs text-toss-sub mb-1">새 카드라 {Number(shiftMonth(c.issued!, 1).slice(5))}월까지는 실적 없이 받아요</p> : (
-              <div className="ask-prev mb-1">
-                <p className="text-sm text-toss-text mb-1.5">{r.limits.length ? `${prev} 실적` : `${prev}에 ${formatShort(r.tiers[0])} 이상 썼나요?`}{v.prevSpent > 0 && <span className="ml-1 text-xs text-toss-sub num">적은 지출 {formatKRW(v.prevSpent)}</span>}</p>
-                <div className="flex flex-wrap gap-1.5">
-                  {tierChoices.map(([label, n]) => {
-                    const on = v.reached === n;
-                    return <button key={n} type="button" aria-pressed={on} data-met={n} className={chip(on)}
-                      onClick={() => { setAsking(false); if (met !== n) write(() => setCardMonth(c.id, prevYm, "met", n)); }}>{label}</button>;
-                  })}
-                </div>
-              </div>
-            )}
-            {v.limits.map(({ group: g, limit, got, auto, hand }) => (
-              <div key={g.key} data-limit={g.key} className="limit-row py-2">
-                <button type="button" disabled={!limit} onClick={() => setEdit(edit === g.key ? null : g.key)} aria-expanded={edit === g.key} className="w-full text-left active:opacity-70">
-                  <span className="flex items-baseline justify-between gap-2 text-sm"><span className="font-semibold text-toss-text">{g.icon} {g.label}</span>
-                    <span className="num text-toss-sub whitespace-nowrap">{!hand && got > 0 && "예상 "}<b className="text-toss-text">{formatKRW(got)}</b> / {limit ? formatKRW(limit) : "없음"}</span></span>
-                  {limit > 0 && <span className="block mt-1.5"><ProgressBar pct={(got / limit) * 100} barClass={got >= limit ? "bg-toss-green" : "bg-toss-blue"} track="bg-white" className="h-1.5" /></span>}
-                </button>
-                {edit === g.key && (
-                  <>
-                    <MoneyEdit id={`got_${g.key}`} label={`${m}에 받은 할인 금액`} start={got} onClose={() => setEdit(null)}
-                      onSave={(n) => change(`${g.label} 받은 금액`, got, n, () => setCardMonth(c.id, v.ym, `got.${g.key}`, n === auto ? undefined : { n, auto }))} />
-                    <ul className="mt-2 space-y-1 text-xs text-toss-sub leading-relaxed">{g.where.map((w) => <li key={w}>{w}</li>)}</ul>
-                  </>
-                )}
-              </div>
-            ))}
-            {v.perks.map(perkRow)}
-          </Box>
-        )}
-
-        {r?.gift && !past && giftRows(c, today).map((g) => {
-          const old = g.year !== thisYear;
-          const save = (gift: CardGift | undefined) => write(() => setCardGift(c.id, g.year, gift));
-          const pick = (st: GiftState) => save(st === "before" || st === "none" ? { state: st } : { state: st, at: g.at ?? today, usedAt: st === "used" ? today : undefined });
-          const min = `${g.year}-01-01`, max = old ? `${g.year}-12-31` : today;
-          return (
-            <Box key={g.year} title={`${r.gift!.icon} ${old ? "작년에 신청한" : "올해"} ${r.gift!.label}`} className="info-gift">
-              <div className="flex flex-wrap gap-1.5">
-                {(old ? (["asked", "used"] as GiftState[]) : (Object.keys(GIFT_LABEL) as GiftState[])).map((st) => (
-                  <button key={st} type="button" data-gift={st} aria-pressed={g.state === st} className={chip(g.state === st)} onClick={() => { if (g.state !== st) pick(st); }}>{GIFT_LABEL[st]}</button>
-                ))}
-                {old && <button type="button" data-gift="delete" className={chip(false)} onClick={async () => { if (await confirm({ title: "작년 식사권을 지울까요?", message: `신청한 날 ${dayText(g.at!)}`, okText: "지우기" })) save(undefined); }}>지우기</button>}
-              </div>
-              {g.state === "asked" && g.at && (
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm">
-                  <label className="flex items-center gap-2 whitespace-nowrap text-toss-sub">신청한 날
-                    <input type="date" aria-label="식사권 신청한 날" value={g.at} min={min} max={max} onChange={(e) => { const at = e.target.value; if (at >= min && at <= max) save({ state: "asked", at }); }}
-                      className="bg-white text-toss-text text-base rounded-xl px-2 py-1.5 outline-none" /></label>
-                  <span className="gift-until whitespace-nowrap font-semibold text-toss-text num">{dayText(giftUntil(g.at))}까지</span>
-                </div>
-              )}
-              {g.state === "before" && <p className="mt-2 text-xs text-toss-sub">작년에 {formatShort(c.yearlyGoal || r.yearlyGoal)} 이상 썼으면 신청할 수 있어요 (발급 첫해는 50만원)</p>}
-              {!old && !c.gifts?.[lastYear] && (
-                <button type="button" data-gift="last" onClick={() => write(() => setCardGift(c.id, lastYear, { state: "asked", at: `${lastYear}-12-31` }))}
-                  className="w-full mt-2 py-2 rounded-xl bg-white text-sm font-semibold text-toss-sub active:scale-[0.99]">작년에 신청하고 아직 안 썼어요</button>
-              )}
-            </Box>
-          );
-        })}
-
-        {y && (
-          <Box title={r?.gift ? `${y.name} 실적` : y.name} className="info-year"
-            right={<span className="text-sm text-toss-sub num"><b className="text-toss-text">{y.spent === null ? "…" : formatKRW(y.spent)}</b> / {man(c.yearlyGoal)}</span>}>
-            {y.spent !== null && (
-              <>
-                <ProgressBar pct={(y.spent / c.yearlyGoal) * 100} barClass={y.left ? "bg-toss-blue" : "bg-toss-green"} track="bg-white" />
-                <p className="year-left mt-2 text-sm num">{y.left ? <><b className="text-toss-text">{formatKRW(y.left)}</b> 남음{!past && share > 0 && <span className="text-toss-sub"> · {y.monthsLeft > 1 ? `${y.monthsLeft}달 동안 한 달 ${formatShort(share)}씩` : "이번 달까지"}</span>}</> : <b className="text-toss-green">채움 ✓</b>}</p>
-                <p className="mt-1 text-xs text-toss-sub">{yFrom === 1 ? "1~12월" : `${yFrom}월부터 1년`}로 세고 있어요{r?.gift && <span className="ml-1 font-semibold text-toss-amber">확인 필요</span>}</p>
-                <div className="mt-2 border-t border-toss-border pt-1">
-                  {row("1년 내역", () => onOpenList(c.name, `${Number(y.from.slice(0, 4))}년 ${yFrom}월부터`, "year"), `${v.yearTxs.length}건`, "open-year")}
-                  {fitBtn("year")}
-                  {edit === "year" && <MoneyEdit id="cardFitYear" label={`카드사 앱에 나온 ${yFrom}월부터 이용금액`} start={y.spent} onClose={() => setEdit(null)}
+          {y && (
+            <Node name="year" last mark={r?.gift?.icon ?? "1년"} tone={y.spent !== null && !y.left ? "done" : "next"} title={r?.gift ? `${y.name} 실적` : y.name}
+              right={y.spent === null ? "…" : !y.left ? <b className="text-toss-green">달성 ✓</b> : past ? yearStep?.done ? <b className="text-toss-green">{m} 달성 ✓</b> : <>{m} <b>{formatKRW(yearStep?.left ?? y.left)}</b> 부족</> : yearStep?.done ? <b className="text-toss-green">이번 달 달성 ✓</b> : <>이번 달 <b className="text-toss-blue">{formatKRW(yearStep?.left ?? y.left)}</b> 남음</>}>
+              {y.spent !== null && (
+                <>
+                  <Bar pct={(y.spent / c.yearlyGoal) * 100} done={!y.left} />
+                  <div className="flex flex-wrap justify-between gap-x-2 mt-1.5 text-xs text-toss-sub num">
+                    <span>{formatKRW(y.spent)} / {formatShort(c.yearlyGoal)}</span>
+                    <span>{yFrom === 1 ? "1~12월" : `${yFrom}월부터 1년`} 기준{r?.gift && <b className="ml-1 font-semibold text-toss-amber">확인 필요</b>}</span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5 mt-2.5">
+                    {small(<>1년 결제 {v.yearTxs.length}건 <b className="text-toss-blue">›</b></>, () => onOpenList(c.name, `${Number(y.from.slice(0, 4))}년 ${yFrom}월부터`, "year"), {}, "open-year")}
+                    {fitBtn("year")}
+                  </div>
+                  {edit === "year" && <MoneyEdit id="cardFitYear" label={`카드사 앱의 ${yFrom}월부터 이용금액`} start={y.spent} onClose={() => setEdit(null)}
                     onSave={(n) => change("1년 실적", y.spent!, n, () => setCardFit(c.id, { year: { from: y.from, n: n - (y.spent! - y.adj), ym: v.ym } }))} />}
-                </div>
-              </>
-            )}
-          </Box>
+                </>
+              )}
+            </Node>
+          )}
+        </ol>
+
+        {(gifts.length > 0 || yearly.length > 0) && (
+          <section className="year-benefits">
+            <h4 className="text-base font-bold text-toss-text">{yearName} 혜택</h4>
+            <div className="mt-2 px-4 rounded-2xl bg-toss-bg">
+              {gifts.map((g) => benefit(`gift${g.year}`, r!.gift!.icon, `${g.year === thisYear ? "올해" : "작년에 신청한"} ${r!.gift!.label}`, g.state === "asked" && g.at ? `${dayText(giftUntil(g.at))}까지` : "1년에 1번", GIFT_LABEL[g.state], g.state === "none" ? "off" : g.state === "used" ? "used" : "on", false, { "data-gift-row": g.year }))}
+              {yearly.map(perkRow)}
+            </div>
+          </section>
         )}
 
         {r && !past && (v.received > 0 || c.fee > 0) && (
@@ -219,18 +184,18 @@ export function CardInfoSheet({ v, today, past, onOpenList, onEdit, onClose }: {
 
         {r && (
           <div className="px-1">
-            <div className="flex items-center justify-between"><span className="text-xs text-toss-sub">혜택 확인한 날 {RULES_CHECKED.replaceAll("-", ".")}</span><HelpButton open={help} onClick={toggleHelp} label="카드 혜택 설명 보기" /></div>
+            <div className="flex items-center justify-between"><span className="text-xs text-toss-sub">혜택 확인일 {RULES_CHECKED.replaceAll("-", ".")}</span><HelpButton open={help} onClick={toggleHelp} label="카드 혜택 설명 보기" /></div>
             {help && (
               <HelpNote onClose={toggleHelp} className="mt-2">
                 {r.notes.map((n) => <p key={n}>{n}</p>)}
-                {r.gift && <p>식사권은 1년에 한 번이고, 기간 안에 신청하지 않으면 사라져요. 받은 혜택에는 {man(r.gift.value)}원으로 넣어요</p>}
-                <p className="pt-1 font-bold text-toss-text">카드사에 확인할 것</p>
+                {r.gift && <p>식사권은 1년에 1번 · 기간 안에 신청하지 않으면 소멸 · 받은 혜택에는 {formatShort(r.gift.value)}으로 계산</p>}
+                <p className="pt-1 font-bold text-toss-text">카드사 확인 필요</p>
                 {r.checks.map((n) => <p key={n}>{n}</p>)}
               </HelpNote>
             )}
           </div>
         )}
-        <button type="button" onClick={onEdit} className="w-full py-3 rounded-xl bg-toss-bg text-sm font-bold text-toss-sub active:scale-[0.99]">카드 정보 고치기</button>
+        <button type="button" onClick={onEdit} className="w-full py-3 rounded-xl bg-toss-bg text-sm font-bold text-toss-sub active:scale-[0.99]">카드 정보 수정</button>
       </div>
     </Sheet>
   );

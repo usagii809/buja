@@ -5,9 +5,9 @@
 import { toDateStr } from "../../lib/dates";
 
 /** 결제 한 번 (나눠 적은 기록은 합쳐서 · 환불은 뺀 금액) */
-export interface Pay { date: string; createdAt: number; memo: string; category: string; paid: number; auto: boolean }
+export interface Pay { id: string; items: string; date: string; createdAt: number; memo: string; category: string; paid: number; auto: boolean }
 type Group = "time" | "daily" | "auto" | "movie";
-interface Hit { group: Group; area: string; rate: number; cap: number; perMonth?: number; perDay?: boolean }
+interface Kind { group: Group; area: string; rate: number; cap: number; perMonth?: number; perDay?: boolean }
 
 const DAILY: [area: string, rate: number, match: RegExp][] = [
   ["mart", 10, /이마트(?!\s*(24|에브리데이|몰))|트레이더스|롯데마트/],
@@ -23,7 +23,7 @@ const DAILY: [area: string, rate: number, match: RegExp][] = [
   ["book", 5, /교보문고|yes24|예스24/]
 ];
 
-function classify(p: Pay): Hit | null {
+function classify(p: Pay): Kind | null {
   const s = p.memo.toLowerCase();
   if (!s || /상품권|기프트카드|충전/.test(s)) return null;
   // 정기 결제
@@ -35,7 +35,7 @@ function classify(p: Pay): Hit | null {
   if (/cgv|롯데시네마/.test(s)) return p.paid >= 12_000 ? { group: "movie", area: "movie", rate: 0, cap: 0, perMonth: 1 } : null;
   // 시간대
   const at = new Date(p.createdAt), hour = p.createdAt > 0 && toDateStr(at) === p.date ? at.getHours() : -1;
-  const time = (area: string, from: number, to: number): Hit | null => (hour >= from && hour < to ? { group: "time", area, rate: 10, cap: 10_000, perDay: true } : null);
+  const time = (area: string, from: number, to: number): Kind | null => (hour >= from && hour < to ? { group: "time", area, rate: 10, cap: 10_000, perDay: true } : null);
   if (/배달의\s*민족|배민|요기요|쿠팡\s*이츠|땡겨요/.test(s)) return time("delivery", 18, 22);
   if (/(^|\s)cu(\s|$)|씨유|gs25|세븐일레븐|이마트\s*24/.test(s)) return time("store", 18, 22);
   if (/스타벅스|투썸|폴\s*바셋|커피빈|메가\s*(mgc|커피)|이디야/.test(s)) return time("cafe", 7, 15);
@@ -45,10 +45,12 @@ function classify(p: Pay): Hit | null {
   return p.category === "foodDining" ? time("food", 7, 15) : null;
 }
 
-/** 한 달 결제로 계산한 묶음마다 받을 할인 (한도를 넘기 전 금액) */
-export function estimateShinhan(pays: Pay[]): Record<string, number> {
-  const out: Record<Group, number> = { time: 0, daily: 0, auto: 0, movie: 0 };
-  const count = new Map<string, number>();
+/** 결제 하나에서 받을 할인 */
+export interface Hit { pay: Pay; group: string; off: number }
+
+/** 한 달 결제마다 받을 할인 (묶음 한도를 넘기 전 금액 · 날짜 순서) */
+export function shinhanHits(pays: Pay[]): Hit[] {
+  const out: Hit[] = [], count = new Map<string, number>();
   const bump = (k: string) => count.set(k, (count.get(k) ?? 0) + 1);
   for (const p of [...pays].sort((a, b) => a.date.localeCompare(b.date) || a.createdAt - b.createdAt)) {
     const h = p.paid > 0 ? classify(p) : null;
@@ -56,7 +58,7 @@ export function estimateShinhan(pays: Pay[]): Record<string, number> {
     const day = `${h.area}|${p.date}`, first = `first|${h.group}|${p.date}`;
     if ((h.perDay && count.get(day)) || (h.perMonth && (count.get(h.area) ?? 0) >= h.perMonth)) continue;
     const twice = (h.group === "time" || h.group === "daily") && p.date.endsWith("-01") && !count.get(first) ? 2 : 1;
-    out[h.group] += h.group === "movie" ? 5000 : Math.floor((Math.min(p.paid, h.cap) * h.rate * twice) / 100);
+    out.push({ pay: p, group: h.group, off: h.group === "movie" ? 5000 : Math.floor((Math.min(p.paid, h.cap) * h.rate * twice) / 100) });
     bump(day); bump(h.area); bump(first);
   }
   return out;

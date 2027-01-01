@@ -182,7 +182,7 @@ export function CardSheet({ cards, myName, editId, onClose }: { cards: PayCard[]
           )}
           {rules?.goalChoices && (
             <div>
-              <span className={label}>한 달에 얼마까지 쓸까요?</span>
+              <span className={label}>한 달 실적 목표</span>
               <div className="grid grid-cols-2 gap-1.5">
                 {rules.goalChoices.map((n) => (
                   <button key={n} type="button" data-goal={n} aria-pressed={form.monthlyGoal === n} onClick={() => set({ monthlyGoal: n })}
@@ -220,7 +220,7 @@ export function CardSheet({ cards, myName, editId, onClose }: { cards: PayCard[]
           )}
           {askMet && (
             <div>
-              <span className={label}>{Number(prevYm.slice(5))}월에 {formatShort(rules!.monthlyGoal)} 이상 썼나요?</span>
+              <span className={label}>{Number(prevYm.slice(5))}월 {formatShort(rules!.monthlyGoal)} 이상 사용</span>
               <div className="grid grid-cols-3 gap-1.5">
                 {([["네", rules!.monthlyGoal], ["아니요", 0], ["모름", null]] as [string, number | null][]).map(([t, n]) => (
                   <button key={t} type="button" data-ask-met={t} aria-pressed={met === n} onClick={() => setMet(n)} className={pill(met === n)}>{t}</button>
@@ -231,7 +231,7 @@ export function CardSheet({ cards, myName, editId, onClose }: { cards: PayCard[]
           {!editingId && rules?.gift && (
             <div>
               <span className={label}>올해 {rules.gift.label}</span>
-              <div className="grid grid-cols-4 gap-1.5">
+              <div className="grid grid-cols-2 gap-1.5">
                 {(Object.keys(GIFT_LABEL) as GiftState[]).map((g) => (
                   <button key={g} type="button" data-ask-gift={g} aria-pressed={gift === g} onClick={() => setGift(g)} className={pill(gift === g)}>{GIFT_LABEL[g]}</button>
                 ))}

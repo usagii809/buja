@@ -201,6 +201,8 @@ export interface PayCard {
   createdAt?: number;
   /** 발급한 달 (YYYY-MM · 모르면 없음 · v3.3.0). 새 카드는 다음 달까지 실적 없이 혜택을 줘요 */
   issued?: string;
+  /** 횟수 혜택으로 센 결제를 손으로 고친 것: 혜택 → 결제 id(나눠 적었으면 splitId) → 추가(true) / 제외(false). 날짜를 옮겨도 그대로라 달로 안 나눠요 */
+  picks?: Record<string, Record<string, boolean>>;
   /** 달마다 손으로 적은 것 (YYYY-MM) */
   months?: Record<string, CardMonth>;
   /** 1년 실적을 카드사 앱 금액으로 맞춘 차이 (세기 시작하는 달 YYYY-MM → 차이 · 맞춘 달) */
@@ -220,7 +222,7 @@ export interface CardMonth {
   met?: number;
   /** 카드사 앱 금액 − 적은 지출 */
   adj?: number;
-  /** 횟수 혜택을 손으로 고친 것: n = 고친 횟수, auto = 그때 기록에서 센 횟수 */
+  /** 기록에 없는 결제에서 쓴 횟수 = n − auto (auto = 그때 기록에서 저절로 센 횟수 · 그 뒤에 저절로 더 세면 그만큼 줄여서 두 번 안 세요) */
   uses?: Record<string, { n: number; auto: number }>;
   /** 한도 혜택을 손으로 고친 것: n = 받은 금액, auto = 그때 기록으로 계산한 예상 (그 뒤에 늘어난 예상은 더해요) */
   got?: Record<string, { n: number; auto: number }>;

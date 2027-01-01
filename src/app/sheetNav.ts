@@ -18,6 +18,8 @@ export type SheetKind =
   | { type: "cards"; edit?: string }
   /** 💳 카드 하나: 이번 달 쓸 금액 · 남은 혜택 (홈 · v3.3.0) */
   | { type: "card"; id: string }
+  /** 💳 그 카드의 혜택 하나: 어느 결제에서 받았는지 (v3.5.0) */
+  | { type: "perk"; id: string; item: string }
   /** ₿ 비트코인 모으기 (홈 · 나 탭) · edit = 고치기 */
   | { type: "coin"; edit?: boolean }
   | { type: "lottery" }

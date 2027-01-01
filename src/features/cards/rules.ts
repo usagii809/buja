@@ -5,7 +5,7 @@
 
 export const RULES_CHECKED = "2027-01-01";
 
-import { estimateShinhan, type Pay } from "./estimate";
+import { shinhanHits, type Hit, type Pay } from "./estimate";
 
 /** 횟수로 받는 혜택 */
 export interface Perk {
@@ -61,8 +61,8 @@ export interface CardRules {
   newTier: number;
   perks: Perk[];
   limits: LimitGroup[];
-  /** 기록으로 한도 혜택 예상하기 (묶음 이름 → 원) */
-  estimate?: (pays: Pay[]) => Record<string, number>;
+  /** 기록으로 한도 혜택 예상하기 (결제마다 받을 할인) */
+  estimate?: (pays: Pay[]) => Hit[];
   /** 연간 실적으로 받는 것 (1년에 한 번 · 전년도 실적으로 정해짐) */
   gift?: { icon: string; label: string; value: number };
   /** 국내 환불을 처음 결제한 달에서 빼는 카드 */
@@ -75,7 +75,7 @@ export interface CardRules {
   checks: string[];
 }
 
-const MILE = "1,000원에 1마일. 국내형이나 해외형 중 고른 곳은 1마일 더 (더 주는 건 한 달 1,000마일까지)";
+const MILE = "1,000원당 1마일 · 국내형/해외형 중 선택한 곳은 1마일 추가 (추가분은 월 1,000마일까지)";
 
 // 신한이 실적에서 빼는 것: 세금 · 4대보험 · 관리비 · 가스 · 전기 · 수도 · TV수신료 · 상품권/선불 충전 · 철도 · 학교 납입금
 const SKIP_PARTS = /도시가스|가스요금|가스비|전기요금|전기료|한국전력|수도요금|수도세|tv수신료|상품권|선불카드|티머니충전|교통카드충전|지방세|재산세|주민세|소득세|종합부동산세|종부세|국세청|건강보험|국민연금|고용보험|산재보험|4대보험|학교납입금|대학등록금|철도승차권|기차표/;
@@ -100,8 +100,8 @@ export const CARD_RULES: CardRules[] = [
       { key: "lounge", icon: "✈️", label: "인천공항 라운지", info: "본인 무료", need: 300_000, off: 0, year: 2, unsure: true }
     ],
     gift: { icon: "🍽️", label: "식사권", value: 150_000 },
-    notes: [`스카이패스형: ${MILE}`, "포인트형: 국내 1%, 백화점 · 여행 · 골프 · 해외 1.5%", "무이자할부는 할인이 안 돼요"],
-    checks: ["식사권 실적 600만원을 1~12월로 세는지, 발급한 날부터 1년으로 세는지", "실적에서 빠지는 결제와, 환불을 어느 달에서 빼는지", "1년 횟수가 1월에 다시 시작되는지"]
+    notes: [`스카이패스형: ${MILE}`, "포인트형: 국내 1%, 백화점 · 여행 · 골프 · 해외 1.5%", "무이자할부는 할인 제외"],
+    checks: ["식사권 실적 600만원의 기준 기간 (1~12월 / 발급일부터 1년)", "실적 제외 결제 · 환불이 빠지는 달", "연간 횟수가 다시 시작되는 때"]
   },
   {
     kind: "shinhan-discount-plan-plus", name: "신한 Discount Plan+", owner: "태형", monthlyGoal: 800_000, yearlyGoal: 0,
@@ -113,7 +113,7 @@ export const CARD_RULES: CardRules[] = [
       { key: "daily", icon: "🛒", label: "쇼핑 10% · 생활 5%", by: [[400_000, 15_000], [800_000, 25_000], [1_200_000, 35_000], [1_800_000, 50_000]],
         where: ["10%: 이마트 · 트레이더스 · 롯데마트(매장), 쿠팡 · 네이버플러스 스토어 · SSG · 무신사 · 29CM, 프리미엄 아울렛, 올리브영 · 다이소(매장)", "5%: 주유 · 쏘카 · 주차 · 택시 · 해외 · 병원 · 약국 · 미용실 · 교보문고 · YES24", "종류마다 하루 1번 · 한 달 5번 · 한 번에 5만원까지 (올리브영과 다이소는 같은 종류)"] },
       { key: "auto", icon: "🔁", label: "정기 결제 10~20%", by: [[400_000, 5000], [800_000, 10_000], [1_200_000, 15_000], [1_800_000, 20_000]],
-        where: ["10%: 관리비 · 도시가스 · 전기 · 통신(한 달 1번 · 인터넷 결합은 안 됨) 자동납부", "20%: 넷플릭스 · 유튜브 · 티빙 · 디즈니플러스 · 밀리의서재, 쿠팡 와우 · 네이버플러스", "5%: 헬스 · 수영 등 (하루 1번)"] },
+        where: ["10%: 관리비 · 도시가스 · 전기 · 통신(월 1번 · 인터넷 결합 제외) 자동납부", "20%: 넷플릭스 · 유튜브 · 티빙 · 디즈니플러스 · 밀리의서재, 쿠팡 와우 · 네이버플러스", "5%: 헬스 · 수영 등 (하루 1번)"] },
       { key: "movie", icon: "🎬", label: "영화 5,000원", by: [[400_000, 5000]], where: ["CGV · 롯데시네마 12,000원 이상 · 한 달 1번"] }
     ],
     perks: [
@@ -123,10 +123,10 @@ export const CARD_RULES: CardRules[] = [
       { key: "themePark", icon: "🎡", label: "에버랜드 · 롯데월드", info: "자유이용권 50%", need: 300_000, off: 0, year: 3, unsure: true, match: /에버랜드|롯데월드/, memoOnly: true, min: 1 }
     ],
     refundToPaidMonth: true,
-    estimate: estimateShinhan,
+    estimate: shinhanHits,
     skip: shinhanSkip,
-    notes: ["매달 1일은 시간대 · 쇼핑/생활의 첫 할인이 2배", "150만원부터 3,000원, 180만원부터 5,000원을 따로 돌려받아요", "영수증에 네이버페이 · 카카오페이로 찍히면 할인이 안 돼요"],
-    checks: ["할인받은 결제도 실적에 들어가는지", "프리미엄 아울렛도 하루 1번 · 한 달 5번인지", "네이버플러스 스토어에서 네이버페이로 내도 할인되는지"]
+    notes: ["매달 1일은 시간대 · 쇼핑/생활의 첫 할인이 2배", "150만원부터 3,000원, 180만원부터 5,000원 추가 캐시백", "네이버페이 · 카카오페이 이름으로 결제되면 할인 제외"],
+    checks: ["할인받은 결제의 실적 포함 여부", "프리미엄 아울렛의 할인 횟수", "네이버플러스 스토어에서 네이버페이 결제 시 할인 여부"]
   },
   {
     kind: "samsung-mileage-platinum", name: "& MILEAGE PLATINUM", owner: "경은", monthlyGoal: 0, yearlyGoal: 0,
@@ -136,8 +136,8 @@ export const CARD_RULES: CardRules[] = [
       { key: "lounge", icon: "✈️", label: "인천공항 라운지", info: "본인 무료", need: 300_000, off: 0, year: 2, unsure: true },
       { key: "valet", icon: "🚗", label: "인천공항 발레파킹", info: "발레비 무료 (주차비는 따로)", need: 300_000, off: 0, month: 1, unsure: true }
     ],
-    notes: [MILE, "국내형: 백화점 · 주유 · 커피 · 편의점 · 택시", "마일리지는 실적과 상관없이 쌓여요"],
-    checks: ["공항 혜택이 국내전용 카드에도 되는지", "실적에서 빠지는 결제"]
+    notes: [MILE, "국내형: 백화점 · 주유 · 커피 · 편의점 · 택시", "마일리지는 실적과 상관없이 적립"],
+    checks: ["국내전용 카드의 공항 혜택 여부", "실적 제외 결제"]
   }
 ];
 

@@ -4,14 +4,14 @@ import { shiftMonth } from "../../lib/dates";
 import { formatKRW, formatShort } from "../../lib/format";
 import { Card } from "../../ui/controls";
 import { SPENDER_BADGE } from "../expenses/TxRows";
-import { GIFT_LABEL, giftRows, giftUntil, leftToSpend, perkOpen, type CardView } from "./benefits";
+import { discountOpen, GIFT_LABEL, giftRows, giftUntil, leftToSpend, type CardView } from "./benefits";
 
 export const man = (n: number) => formatShort(n).replace(/만원$/, "만");
 export const dayText = (d: string) => `${Number(d.slice(0, 4))}년 ${Number(d.slice(5, 7))}월 ${Number(d.slice(8, 10))}일`;
 const monthOf = (ym: string) => `${Number(ym.slice(5))}월`;
 
-/** 쓴 금액 막대 + 목표 줄 (홈 · 카드 창 같이) */
-export function StepBars({ v, past }: { v: CardView; past: boolean }) {
+/** 쓴 금액 막대 + 목표 줄 */
+function StepBars({ v, past }: { v: CardView; past: boolean }) {
   const top = Math.max(0, ...v.steps.map((s) => s.need));
   const all = v.steps.length > 0 && v.steps.every((s) => s.done);
   return (
@@ -25,8 +25,8 @@ export function StepBars({ v, past }: { v: CardView; past: boolean }) {
       {v.steps.map((s) => (
         <span key={s.key} data-step={s.key} className="card-step mt-1.5 flex flex-wrap items-baseline justify-between gap-x-2 text-xs num">
           <span className="text-toss-sub"><b className="text-toss-text font-semibold">{s.label}</b>{s.need > 0 && ` · ${s.key === "year" ? `${past ? monthOf(v.ym) : "이번 달"} ` : ""}${man(s.need)}`}</span>
-          {s.done ? <b className="whitespace-nowrap text-toss-green">채움 ✓</b>
-            : <b className={`whitespace-nowrap ${past ? "text-toss-sub" : "text-toss-blue"}`}>{formatKRW(s.left)} {past ? "모자람" : "남음"}</b>}
+          {s.done ? <b className="whitespace-nowrap text-toss-green">달성 ✓</b>
+            : <b className={`whitespace-nowrap ${past ? "text-toss-sub" : "text-toss-blue"}`}>{formatKRW(s.left)} {past ? "부족" : "남음"}</b>}
         </span>
       ))}
     </>
@@ -36,16 +36,16 @@ export function StepBars({ v, past }: { v: CardView; past: boolean }) {
 /** 이번 달 혜택 한 줄 */
 function perkLine(v: CardView): { text: string; ask?: boolean } | null {
   if (!v.rules || !v.card.monthlyGoal) return null;
-  const prev = monthOf(shiftMonth(v.ym, -1)), first = v.rules.limits.length ? v.rules.limits[0].by[0][0] : v.rules.tiers[0];
-  if (v.reached === null) return { text: `${prev}에 ${formatShort(first)} 이상 썼나요?`, ask: true };
+  const prev = monthOf(shiftMonth(v.ym, -1));
+  if (v.reached === null) return { text: `${prev} 실적 확인 필요`, ask: true };
   if (v.limits.length) {
     const limit = v.limits.reduce((s, l) => s + l.limit, 0), left = v.limits.reduce((s, l) => s + Math.max(0, l.limit - l.got), 0);
-    return { text: limit ? (left ? `${formatKRW(left)} 남음` : "다 받았어요 ✓") : `없음 (${prev} ${formatShort(first)} 미만)` };
+    return { text: limit ? (left ? `${formatKRW(left)} 남음` : "모두 사용 ✓") : `없음 (${prev} 실적 미달)` };
   }
   const shown = v.perks.filter((p) => p.perk.home);
-  if (!shown.some((p) => perkOpen(v, p.perk))) return { text: `없음 (${prev} ${formatShort(first)} 미만)` };
+  if (!discountOpen(v)) return { text: `없음 (${prev} 실적 미달)` };
   const left = shown.filter((p) => p.left > 0);
-  return { text: left.length ? left.map((p) => `${p.perk.label.replace("인천", "")} ${p.left}번`).join(" · ") : "다 썼어요 ✓" };
+  return { text: left.length ? left.map((p) => `${p.perk.label.replace("인천", "")} ${p.left}번`).join(" · ") : "모두 사용 ✓" };
 }
 
 export function CardsCard({ views, period, today, onOpen }: { views: CardView[]; period: PeriodInfo; today: string; onOpen: (id: string) => void }) {
@@ -62,7 +62,7 @@ export function CardsCard({ views, period, today, onOpen }: { views: CardView[];
     <Card className="cards-card">
       <div className="flex items-baseline justify-between gap-2 mb-3">
         <h2 className="text-base font-bold text-toss-text">💳 {period.m}월 카드</h2>
-        {!past && withGoal.length > 1 && views.every((v) => v.year?.spent !== null) && <span className="cards-left text-xs text-toss-sub num">{left > 0 ? <>모두 채우려면 <b className="text-toss-text">{formatKRW(left)}</b></> : "모두 채움 ✓"}</span>}
+        {!past && withGoal.length > 1 && views.every((v) => v.year?.spent !== null) && <span className="cards-left text-xs text-toss-sub num">{left > 0 ? <>남은 실적 <b className="text-toss-text">{formatKRW(left)}</b></> : "모두 달성 ✓"}</span>}
       </div>
       <div className="space-y-2.5">
         {views.map((v) => {
@@ -78,7 +78,7 @@ export function CardsCard({ views, period, today, onOpen }: { views: CardView[];
               <StepBars v={v} past={past} />
               {(perk || gifts.length > 0) && (
                 <span className="card-perks block mt-2.5 pt-2.5 border-t border-toss-border space-y-1.5">
-                  {perk && line(`${period.m}월 혜택`, perk.text, perk.ask)}
+                  {perk && line(`${period.m}월 할인`, perk.text, perk.ask)}
                   {gifts.filter((g) => g.year === today.slice(0, 4) || g.state === "asked").map((g) => <span key={g.year} className="block">{line(`${g.year === today.slice(0, 4) ? "올해" : "작년"} ${v.rules!.gift!.label}`, g.state === "asked" && g.at ? `${dayText(giftUntil(g.at))}까지` : GIFT_LABEL[g.state])}</span>)}
                 </span>
               )}

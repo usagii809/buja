@@ -174,7 +174,7 @@ export const deleteInflow = (id: string) => deleteDoc(refs.inflow(id));
 export const restoreInflow = ({ id, ...data }: Inflow) => setDoc(refs.inflow(id), clean(data as Record<string, unknown>));
 
 // ── 💳 카드 (실적 목표 · 연회비 · v3.2.185) ──
-export type CardInput = Omit<PayCard, "id" | "createdAt" | "feeYears" | "months" | "yearAdj" | "gifts">;
+export type CardInput = Omit<PayCard, "id" | "createdAt" | "feeYears" | "months" | "yearAdj" | "gifts" | "picks">;
 export const addCard = (input: CardInput & Pick<PayCard, "months" | "gifts">) => setDoc(doc(refs.cards()), { ...clean(input), createdAt: Date.now() });
 /** 고치기: 비운 칸(undefined)은 지워요 */
 export const updateCard = (id: string, input: CardInput) =>
@@ -183,6 +183,9 @@ const orDelete = (v: unknown) => (v === undefined ? deleteField() : v);
 /** 그 달에 손으로 적은 것 하나 (met · uses.이름 · got.이름). 그 칸만 써서 둘이 같이 고쳐도 다른 칸은 그대로 · 없애려면 undefined */
 export const setCardMonth = (id: string, ym: string, key: "met" | `uses.${string}` | `got.${string}`, value: number | { n: number; auto: number } | undefined) =>
   updateDoc(refs.card(id), { [`months.${ym}.${key}`]: orDelete(value), updatedAt: Date.now() });
+/** 횟수 혜택에 결제 하나 추가(true) · 제외(false) · 저절로 세는 대로(undefined) */
+export const setCardPick = (id: string, perk: string, pay: string, on: boolean | undefined) =>
+  updateDoc(refs.card(id), { [`picks.${perk}.${pay}`]: orDelete(on), updatedAt: Date.now() });
 /** 카드사 앱 금액으로 맞춘 차이: 그 달 · 1년 (from = 세기 시작하는 달). 둘 다 바뀌면 한 번에 */
 export const setCardFit = (id: string, fit: { month?: { ym: string; n: number }; year?: { from: string; n: number; ym: string } }) =>
   updateDoc(refs.card(id), {

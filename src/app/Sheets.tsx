@@ -7,6 +7,7 @@ import { BriefSheet } from "../features/brief/BriefSheet";
 import { briefPick, lastWeekKey } from "../features/brief/calc";
 import type { CardView } from "../features/cards/benefits";
 import { CardInfoSheet } from "../features/cards/CardInfoSheet";
+import { PerkSheet } from "../features/cards/PerkSheet";
 import { CardSheet } from "../features/cards/CardSheet";
 import { cardPaid } from "../features/cards/calc";
 import { CoinFormSheet, CoinSheet } from "../features/coin/CoinSheet";
@@ -170,11 +171,16 @@ export function Sheets({ nav, user, me, now, today, ym, setYm, period, month, sh
   {view.type === "cards" && <CardSheet key={view.edit ?? "all"} cards={shared.cards} editId={view.edit} myName={me?.name}
     // 카드 창에서 왔는데 그 카드를 지웠으면 모두 닫기
     onClose={() => (view.edit && !shared.cards.some((c) => c.id === view.edit) ? setSheet(null) : closeSheet())} />}
-  {view.type === "card" && (() => {
+  {(view.type === "card" || view.type === "perk") && (() => {
     const v = cardViews.find((x) => x.card.id === view.id);
-    if (!v) return <Sheet title="💳 카드" onClose={closeSheet}><p className="py-10 text-center text-sm text-toss-sub">지워진 카드예요</p></Sheet>;
+    if (!v) return <Sheet title="💳 카드" onClose={closeSheet}><p className="py-10 text-center text-sm text-toss-sub">삭제된 카드</p></Sheet>;
+    if (view.type === "perk") {
+      return <PerkSheet key={view.item} v={v} item={view.item} today={today} onClose={closeSheet}
+        onOpenPay={(p) => { const t = [...v.monthTxs, ...v.skippedTxs, ...refundIndex.byId.values()].find((x) => x.id === p.id || (!!x.splitId && x.splitId === p.id)); if (t) openOver({ type: "expense", tx: t }); }} />;
+    }
     return (
       <CardInfoSheet key={v.card.id} v={v} today={today} past={period.state === "past"} onClose={closeSheet} onEdit={() => openOver({ type: "cards", edit: v.card.id })}
+        onOpenPerk={(item) => openOver({ type: "perk", id: v.card.id, item })}
         onOpenList={(title, subtitle, cardPart) => openOver({ type: "txlist", ym, title, subtitle, card: v.card.id, cardPart })} />
     );
   })()}
