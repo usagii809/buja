@@ -9,7 +9,7 @@ import type { Inflow, Transaction } from "../../lib/types";
 import { inflowByPerson } from "../inflow/calc";
 import { Card, ProgressBar, Segmented } from "../../ui/controls";
 import { useRevealOnMount } from "../../ui/reveal";
-import { computeAllowance, type Allowance, type AvailableMode, type Summary } from "./calc";
+import { computeAllowance, lastSpentDay, type Allowance, type AvailableMode, type Summary } from "./calc";
 
 const TITLES: Record<AvailableMode, string> = { day: "하루 가용 예산", week: "이번 주 가용 예산", month: "이번 달 가용 예산" };
 
@@ -45,6 +45,8 @@ export function AllowanceCard({ s, period, txs, inflows = [], support = null, on
   // ✉️ 2026년 12월까지는 경조사비를 빼고 아래 한 줄로 따로. 2027년 1월부터는 다른 지출과 똑같이 (1/1 태형)
   const all = computeAllowance(s.paceBudget, txs, period, effective, (t) => inAllowance(normalizeCategory(t.category), period.key));
   const outsideSpent = s.totalVariableSpent - s.paceSpent;
+  // 🧾 이번 달 칸은 앞날로 미리 적은 기록까지 더해서, 누르면 나오는 내역도 그날까지 (v3.2.192)
+  const listRange = { from: all.from, to: effective === "month" ? lastSpentDay(txs, period) : all.to };
   const segmented = !isPast && <Segmented<AvailableMode> options={[["day", "하루"], ["week", "이번 주"], ["month", "이번 달"]]} value={mode} onChange={changeMode} />;
   return (
     <Card>
@@ -55,7 +57,7 @@ export function AllowanceCard({ s, period, txs, inflows = [], support = null, on
 
       {/* 홈은 그냥 '지출' (정기 결제를 뺀 돈 · 12/15 태형). 예상 저축액 · 예산 설정은 고정지출과 나란히라 '변동지출' 그대로 */}
       <AllowanceBox title="💸 지출" a={all} mode={effective} period={period} help={help} onHelp={() => setHelp((h) => !h)}
-        onOpen={onOpenAllowance && (() => onOpenAllowance({ from: all.from, to: all.to }, `${scopeWord(effective, period)} 지출`, rangeLabel(all, period)))} />
+        onOpen={onOpenAllowance && (() => onOpenAllowance(listRange, `${scopeWord(effective, period)} 지출`, rangeLabel(listRange, period)))} />
 
       {/* 🐷 예상 저축액: 식비 칸 대신 (v3.2.175 · 태형). 한 달 기준이라 하루 · 이번 주 버튼과 상관없이 그대로.
           지난 달 · 다음 달 홈엔 저축액 카드가 따로 있어서 이번 달만 · 수입을 안 적었으면 숨겨요 */}
@@ -122,7 +124,7 @@ const PERIOD_WORD: Record<AvailableMode, string> = { day: "하루", week: "이�
 const scopeWord = (mode: AvailableMode, period: PeriodInfo) =>
   period.state !== "current" ? `${period.m}월` : mode === "day" ? "오늘" : mode === "week" ? "이번 주" : "이번 달";
 /** 내역 창 부제목: 12월 14일 · 12월 14~20일 · 12월 1~14일 */
-const rangeLabel = (a: Allowance, period: PeriodInfo) =>
+const rangeLabel = (a: { from: number; to: number }, period: PeriodInfo) =>
   a.from === a.to ? `${period.m}월 ${a.from}일` : `${period.m}월 ${a.from}~${a.to}일`;
 
 /** 위쪽 지출 칸: 기준 금액 · 쓴 돈 · 더/덜 썼는지 */

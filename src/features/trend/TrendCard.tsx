@@ -4,7 +4,7 @@ import { compactKRW, formatKRW, formatShort } from "../../lib/format";
 import { setPref, usePref } from "../../lib/prefs";
 import type { ListTarget, Transaction } from "../../lib/types";
 import { Card, Segmented } from "../../ui/controls";
-import { comparablePrev, sumByCategory, sumUsage } from "../budget/calc";
+import { comparablePrev, lastSpentDay, sumByCategory, sumUsage } from "../budget/calc";
 import { averageOf, buildDayBars, buildMonthBars, buildWeekBars, monthToBar, type Bar } from "./calc";
 import { Skeleton } from "../../ui/Loading";
 
@@ -50,7 +50,7 @@ export function TrendCard({ period, spentSoFar, prevTxs, ym, txs, recentTxs, pen
           </p>
           <div className="mt-3 space-y-2">
             <CompareRow label={isCurrent ? `${period.m}월 오늘까지` : `${period.m}월`} value={spentSoFar} max={Math.max(spentSoFar, prevSoFar, 1)} cls="bg-toss-blue"
-              onClick={onOpenList && (() => onOpenList({ title: `${period.m}월 변동지출`, range: { from: 1, to: isCurrent ? period.day : period.dim }, subtitle: isCurrent ? `${period.m}월 1~${period.day}일` : `${period.m}월` }))} />
+              onClick={onOpenList && (() => onOpenList({ title: `${period.m}월 변동지출`, range: { from: 1, to: lastSpentDay(txs, period) }, subtitle: isCurrent ? `${period.m}월 1~${lastSpentDay(txs, period)}일` : `${period.m}월` }))} />
             <CompareRow label={isCurrent ? `지난달 ${period.day}일까지` : "지난달"} value={prevSoFar} max={Math.max(spentSoFar, prevSoFar, 1)} cls="bg-toss-muted/60"
               onClick={onGoMonth && (() => onGoMonth(shiftMonth(ym, -1)))} />
           </div>

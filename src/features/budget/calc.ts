@@ -210,6 +210,14 @@ export function computeAllowance(monthBudget: number, txs: Transaction[], period
   return { ...base, days, limit, spent, diff: limit - spent, from, to };
 }
 
+/**
+ * '지금까지' 금액을 누르면 나오는 내역의 마지막 날 (v3.2.192). 그 금액엔 앞날로 미리 적은 기록도 들어가서,
+ * 있으면 그날까지 보여줘야 합계가 같아요 (없으면 오늘)
+ */
+export const lastSpentDay = (txs: Transaction[], period: PeriodInfo): number =>
+  period.state !== "current" ? period.dim
+    : txs.filter(isVariable).reduce((d, t) => Math.max(d, Number(String(t.date).slice(8, 10)) || 0), period.day);
+
 /** 💳 그 달 전체 쓴 돈 = 변동지출(경조사비까지) + 고정지출(대출금 · 관리비 · 정기 결제 · 이번 달은 아직 안 나간 것까지) (v3.2.169) */
 export const totalSpentOf = (s: Pick<Summary, "fixedTotal" | "totalVariableSpent">) => s.fixedTotal + s.totalVariableSpent;
 

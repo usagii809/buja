@@ -380,6 +380,30 @@ export const STEPS = [
     }
   },
   {
+    name: "미리 적은 지출",
+    // 앞날로 적은 기록은 '이번 달' 금액에 들어가니까 누르면 나오는 내역에도 있어야 해요 (v3.2.192)
+    state: (d) => Object.assign(d, Object.fromEntries([tx("f1", "2027-01-22", "foodDining", 80_000, "점검 예약 식당", "공동")])),
+    run: async (t) => {
+      const open = () => t.tap(t.cur.getByRole("button", { name: /지출 쓴 내역 보기/ }));
+      await open();
+      await t.text("하루는 오늘 것만", t.sheet.locator(".tx-list-summary"), "30,000원");
+      await t.tap("닫기");
+      await t.closed();
+      await t.tap(t.cur.getByRole("button", { name: "이번 달", exact: true }));
+      await t.text("이번 달 금액", t.cur.locator(HOME.spent), /193,500원 썼어요/); // 113,500 + 80,000
+      await open();
+      await t.text("내역 합계도 같아요", t.sheet.locator(".tx-list-summary"), "193,500원");
+      await t.see("1월 1~22일", t.sheet);
+      await t.see("점검 예약 식당", t.sheet);
+      await t.shot("쓴 내역 창");
+      await t.tap("닫기");
+      await t.closed();
+      await t.tab("분석", "흐름");
+      await t.tap(t.cur.getByRole("button", { name: /1월 오늘까지/ }));
+      await t.text("흐름에서 눌러도 같아요", t.sheet.locator(".tx-list-summary"), "193,500원");
+    }
+  },
+  {
     name: "경조사비",
     // 2026년 12월까지는 따로 · 2027년 1월부터는 다른 지출과 똑같이 (v3.2.191)
     state: (d) => Object.assign(d, Object.fromEntries([

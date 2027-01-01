@@ -19,6 +19,10 @@ export const PATCH_KIND_LABEL: Record<PatchKind, string> = { add: "추가", chan
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.2.192", date: "2027-01-01",
+    items: [{ kind: "change", text: "앞날로 미리 적은 지출도 홈 '이번 달' 지출을 누르면 나오는 내역에 보여요" }]
+  },
+  {
     version: "3.2.191", date: "2027-01-01",
     items: [
       { kind: "change", text: "경조사비도 1월부터 다른 지출처럼 홈 '지출'과 주간 보고서에 들어가요 (12월까지는 그대로)" },
