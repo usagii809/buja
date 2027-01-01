@@ -256,6 +256,27 @@ html.dark [class*="to-yellow-"]:not(.to-yellow-500), html.dark [class*="to-pink-
 }
 .animate-row-in { animation: row-in 1.2s cubic-bezier(0.22, 1, 0.36, 1); }
 
+/* ✨ 아래 탭: 고른 아이콘 뒤로 번지는 파란 빛 (blur · drop-shadow는 아이폰에서 무겁고 잘려 보일 수 있어서 그라데이션으로) */
+.tab-glow { --glow: 0.3; position: relative; isolation: isolate; }
+html.dark .tab-glow { --glow: 0.5; }
+.tab-glow::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: 50%;
+  left: 50%;
+  width: 52px;
+  height: 52px;
+  margin: -26px 0 0 -26px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgb(var(--toss-blue) / var(--glow)) 0%, rgb(var(--toss-blue) / calc(var(--glow) * 0.45)) 38%, rgb(var(--toss-blue) / 0) 70%);
+  opacity: 0;
+  transform: scale(0.6);
+  transition: opacity 0.28s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+.tab-glow[data-on]::before { opacity: 1; transform: none; }
+
 /* ── 움직임: 탭(하루 · 이번 주 · 이번 달) 고르는 하얀 칸이 미끄러져요 ── */
 .seg-pill {
   transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), width 0.28s cubic-bezier(0.22, 1, 0.36, 1);
@@ -264,7 +285,7 @@ html.dark [class*="to-yellow-"]:not(.to-yellow-500), html.dark [class*="to-pink-
 @media (prefers-reduced-motion: reduce) {
   .animate-sheet-down, .animate-backdrop-in, .animate-backdrop-out, .animate-row-in { animation: none; }
   .animate-sheet-down, .animate-backdrop-out { opacity: 0; }
-  .seg-pill { transition: none; }
+  .seg-pill, .tab-glow::before { transition: none; }
 }
 
 /* 🍗🍺 · 💣😭 이모지 효과 (오늘의 한마디를 누르면) */

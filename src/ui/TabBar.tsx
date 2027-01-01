@@ -27,8 +27,10 @@ export function TabBar({ tab, onTab, onAdd, offline, me, dot }: {
     const on = tab === t;
     return (
       <button type="button" data-tab={t} aria-current={on ? "page" : undefined} onClick={() => onTab(t)}
-        className={`flex flex-col items-center justify-center gap-0.5 text-[11px] active:scale-95 transition ${on ? "text-toss-text font-bold" : "text-toss-sub font-medium"}`}>
-        <svg className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth={on ? 2.4 : 2} viewBox="0 0 24 24" aria-hidden="true">{ICON[t]}</svg>
+        className={`flex flex-col items-center justify-center gap-0.5 text-[11px] active:scale-95 transition ${on ? "text-toss-blue font-bold" : "text-toss-sub font-medium"}`}>
+        <span className="tab-glow" data-on={on || undefined}>
+          <svg className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth={on ? 2.4 : 2} viewBox="0 0 24 24" aria-hidden="true">{ICON[t]}</svg>
+        </span>
         {label}
       </button>
     );
@@ -48,8 +50,8 @@ export function TabBar({ tab, onTab, onAdd, offline, me, dot }: {
         </div>
         {item("analysis", "분석")}
         <button type="button" data-tab="me" aria-label="나 · 프로필과 설정" aria-current={meOn ? "page" : undefined} onClick={() => onTab("me")}
-          className={`relative flex flex-col items-center justify-center gap-0.5 text-[11px] active:scale-95 transition ${meOn ? "text-toss-text font-bold" : "text-toss-sub font-medium"}`}>
-          <span className={`relative rounded-full ${meOn ? "ring-2 ring-toss-text" : ""}`}>
+          className={`relative flex flex-col items-center justify-center gap-0.5 text-[11px] active:scale-95 transition ${meOn ? "text-toss-blue font-bold" : "text-toss-sub font-medium"}`}>
+          <span className={`tab-glow rounded-full transition ${meOn ? "ring-2 ring-toss-blue" : ""}`} data-on={meOn || undefined}>
             <Avatar profile={me} size={24} />
             {dot && <span className="update-dot absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-toss-red ring-2 ring-white" aria-label="새 버전이 있어요" />}
           </span>

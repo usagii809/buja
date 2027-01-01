@@ -19,6 +19,11 @@ export const PATCH_KIND_LABEL: Record<PatchKind, string> = { add: "추가", chan
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.2.189",
+    date: "2027-01-01",
+    items: [{ kind: "change", text: "아래 메뉴에서 고른 아이콘이 파란색으로 은은하게 빛나요" }]
+  },
+  {
     version: "3.2.186", date: "2027-01-01",
     items: [{ kind: "add", text: "카드에 연회비와 나가는 날을 적어 두면 그날 지출로 알아서 기록돼요. 어느 항목으로 넣을지도 고를 수 있어요" }]
   },
