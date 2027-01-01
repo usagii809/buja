@@ -19,6 +19,13 @@ export const PATCH_KIND_LABEL: Record<PatchKind, string> = { add: "추가", chan
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.4.0", date: "2027-01-01", title: "₿ 비트코인 모으기",
+    items: [
+      { kind: "add", text: "나 › 비트코인 모으기에 등록하면 홈에서 지금 금액 · 모은 돈 · 평균 매수가 · 수익률이 실시간으로 보여요" },
+      { kind: "add", text: "매일 사는 시각이 지나면 그때 시세로 저절로 쌓이고, 업비트 금액으로 맞출 수 있어요" }
+    ]
+  },
+  {
     version: "3.3.1", date: "2027-01-01",
     items: [
       { kind: "add", text: "카드를 골라 지출을 적으면 받은 혜택이 저절로 등록되고, 어떤 혜택인지 알림에 나와요" },

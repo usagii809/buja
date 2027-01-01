@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { auth } from "../lib/firebase";
 import { applyCategoryConfig, getCategoryVersion, asDefaultBudget, normalizeBudget, ZERO_BUDGET, type Budget } from "../lib/categories";
 import { shiftMonth } from "../lib/dates";
+import { normalizeCoin, type Coin } from "../features/coin/calc";
 import type { Goal, Inflow, LotteryTicket, PayCard, Profile, Reaction, RecurringRule, Settlement, Transaction } from "../lib/types";
 import type { StreakRecord } from "../features/noSpend/calc";
 import { buildRefundIndex, type RefundIndex } from "../features/expenses/refunds";
@@ -152,6 +153,8 @@ export function useSharedData() {
   const [ranksLoaded, setRanksLoaded] = useState(false);
   // 💳 카드 (몇 장이라 실시간으로)
   const [cards, setCards] = useState<PayCard[]>([]);
+  // ₿ 비트코인 모으기 (문서 하나 · 없으면 null)
+  const [coin, setCoin] = useState<Coin | null>(null);
   const [categoryConfig, setCategoryConfig] = useState<{ raw: unknown; version: number } | null>(null);
 
   useEffect(() => {
@@ -176,6 +179,9 @@ export function useSharedData() {
     const unsubCards = onSnapshot(refs.cards(), (snap) => {
       setCards(snap.docs.map((d) => withId<PayCard>(d.id, d.data())));
     }, (err) => console.warn("카드 구독 참고:", err));
+    const unsubCoin = onSnapshot(refs.coin(), (snap) => {
+      setCoin(normalizeCoin(snap.exists() ? snap.data() : null));
+    }, (err) => console.warn("비트코인 구독 참고:", err));
     const unsubProfiles = onSnapshot(refs.profiles(), (snap) => {
       setProfiles(snap.docs.map((d) => ({ uid: d.id, ...d.data() }) as Profile));
     }, (err) => console.warn("프로필 구독 참고:", err));
@@ -191,11 +197,11 @@ export function useSharedData() {
       setHistoryFromCache(snap.metadata.fromCache);
       setHistoryLoaded(true);
     }, (err) => { console.warn("최근 기록 구독 참고:", err); setHistoryLoaded(true); });
-    return () => { unsubRec(); unsubGoals(); unsubBest(); unsubRanks(); unsubCards(); unsubProfiles(); unsubCats(); unsubHist(); };
+    return () => { unsubRec(); unsubGoals(); unsubBest(); unsubRanks(); unsubCards(); unsubCoin(); unsubProfiles(); unsubCats(); unsubHist(); };
   }, []);
 
   return {
-    recurring, recurringLoaded, goals, history, historyLoaded, historyStart: start, historyFromCache, firstRecord, firstRecordLoaded, noSpendBest, profiles, ranks, ranksLoaded, cards,
+    recurring, recurringLoaded, goals, history, historyLoaded, historyStart: start, historyFromCache, firstRecord, firstRecordLoaded, noSpendBest, profiles, ranks, ranksLoaded, cards, coin,
     categoryConfig: categoryConfig?.raw ?? null, categoriesLoaded: !!categoryConfig, categoryVersion: categoryConfig?.version ?? 0
   };
 }

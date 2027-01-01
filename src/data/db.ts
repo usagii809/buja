@@ -8,6 +8,7 @@ import { asDefaultBudget, MONTH_ONLY, applyCategoryConfig, CATEGORY_MAP, DEFAULT
 import { dueDateInMonth, shiftMonth, todayStr, todayYm } from "../lib/dates";
 import type { CardGift, Goal, Inflow, LotteryTicket, PayCard, Profile, RecurringRule, Settlement, Transaction } from "../lib/types";
 import { dueFees } from "../features/cards/calc";
+import { normalizeCoin, pendingDays, type Coin, type CoinDay } from "../features/coin/calc";
 import { dueRecurring } from "../features/recurring/calc";
 import { hasRanks, normalizeRanks, type Ranks, type RankWho } from "../features/rank/calc";
 
@@ -32,6 +33,8 @@ export const refs = {
   /** 🤵👰 태형 신랑감 등수 · 경은 주부 단수 (날짜별 · v3.2.134) */
   ranks: () => doc(db, `${BASE}/config/ranks`),
   categories: () => doc(db, `${BASE}/config/categories`),
+  /** ₿ 비트코인 모으기 (v3.4.0) */
+  coin: () => doc(db, `${BASE}/config/coin`),
   settlements: () => collection(db, `${BASE}/settlements`),
   profiles: () => collection(db, `${BASE}/profiles`),
   profile: (uid: string) => doc(db, `${BASE}/profiles/${uid}`),
@@ -804,6 +807,21 @@ export const saveNoSpendBest = (best: { days: number; from: string; to: string }
 export const saveRank = (who: RankWho, date: string, value: number) =>
   setDoc(refs.ranks(), { [who]: { [date]: value }, updatedAt: Date.now() }, { merge: true });
 
+// ── ₿ 비트코인 모으기 (문서 하나 · 업비트 계정과는 연결하지 않아요) ──
+export const createCoin = (c: Coin) => setDoc(refs.coin(), { ...clean(c as unknown as Record<string, unknown>), createdAt: Date.now(), updatedAt: Date.now() });
+/** 바뀐 칸만. until이 null이면 다시 시작 */
+export const updateCoin = ({ until, ...patch }: Partial<Pick<Coin, "amount" | "time" | "base" | "from">> & { until?: string | null }) =>
+  updateDoc(refs.coin(), { ...patch, ...(until === undefined ? {} : { until: until ?? deleteField() }), updatedAt: Date.now() });
+export const deleteCoin = () => deleteDoc(refs.coin());
+/** 그날 산 것 쌓기: 두 폰이 같이 열어도 하루 한 번 (이미 있거나 · 그새 지웠거나 · 멈췄거나 · 금액 · 시각을 바꿨으면 그대로 두기) */
+export const addCoinDay = (date: string, day: CoinDay, time: string) => runTransaction(db, async (tr) => {
+  const snap = await tr.get(refs.coin());
+  const c = normalizeCoin(snap.exists() ? snap.data() : null);
+  // 폰 사본이 낡았을 수 있어서(그새 멈췄거나 맞췄거나) 서버 것으로 한 번 더 봐요
+  if (!c || c.amount !== day.w || c.time !== time || !pendingDays(c, Date.now()).includes(date)) return;
+  tr.update(refs.coin(), { [`days.${date}`]: day, updatedAt: Date.now() });
+});
+
 // ── 프로필 ──
 export const saveProfile = (uid: string, data: Partial<Omit<Profile, "uid">>) =>
   setDoc(refs.profile(uid), { ...data, updatedAt: Date.now() }, { merge: true });
@@ -869,12 +887,12 @@ export async function skipSettlement(ym: string, by?: string) {
 // ── 백업 / 복원 ──
 const docsOf = (snap: { docs: { id: string; data: () => DocumentData }[] }) => snap.docs.map((d) => ({ id: d.id, ...d.data() }));
 
-/** 전체 백업 (v5): 기록 · 예산 · 설정 · 💵 들어온 돈 (v3.2.150부터) · 💳 카드 (v3.2.185부터) */
+/** 전체 백업 (v5): 기록 · 예산 · 설정 · 💵 들어온 돈 (v3.2.150부터) · 💳 카드 (v3.2.185부터) · ₿ 비트코인 (v3.4.0부터) */
 export async function exportBackup(defaultBudget: Budget) {
-  const [txSnap, monthSnap, recSnap, goalSnap, settleSnap, lotterySnap, profileSnap, bestSnap, catSnap, rankSnap, inflowSnap, cardSnap] = await Promise.all([
+  const [txSnap, monthSnap, recSnap, goalSnap, settleSnap, lotterySnap, profileSnap, bestSnap, catSnap, rankSnap, inflowSnap, cardSnap, coinSnap] = await Promise.all([
     getDocs(refs.transactions()), getDocs(refs.months()), getDocs(refs.recurring()), getDocs(refs.goals()),
     getDocs(refs.settlements()), getDocs(refs.lotteries()), getDocs(refs.profiles()), getDoc(refs.noSpendBest()), getDoc(refs.categories()),
-    getDoc(refs.ranks()), getDocs(refs.inflows()), getDocs(refs.cards())
+    getDoc(refs.ranks()), getDocs(refs.inflows()), getDocs(refs.cards()), getDoc(refs.coin())
   ]);
   const months: Record<string, Budget> = {};
   monthSnap.forEach((d) => { months[d.id] = normalizeBudget(d.data()); });
@@ -904,7 +922,9 @@ export async function exportBackup(defaultBudget: Budget) {
     /** 직접 추가한 카테고리 · 숨긴 카테고리 */
     categories: catSnap.exists() ? catSnap.data() : null,
     /** 🤵👰 신랑감 등수 · 주부 단수 (날짜별) */
-    ranks: rankSnap.exists() ? normalizeRanks(rankSnap.data()) : null
+    ranks: rankSnap.exists() ? normalizeRanks(rankSnap.data()) : null,
+    /** ₿ 비트코인 모으기 */
+    coin: coinSnap.exists() ? normalizeCoin(coinSnap.data()) : null
   };
 }
 
@@ -924,6 +944,7 @@ export interface ParsedBackup {
   noSpendBest: Record<string, unknown> | null;
   categories: CategoryConfig | null;
   ranks: Ranks | null;
+  coin: Coin | null;
 }
 
 export function parseBackup(raw: unknown): ParsedBackup {
@@ -950,7 +971,8 @@ export function parseBackup(raw: unknown): ParsedBackup {
     noSpendBest: obj(p.noSpendBest) && Number((p.noSpendBest as Record<string, unknown>).days) > 0 ? (p.noSpendBest as Record<string, unknown>) : null,
     categories: obj(p.categories) as CategoryConfig | null,
     // 기록이 하나도 없으면 안 불러와요
-    ranks: obj(p.ranks) && hasRanks(normalizeRanks(p.ranks)) ? normalizeRanks(p.ranks) : null
+    ranks: obj(p.ranks) && hasRanks(normalizeRanks(p.ranks)) ? normalizeRanks(p.ranks) : null,
+    coin: normalizeCoin(p.coin)
   };
 }
 
@@ -968,6 +990,7 @@ export async function importBackup(b: ParsedBackup) {
   b.profiles.forEach(({ id, ...rest }) => ops.push((x) => x.set(refs.profile(String(id)), rest, { merge: true })));
   if (b.noSpendBest) { const best = b.noSpendBest; ops.push((x) => x.set(refs.noSpendBest(), best)); }
   if (b.ranks) { const ranks = b.ranks; ops.push((x) => x.set(refs.ranks(), { ...ranks, updatedAt: Date.now() }, { merge: true })); }
+  if (b.coin) { const coin = b.coin; ops.push((x) => x.set(refs.coin(), { ...coin, updatedAt: Date.now() })); }
   const v29 = b.budgetV29 ? { v29: true } : {};
   if (b.defaultBudget) { const d = b.defaultBudget; ops.push((x) => x.set(refs.defaultBudget(), { ...d, ...v29 }, { merge: true })); }
   b.months.forEach(([ym, budget]) => ops.push((x) => x.set(refs.month(ym), { ...budget, ...v29 }, { merge: true })));

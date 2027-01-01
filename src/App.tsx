@@ -19,6 +19,8 @@ import { AllowanceCard } from "./features/budget/AllowanceCard";
 import { benefitNews, cardView, earliestNeeded } from "./features/cards/benefits";
 import { CardsCard } from "./features/cards/CardsCard";
 import { sortCards } from "./features/cards/calc";
+import { CoinCard } from "./features/coin/CoinCard";
+import { useCoinFill } from "./features/coin/useCoinFill";
 import { CategoryBudgetCard } from "./features/budget/CategoryBudgetCard";
 import { alertFor, computeSummary, extraSpentOf, totalSpentOf } from "./features/budget/calc";
 import { SavingsCard } from "./features/budget/SavingsCard";
@@ -347,6 +349,9 @@ function Dashboard({ user }: { user: User }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shared.categoriesLoaded, shared.cards, now, user.uid, toast, offline]);
 
+  // ₿ 산 날마다 저절로 쌓기 · 현재가는 홈이나 비트코인 창을 볼 때만
+  useCoinFill(shared.coin, !offline, (!!shared.coin && tab === "home" && period.state === "current") || sheet?.type === "coin");
+
   const openGoal = (g: Goal, prefill = 0) => setSheet({ type: "goal", goalId: g.id, mode: "deposit", prefill });
 
 
@@ -412,6 +417,8 @@ function Dashboard({ user }: { user: User }) {
   const cardsEl = cardViews.length > 0 && (period.state === "current" || (period.state === "past" && month.txs.some((t) => t.card))) && (
     <CardsCard views={cardViews} period={period} today={today} onOpen={(id) => setSheet({ type: "card", id })} />
   );
+  // ₿ 등록했을 때만 · 이번 달 홈에만 (지금 시세라서)
+  const coinEl = shared.coin && <CoinCard coin={shared.coin} onOpen={() => setSheet({ type: "coin" })} />;
   const categoriesEl = <CategoryBudgetCard {...budgetProps} monthTxs={month.txs} refunds={refundIndex.totals}
     onOpenExtra={(title, subtitle, pick, support) => openList({ title, subtitle: `${subtitle} · 별도 지출`, txs: month.txs.filter(pick), pick, support })} />;
   // 살짝 보이는 중엔 오래된 달 요약을 안 읽어요 (넘어간 뒤에)
@@ -480,7 +487,7 @@ function Dashboard({ user }: { user: User }) {
       {t === "me" ? (
         <div className="pt-2">
           <SettingsSheet page uid={user.uid} me={me} toVersion={cur && updateReady} nameLocked={!!emailName} email={user.email} ym={ym} txs={month.txs} defaultBudget={month.defaultBudget} rules={shared.recurring}
-            onOpenRecurring={openRecurring} cards={shared.cards} onOpenCards={() => setSheet({ type: "cards" })} onOpenCategories={() => setSheet({ type: "categories" })} onOpenPatchNotes={() => setSheet({ type: "patchNotes" })}
+            onOpenRecurring={openRecurring} cards={shared.cards} onOpenCards={() => setSheet({ type: "cards" })} coin={shared.coin} onOpenCoin={() => setSheet({ type: "coin" })} onOpenCategories={() => setSheet({ type: "categories" })} onOpenPatchNotes={() => setSheet({ type: "patchNotes" })}
             ranks={shared.ranks} ranksLoaded={shared.ranksLoaded} today={today} onOpenRanks={() => setSheet({ type: "ranks" })} onClose={() => setTab("home")} quick={quick} />
         </div>
       ) : (
@@ -523,6 +530,7 @@ function Dashboard({ user }: { user: User }) {
               {allowanceEl}
               {cardsEl}
               {noSpendEl}
+              {coinEl}
               {goalsEl}
             </>
           ) : (

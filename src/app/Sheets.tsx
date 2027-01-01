@@ -9,6 +9,7 @@ import type { CardView } from "../features/cards/benefits";
 import { CardInfoSheet } from "../features/cards/CardInfoSheet";
 import { CardSheet } from "../features/cards/CardSheet";
 import { cardPaid } from "../features/cards/calc";
+import { CoinFormSheet, CoinSheet } from "../features/coin/CoinSheet";
 import { BudgetSheet } from "../features/budget/BudgetSheet";
 import type { Summary } from "../features/budget/calc";
 import { extraSpentOf } from "../features/budget/calc";
@@ -177,6 +178,9 @@ export function Sheets({ nav, user, me, now, today, ym, setYm, period, month, sh
         onOpenList={(title, subtitle, cardPart) => openOver({ type: "txlist", ym, title, subtitle, card: v.card.id, cardPart })} />
     );
   })()}
+  {view.type === "coin" && (shared.coin && !view.edit
+    ? <CoinSheet coin={shared.coin} onEdit={() => openOver({ type: "coin", edit: true })} onClose={closeSheet} />
+    : <CoinFormSheet coin={shared.coin} onClose={closeSheet} onDeleted={() => setSheet(null)} />)}
   {view.type === "lottery" && <LotterySheet uid={user.uid} myName={me?.name} today={today} onClose={closeSheet} onOpenCoupons={() => openOver({ type: "coupons" })} />}
   {view.type === "patchNotes" && <PatchNotesSheet onClose={closeSheet} />}
   {view.type === "ranks" && <RankSheet ranks={shared.ranks} loaded={shared.ranksLoaded} today={today} onClose={closeSheet} />}
