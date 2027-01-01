@@ -1,6 +1,6 @@
 // 🏠 홈: 이번 달 가용 예산 (💸 지출) · 하루 / 이번 주 / 이번 달 + 🐷 예상 저축액 한 줄 (BudgetCard part="allowance"에서 나눔 · v3.1.105)
 import { useEffect, useState } from "react";
-import { OUTSIDE_ALLOWANCE, inAllowance, normalizeCategory } from "../../lib/categories";
+import { inAllowance, normalizeCategory, outsideAllowance } from "../../lib/categories";
 import type { PeriodInfo } from "../../lib/dates";
 import { formatKRW, formatShort } from "../../lib/format";
 import { SUPPORT_LIMIT } from "../../lib/support";
@@ -42,8 +42,8 @@ export function AllowanceCard({ s, period, txs, inflows = [], support = null, on
 
   const isPast = period.state === "past";
   const effective: AvailableMode = isPast ? "month" : mode;
-  // ✉️ 지출 칸은 경조사비를 빼고 (한 번에 큰돈이라 페이스를 흐려요 · 아래 한 줄로 따로)
-  const all = computeAllowance(s.paceBudget, txs, period, effective, (t) => inAllowance(normalizeCategory(t.category)));
+  // ✉️ 2026년 12월까지는 경조사비를 빼고 아래 한 줄로 따로. 2027년 1월부터는 다른 지출과 똑같이 (1/1 태형)
+  const all = computeAllowance(s.paceBudget, txs, period, effective, (t) => inAllowance(normalizeCategory(t.category), period.key));
   const outsideSpent = s.totalVariableSpent - s.paceSpent;
   const segmented = !isPast && <Segmented<AvailableMode> options={[["day", "하루"], ["week", "이번 주"], ["month", "이번 달"]]} value={mode} onChange={changeMode} />;
   return (
@@ -53,7 +53,7 @@ export function AllowanceCard({ s, period, txs, inflows = [], support = null, on
         {segmented}
       </div>
 
-      {/* 홈은 그냥 '지출' (정기 결제 · 경조사비를 뺀 매일 쓰는 돈 · 12/15 태형). 예상 저축액 · 예산 설정은 고정지출과 나란히라 '변동지출' 그대로 */}
+      {/* 홈은 그냥 '지출' (정기 결제를 뺀 돈 · 12/15 태형). 예상 저축액 · 예산 설정은 고정지출과 나란히라 '변동지출' 그대로 */}
       <AllowanceBox title="💸 지출" a={all} mode={effective} period={period} help={help} onHelp={() => setHelp((h) => !h)}
         onOpen={onOpenAllowance && (() => onOpenAllowance({ from: all.from, to: all.to }, `${scopeWord(effective, period)} 지출`, rangeLabel(all, period)))} />
 
@@ -79,9 +79,9 @@ export function AllowanceCard({ s, period, txs, inflows = [], support = null, on
         </button>
       )}
 
-      {/* ✉️ 이 달 경조사비: 가용 예산과 따로 (예상 저축액 · 항목별 예산엔 그대로) */}
+      {/* ✉️ 이 달 경조사비: 2026년 12월까지만 가용 예산과 따로 (예상 저축액 · 항목별 예산엔 그대로) */}
       {outsideSpent !== 0 && (
-        <button type="button" onClick={() => onOpenCategory?.([...OUTSIDE_ALLOWANCE], "경조사비")}
+        <button type="button" onClick={() => onOpenCategory?.([...outsideAllowance(period.key)], "경조사비")}
           className={`outside-allowance w-full mt-3 flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-toss-bg text-left active:opacity-70`}>
           <span className="min-w-0">
             <span className="block text-sm font-semibold text-toss-text">✉️ {period.m}월 경조사비 {formatKRW(outsideSpent)}</span>
@@ -180,6 +180,7 @@ function CalcHelp({ a, inflow = 0, mode, period, onClose }: { a: Allowance; infl
   const line = (label: string, value: string, strong = false) => (
     <div className={`flex justify-between gap-2 ${strong ? "font-bold text-toss-text" : "text-toss-sub"}`}><span>{label}</span><span className="num shrink-0">{value}</span></div>
   );
+  const budgetLabel = `이번 달 지출 예산${inAllowance("livingEvents", period.key) ? "" : " (경조사비 빼고)"}`;
   const diffText = a.diff >= 0 ? `${formatKRW(a.diff)} 덜 씀` : `${formatKRW(-a.diff)} 더 씀`;
   return (
     <div ref={box} className="calc-help mt-3 p-3.5 rounded-2xl bg-toss-bg text-sm space-y-1 animate-sheet-up">
@@ -188,9 +189,9 @@ function CalcHelp({ a, inflow = 0, mode, period, onClose }: { a: Allowance; infl
         <button type="button" onClick={onClose} aria-label="닫기" className="text-toss-sub px-1">✕</button>
       </div>
       {inflow > 0 ? <>
-        {line("이번 달 지출 예산 (경조사비 빼고)", formatKRW(a.monthBudget - inflow))}
+        {line(budgetLabel, formatKRW(a.monthBudget - inflow))}
         {line("+ 💵 부가 수입", formatKRW(inflow))}
-      </> : line("이번 달 지출 예산 (경조사비 빼고)", formatKRW(a.monthBudget))}
+      </> : line(budgetLabel, formatKRW(a.monthBudget))}
       {line(`÷ ${period.m}월 일수`, `${period.dim}일`)}
       {line("= 하루 기준 (한 달 내내 같아요)", formatKRW(a.daily), true)}
       <div className="pt-1.5 mt-1 border-t border-toss-border space-y-1">
@@ -201,7 +202,7 @@ function CalcHelp({ a, inflow = 0, mode, period, onClose }: { a: Allowance; infl
         {line("= 차이", diffText, true)}
       </div>
       <p className="text-xs text-toss-sub pt-1.5 leading-relaxed">
-        🔁 정기 결제는 고정지출이라 빼고, ✉️ 경조사비도 빼요(이 달 저축은 그만큼 줄어요). 생필품처럼 한 번에 나가는 돈은 그날 지출로 쳐요.{" "}
+        {inAllowance("livingEvents", period.key) ? "🔁 정기 결제는 고정지출이라 빼요. 생필품 · 경조사비처럼" : "🔁 정기 결제는 고정지출이라 빼고, ✉️ 경조사비도 빼요(이 달 저축은 그만큼 줄어요). 생필품처럼"} 한 번에 나가는 돈은 그날 지출로 쳐요.{" "}
         {mode === "month" && !past ? `이번 달 예산은 ${formatKRW(a.monthBudget - a.monthSpent)} 남았어요.` : "덜 쓴 날이 있어도 하루 기준은 바뀌지 않아요."}
       </p>
     </div>

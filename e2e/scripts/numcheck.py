@@ -1,7 +1,7 @@
 import asyncio, os, re, sys
 from playwright.async_api import async_playwright
 # 🔢 숫자 맞추기 점검: 화면에 보이는 금액끼리, 그리고 저장된 기록으로 따로 계산한 값과 맞는지 봐요.
-#  1) 홈 '💸 지출' · ✉️ 경조사비 = 저장된 기록으로 직접 센 값 (회사 돈 · 상품권 · 12월부터 정기 결제는 빼고, 환불은 빼서)
+#  1) 홈 '💸 지출' · ✉️ 경조사비(2026년 12월까지만 따로) = 저장된 기록으로 직접 센 값 (회사 돈 · 상품권 · 12월부터 정기 결제는 빼고, 환불은 빼서)
 #  2) 다른 기기에서 기록이 들어오면(추가 · 회사 돈 · 상품권 · 경조사비 · 환불 · 예비비 항목) 숫자가 정확히 그만큼만 움직이는지
 #  3) 🧾 금액이 보이는 곳을 누르면 나오는 내역의 합계가 누른 곳에 보이던 금액 중 하나인지 (홈 · 내역 · 분석 4칸 · 지난 달)
 #  4) 내역 탭 '○건 · ○원' = 직접 센 값
@@ -52,7 +52,7 @@ ORACLE_JS = r"""(ym) => {
     if (t.gift) { out.gift += amt; continue; }
     out.household += amt;
     if (t.auto && ym >= '2026-12') continue;               // 🔁 정기 결제는 고정지출 (12월부터)
-    if (t.category === 'livingEvents') { out.events += amt; continue; } // ✉️ 경조사비는 가용 예산 밖
+    if (t.category === 'livingEvents' && ym < '2027-01') { out.events += amt; continue; } // ✉️ 경조사비는 2026년 12월까지만 가용 예산 밖
     out.all += amt;
     if (groupOf(t.category) === 'FOOD') out.food += amt;
   }
@@ -114,7 +114,7 @@ async def main():
             ("외식 +5,000", ["n_dine", "foodDining", 5000, {}], {"all": 5000, "events": 0}),
             ("🏢 회사 돈 +5,000", ["n_comp", "foodDining", 5000, {"company": True}], {"all": 0, "events": 0}),
             ("🎁 상품권 +5,000", ["n_gift", "foodCafe", 5000, {"gift": True}], {"all": 0, "events": 0}),
-            ("✉️ 경조사비 +50,000", ["n_evt", "livingEvents", 50000, {}], {"all": 0, "events": 50000}),
+            ("✉️ 경조사비 +50,000", ["n_evt", "livingEvents", 50000, {}], {"all": 50000, "events": 0} if ym_now >= "2027-01" else {"all": 0, "events": 50000}),
             ("↩️ 식재료 환불 -3,000", ["n_ref", "foodIngredients", -3000, {"refundOf": "마트"}], {"all": -3000, "events": 0}),
             ("💰 도서(예비비에서) +7,000", ["n_book", "c_book1", 7000, {}], {"all": 7000, "events": 0}),
             ("🔁 정기 결제 기록 +9,900", ["n_auto", "c_pet01", 9900, {"auto": True, "recurringId": "x"}], {"all": 0, "events": 0}),

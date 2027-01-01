@@ -30,7 +30,7 @@ import { CategorySheet } from "../features/settings/CategorySheet";
 import { PatchNotesSheet } from "../features/settings/PatchNotesSheet";
 import { CategoryTrendSheet, type CatTrendData } from "../features/trend/CategoryTrend";
 import { YearSheet } from "../features/yearly/YearSheet";
-import { normalizeCategory, normalizeSpender, type CategoryKey } from "../lib/categories";
+import { inAllowance, normalizeCategory, normalizeSpender, type CategoryKey } from "../lib/categories";
 import { shiftMonth, type PeriodInfo } from "../lib/dates";
 import { isSupported } from "../lib/support";
 import { isGift, isHousehold, isVariable, type Inflow, type Profile, type Transaction } from "../lib/types";
@@ -109,7 +109,7 @@ export function Sheets({ nav, user, me, now, today, ym, setYm, period, month, sh
     return (
       <BriefSheet key={v.kind} brief={b} loading={!briefs.ready} isLatest={v.key === lastWeekKey(today)} onClose={closeSheet}
         onKind={(kind) => setSheet({ ...v, kind, key: kind === "week" ? lastWeekKey(today) : shiftMonth(today.slice(0, 7), -1) })}
-        onOpenList={(title, category) => { const pick = briefPick(b, category); openOver({ type: "txlist", ym, title, subtitle: category ? b.range : "정기 결제 · 경조사비 빼고", txs: shared.history.filter(pick), pick }); }}
+        onOpenList={(title, category, outside) => { const pick = briefPick(b, category, outside); openOver({ type: "txlist", ym, title, subtitle: category ? b.range : `정기 결제${b.outside === 0 ? "" : inAllowance("livingEvents", b.to.slice(0, 7)) ? " · 12월 경조사비" : " · 경조사비"} 빼고`, txs: shared.history.filter(pick), pick }); }}
         onOpenTotal={() => { setYm(b.key); openOver({ type: "total", ym: b.key }); }} />
     );
   })()}

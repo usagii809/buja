@@ -29,11 +29,13 @@ export const BUDGET_KEYS = Object.keys(ZERO_BUDGET) as BudgetKey[];
 /** 묶음: 기본 3개 + 직접 추가하는 1개(EXTRA) · 합쳐서 4개까지 */
 export type GroupKey = "FOOD" | "LIVING" | "ESSENTIALS" | "EXTRA";
 /**
- * ✉️ 가용 예산(하루 · 이번 주 · 이번 달 페이스 · 오늘의 한마디)과 따로 보는 항목.
- * 경조사비는 한 번에 큰돈이 나가서 매일 쓰는 돈의 페이스를 흐려요. 예상 저축액 · 항목별 예산 · 성적표엔 그대로 들어가요 (12/14 태형)
+ * ✉️ 이 달부터 경조사비도 다른 지출과 똑같이 💸 지출(가용 예산 · 주간 보고서 · 오늘의 한마디 · 위젯)에 들어가요 (v3.2.191 · 2027-01-01 태형).
+ * 2026년 12월까지는 따로 봤어요 (12/14). 지난 달 숫자가 안 바뀌게 달마다 그때 기준으로 계산해요
  */
-export const OUTSIDE_ALLOWANCE: readonly string[] = ["livingEvents"];
-export const inAllowance = (key: string) => !OUTSIDE_ALLOWANCE.includes(key);
+export const EVENTS_IN_ALLOWANCE_FROM = "2027-01";
+/** 그 달(YYYY-MM) 가용 예산과 따로 보는 항목 */
+export const outsideAllowance = (ym: string): readonly string[] => (ym >= EVENTS_IN_ALLOWANCE_FROM ? [] : ["livingEvents"]);
+export const inAllowance = (key: string, ym: string) => !outsideAllowance(ym).includes(key);
 /**
  * ✉️ 그 달에만 예산을 잡는 항목: 경조사가 있는 달만 미리 적어요. 기본 예산(다음 달)으로는 안 넘어가요.
  * 매달 같은 예산을 잡으면 안 쓴 달엔 '아낀 돈', 쓴 달엔 '초과'로 틀려 보여서 (12/14 태형)
@@ -85,8 +87,8 @@ export const BUILTIN_CATEGORIES: readonly Category[] = [
 
 /** 💰 예비비 항목 키 */
 export const RESERVE_KEY = "livingReserve";
-/** 예비비에서 쓰는 항목이 될 수 없는 것: 예비비 자신 · 가용 예산과 따로 보는 경조사비 */
-export const canUseReserve = (key: string) => key !== RESERVE_KEY && !OUTSIDE_ALLOWANCE.includes(key);
+/** 예비비에서 쓰는 항목이 될 수 없는 것: 예비비 자신 · 그 달에만 예산을 잡는 경조사비 */
+export const canUseReserve = (key: string) => key !== RESERVE_KEY && !MONTH_ONLY.includes(key);
 const reserveMembers = new Set<string>();
 /** 💰 이 항목 지출을 예비비 예산에서 쓰는지 (카테고리 관리에서 켜요) */
 export const isReserveMember = (key: string) => reserveMembers.has(key);
@@ -409,12 +411,12 @@ export const fixedTotalOf = (b: Budget) => b.fixedLoan + b.fixedMaintenance + b.
 // 묶음(생활 · 예비비 …)에 예산을 잡고, 그 밑 항목엔 세부 예산을 적을 수 있어요.
 // 세부 예산을 안 적은 항목은 묶음의 '나머지'를 같이 써요 (💰 예비비와 같은 방식).
 // 한 항목이 넘쳐도 묶음 안에서 메워져요: 예상 저축액은 묶음 단위로 max(묶음 예산, 묶음에서 쓴 돈).
-// ✉️ 경조사비는 그 달에만 · 가용 예산 밖이라 묶음 예산에 안 들어가요.
+// ✉️ 경조사비는 예산을 그 달에만 잡아서 묶음 예산에 안 들어가요.
 /** 묶음 예산 키 (예산 문서에 grp_LIVING처럼) */
 export const groupBudgetKey = (g: string) => `grp_${g}`;
 export const groupBudgetOf = (b: Budget, g: string) => Number(b[groupBudgetKey(g)]) || 0;
-/** 묶음 예산에 들어가는 항목 (경조사비처럼 가용 예산 밖인 항목은 빼요) */
-export const groupMembers = (g: string) => CATEGORIES.filter((c) => c.group === g && !OUTSIDE_ALLOWANCE.includes(c.key));
+/** 묶음 예산에 들어가는 항목 (경조사비처럼 그 달에만 예산을 잡는 항목은 빼요) */
+export const groupMembers = (g: string) => CATEGORIES.filter((c) => c.group === g && !MONTH_ONLY.includes(c.key));
 
 export interface GroupPlan {
   group: GroupKey;
@@ -461,7 +463,7 @@ export function remainderPlanFor(b: Budget, key: string): GroupPlan | null {
 /** 묶음의 예산: 묶음 예산이 있으면 그것, 없으면 항목 합계 (경조사비 포함 여부는 includeOutside) */
 export function groupBudgetTotal(b: Budget, g: string, includeOutside = false): number {
   const plan = groupPlanOf(b, g);
-  const outside = includeOutside ? CATEGORIES.filter((c) => c.group === g && OUTSIDE_ALLOWANCE.includes(c.key)).reduce((t, c) => t + budgetOf(b, c.key), 0) : 0;
+  const outside = includeOutside ? CATEGORIES.filter((c) => c.group === g && MONTH_ONLY.includes(c.key)).reduce((t, c) => t + budgetOf(b, c.key), 0) : 0;
   return (plan ? plan.budget : groupMembers(g).reduce((t, c) => t + budgetOf(b, c.key), 0)) + outside;
 }
 /** 변동지출 예산 = 항목 예산 합계 + 묶음마다 나머지 */

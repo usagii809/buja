@@ -11,7 +11,7 @@ export function BriefSheet({ brief: b, loading, isLatest, onKind, onOpenList, on
   isLatest: boolean;
   onKind: (k: BriefKind) => void;
   /** 큰 숫자(주간) · 많이 쓴 곳 · 경조사비 → 쓴 내역 */
-  onOpenList: (title: string, category?: string) => void;
+  onOpenList: (title: string, category?: string, outside?: boolean) => void;
   /** 월간의 전체 쓴 돈 → 그 달 도넛 */
   onOpenTotal: () => void;
   onClose: () => void;
@@ -47,7 +47,7 @@ export function BriefSheet({ brief: b, loading, isLatest, onKind, onOpenList, on
               </div>
             </div>
           )}
-          {b.outside !== 0 && <div className="mt-3 rounded-xl bg-toss-bg px-2"><Row label="✉️ 경조사비 (따로)" amount={b.outside} onClick={() => onOpenList("경조사비", "livingEvents")} /></div>}
+          {b.outside !== 0 && <div className="mt-3 rounded-xl bg-toss-bg px-2"><Row label="✉️ 경조사비 (따로)" amount={b.outside} onClick={() => onOpenList("경조사비", "livingEvents", true)} /></div>}
         </div>
       )}
     </Sheet>

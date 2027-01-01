@@ -1,4 +1,4 @@
-import asyncio, os
+import asyncio, os, re
 from playwright.async_api import async_playwright
 # v2.8.61 화면 점검: 항목별 내역 · 무지출 날짜 내역 · 도넛 · 한 줄 문구 · 지난 달 목표
 URL = os.environ.get("BUJA_URL", "http://localhost:4173/")
@@ -171,18 +171,18 @@ async def main(width=390):
         t = await pg.locator("[role=dialog]").inner_text()
         log("지출 칸 → 지하철 · 다이소까지", all(x in t for x in ["지출 내역","지하철","다이소","치킨"]) and "회사점심" not in t, t[:90].replace("\n"," "))
         await pg.keyboard.press("Escape"); await pg.wait_for_timeout(400)
-        # ✉️ 경조사비는 변동지출 칸에서 빼고 아래 한 줄로 따로
+        # ✉️ 경조사비도 다른 지출처럼 지출 칸에 · 따로 나오던 줄은 없음 (2027년 1월부터 · 12월까지는 verify의 '경조사비' 단계가 봐요)
         spent0 = await pg.get_by_role("button", name="지출 쓴 내역 보기", exact=True).inner_text()
         await pg.evaluate("""()=>{const S=window.__store,B='ledgers/shared_household/',n=new Date(),p=x=>String(x).padStart(2,'0'),ym=n.getFullYear()+'-'+p(n.getMonth()+1);
           S.set(B+'transactions/events1',{date:ym+'-03',yearMonth:ym,category:'livingEvents',amount:600000,memo:'결혼식',spender:'공동',createdBy:'u1',createdAt:3000});window.__fire();}""")
         await pg.wait_for_timeout(500)
         spent1 = await pg.get_by_role("button", name="지출 쓴 내역 보기", exact=True).inner_text()
-        line = await pg.locator(".outside-allowance").inner_text() if await pg.locator(".outside-allowance").count() else ""
-        log("✉️ 경조사비 60만: 변동지출 칸 그대로 · 아래 한 줄로 따로", spent0 == spent1 and "경조사비" in line and "600,000" in line and "💐" not in line, line.replace("\n"," "))
+        n0, n1 = [int(re.search(r"([\d,]+)원 썼어요", x).group(1).replace(",", "")) for x in (spent0, spent1)]
+        log("✉️ 경조사비 60만: 지출 칸에 그대로 더해짐 · 따로 나오는 줄 없음", n1 - n0 == 600000 and await pg.locator(".outside-allowance").count() == 0, f"{n0:,} → {n1:,}")
         await pg.locator(".allowance").first.locator("xpath=ancestor::section[1]").screenshot(path=f"{OUT}/{tag}_outside.png")
-        await pg.locator(".outside-allowance").click(); await pg.wait_for_timeout(500)
+        await pg.get_by_role("button", name="지출 쓴 내역 보기", exact=True).click(); await pg.wait_for_timeout(500)
         t = await pg.locator("[role=dialog]").inner_text()
-        log("경조사비 줄 → 경조사비 내역", "결혼식" in t, t[:60].replace("\n"," "))
+        log("지출 칸 → 내역에 경조사비도", "결혼식" in t, t[:60].replace("\n"," "))
         await pg.keyboard.press("Escape"); await pg.wait_for_timeout(400)
         await pg.evaluate("()=>{window.__store.delete('ledgers/shared_household/transactions/events1');window.__fire();}")
         await pg.wait_for_timeout(400)

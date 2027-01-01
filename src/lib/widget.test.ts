@@ -11,11 +11,10 @@ const src = readFileSync(new URL("../../widget/buja-widget.js", import.meta.url)
 const cut = src.indexOf("// ── 그리기 ──");
 // Scriptable 전용 Color는 계산에 안 써서 빈 걸로
 const summarize = new Function("Color", `${src.slice(0, cut)}\nreturn summarize;`)(class { static dynamic() { return {}; } }) as (input: unknown, now: Date) => {
-  varBudget: number; spent: number; plannedSavings: number; projectedSavings: number;
+  varBudget: number; spent: number; weekSpent: number; todaySpent: number; plannedSavings: number; projectedSavings: number;
 };
 
 const ym = "2026-12";
-const now = new Date(2026, 11, 15, 12);
 const T = (id: string, d: number, category: string, amount: number, extra: Partial<Transaction> = {}) =>
   ({ id, date: `${ym}-${String(d).padStart(2, "0")}`, yearMonth: ym, category, amount, memo: id, spender: "태형", createdBy: "u1", createdAt: d, ...extra }) as Transaction;
 
@@ -42,7 +41,10 @@ const cases: { name: string; cfg: CategoryConfig; month: Record<string, number |
 
 describe("📱 위젯 ↔ 앱 같은 숫자", () => {
   afterEach(() => applyCategoryConfig({}));
-  for (const c of cases) it(c.name, () => {
+  // ✉️ 경조사비가 지출에 들어가기 전(12월) · 뒤(1월) 둘 다 (v3.2.191)
+  for (const ym of ["2026-12", "2027-01"]) for (const c0 of cases) it(`${ym} · ${c0.name}`, () => {
+    const now = ym === "2026-12" ? new Date(2026, 11, 15, 12) : new Date(2027, 0, 15, 12);
+    const c = { ...c0, txs: c0.txs.map((t) => ({ ...t, date: t.date.replace("2026-12", ym), yearMonth: ym })) };
     applyCategoryConfig(c.cfg);
     const base = c.name.includes("예전 방식") ? { ...def, grp_LIVING: 0, grp_EXTRA: 0 } : def;
     const dflt = asDefaultBudget(normalizeBudget(base));
@@ -52,5 +54,12 @@ describe("📱 위젯 ↔ 앱 같은 숫자", () => {
     const w = summarize({ defaultBudget: base, monthBudget: c.month, catConfig: c.cfg, txs: c.txs, goals: [], rules: [], inflows }, now);
     expect({ 예산: w.varBudget, 쓴돈: w.spent, 계획저축: w.plannedSavings, 예상저축: w.projectedSavings })
       .toEqual({ 예산: app.paceBudget, 쓴돈: app.paceSpent, 계획저축: app.plannedSavings, 예상저축: app.projectedSavings });
+  });
+  it("✉️ 이번 주 지출: 두 달에 걸친 주는 기록한 달 기준 (12월 경조사비는 빼고 1월 것은 넣고)", () => {
+    const at = (date: string, category: string, amount: number) => ({ ...T(date, 1, category, amount), date, yearMonth: date.slice(0, 7) });
+    const w = summarize({ defaultBudget: def, monthBudget: null, catConfig: {}, goals: [], rules: [], inflows: [],
+      prevTxs: [at("2026-12-30", "livingEvents", 100000), at("2026-12-31", "foodDining", 10000)],
+      txs: [at("2027-01-01", "livingEvents", 50000), at("2027-01-01", "foodCafe", 3000)] }, new Date(2027, 0, 1, 12));
+    expect([w.weekSpent, w.todaySpent, w.spent]).toEqual([63000, 53000, 53000]);
   });
 });

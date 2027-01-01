@@ -49,7 +49,7 @@ describe("📮 주간 보고서", () => {
     expect(mondayOf("2026-12-28")).toBe("2026-12-28");
     expect(lastWeekKey("2026-12-28")).toBe("2026-12-21");
   });
-  it("숫자: 기준 = 하루 기준 × 7 · 정기 결제와 경조사비는 빼요", () => {
+  it("숫자: 기준 = 하루 기준 × 7 · 정기 결제와 (12월까지) 경조사비는 빼요", () => {
     const b = weekBrief("2026-12-21", src([
       tx("2026-12-20", "foodDining", 999), tx("2026-12-21", "foodDining", 100000), tx("2026-12-27", "foodIngredients", 40000), tx("2026-12-28", "foodDining", 999),
       tx("2026-12-23", "livingEvents", 100000), tx("2026-12-24", "livingTelecom", 30000, { auto: true })]));
@@ -73,6 +73,24 @@ describe("📮 주간 보고서", () => {
     expect(b.base).toBe(30000 * 4 + 20000 * 3);
     expect(b.range).toBe("12월 28일 ~ 1월 3일");
     expect(b.lines[0]).toBe("적어두신 지출이 없어요. 빠진 게 있으면 지금 적어주세요.");
+  });
+  it("✉️ 1월부터 경조사비도 지출에: 두 달에 걸친 주는 기록한 달 기준", () => {
+    const list = [tx("2026-12-30", "livingEvents", 100000), tx("2027-01-02", "livingEvents", 50000), tx("2027-01-02", "foodDining", 20000)];
+    const b = weekBrief("2026-12-28", src(list));
+    expect([b.total, b.outside]).toEqual([70000, 100000]);
+    expect(b.top.map((r) => [r.key, r.amount])).toEqual([["livingEvents", 50000], ["foodDining", 20000]]);
+    // 누르면 나오는 내역도 숫자와 같게
+    const total = (...a: [string?, boolean?]) => list.filter(briefPick(b, ...a)).reduce((s, t) => s + t.amount, 0);
+    expect([total(), total("livingEvents"), total("livingEvents", true)]).toEqual([70000, 50000, 100000]);
+    const jan = weekBrief("2027-01-04", src([tx("2027-01-05", "livingEvents", 100000)]));
+    expect([jan.total, jan.outside, jan.diff]).toEqual([100000, 0, 110000]);
+  });
+  it("✉️ 전주와 견줄 땐 같은 기준으로 (12월에 뺀 경조사비 때문에 늘었다고 하지 않아요)", () => {
+    const food = (d: string) => [1, 2, 3].map((i) => tx(d, "foodDining", 20000 + i));
+    const list = [tx("2026-12-29", "livingEvents", 50000), ...food("2026-12-30"), ...food("2027-01-05"), tx("2027-01-06", "livingEvents", 45000)];
+    expect(weekBrief("2027-01-04", src(list)).lines.join()).not.toContain("전주보다");
+    const later = [...food("2027-01-05"), ...food("2027-01-12"), tx("2027-01-13", "livingEvents", 45000)];
+    expect(weekBrief("2027-01-11", src(later)).lines.join()).toContain("경조사비가 전주보다 45,000원 늘었어요");
   });
   it("예산을 넘은 달 · 달의 마지막 날로 끝난 주", () => {
     expect(weekBrief("2026-12-21", src([tx("2026-12-02", "foodDining", 1000000), tx("2026-12-22", "foodDining", 10000)])).lines.at(-1)).toBe("12월 지출 예산은 이미 80,000원 넘었어요. 남은 4일은 꼭 필요한 것만 쓰시는 게 좋겠어요.");
@@ -114,7 +132,8 @@ describe("📮 눌러서 나오는 내역 · 알림 주소", () => {
     const list = [tx("2026-12-21", "foodDining", 100000), tx("2026-12-22", "foodDining", 5000, { company: true }), tx("2026-12-23", "livingEvents", 7000), tx("2026-12-24", "livingTelecom", 3000, { auto: true })];
     const b = weekBrief("2026-12-21", src(list.filter((t) => !t.company)));
     expect(list.filter(briefPick(b)).reduce((s, t) => s + t.amount, 0)).toBe(b.total);
-    expect(list.filter(briefPick(b, "livingEvents")).map((t) => t.amount)).toEqual([7000]);
+    expect(list.filter(briefPick(b, "livingEvents", true)).map((t) => t.amount)).toEqual([7000]);
+    expect(list.filter(briefPick(b, "livingEvents"))).toEqual([]);
   });
   it("주소 읽기: 이상한 값 · 너무 오래된 것은 지난주 · 지난달로", () => {
     expect(parseBriefId("week-2026-12-21", "2026-12-28")).toEqual({ kind: "week", key: "2026-12-21" });

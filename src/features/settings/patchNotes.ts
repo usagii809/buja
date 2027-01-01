@@ -19,6 +19,13 @@ export const PATCH_KIND_LABEL: Record<PatchKind, string> = { add: "추가", chan
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.2.191", date: "2027-01-01",
+    items: [
+      { kind: "change", text: "경조사비도 1월부터 다른 지출처럼 홈 '지출'과 주간 보고서에 들어가요 (12월까지는 그대로)" },
+      { kind: "remove", text: "1월부터 홈의 '경조사비' 줄" }
+    ]
+  },
+  {
     version: "3.2.190", date: "2027-01-01",
     items: [{ kind: "change", text: "아래 메뉴 아이콘의 빛을 조금 더 은은하게 했어요" }]
   },

@@ -1,5 +1,5 @@
 import { isSupported, netCompanyShare } from "../../lib/support";
-import { CATEGORIES, CATEGORY_MAP, GROUPS, OUTSIDE_ALLOWANCE, RESERVE_KEY, budgetOf, groupPlansOf, isReserveMember, remainderPlanFor, reserveMemberKeys, type Budget, type CategoryKey, type GroupPlan, fixedTotalOf, normalizeCategory, variableBudgetOf } from "../../lib/categories";
+import { CATEGORIES, CATEGORY_MAP, GROUPS, RESERVE_KEY, budgetOf, groupPlansOf, isReserveMember, remainderPlanFor, reserveMemberKeys, type Budget, type CategoryKey, type GroupPlan, fixedTotalOf, normalizeCategory, outsideAllowance, variableBudgetOf } from "../../lib/categories";
 import type { PeriodInfo } from "../../lib/dates";
 import { isFixedRecurring, isGift, isHousehold, isVariable, recurringIsFixed, type Transaction } from "../../lib/types";
 
@@ -59,7 +59,7 @@ export interface Summary {
   usage: Usage;
   totalVariableBudget: number;
   totalVariableSpent: number;
-  /** ✉️ 가용 예산 · 한마디용: 변동지출에서 경조사비를 뺀 예산(+ 💵 들어온 돈) · 쓴 돈 */
+  /** 가용 예산 · 한마디용: 변동지출 예산(+ 💵 들어온 돈) · 쓴 돈. ✉️ 2026년 12월까지는 경조사비를 빼요 */
   paceBudget: number;
   paceSpent: number;
   /** 진행 중인 달: 항목마다 max(예산, 실제) / 끝난 달: 실제 지출 */
@@ -92,8 +92,9 @@ export function computeSummary(budget: Budget, txs: Transaction[], period: Perio
   const fixedTotal = fixedBudget + recurring;
   const totalVariableBudget = variableBudgetOf(budget);
   const totalVariableSpent = sumUsage(usage);
-  const outsideBudget = OUTSIDE_ALLOWANCE.reduce((t, k) => t + budgetOf(budget, k), 0);
-  const outsideSpent = OUTSIDE_ALLOWANCE.reduce((t, k) => t + (usage[k as keyof Usage] || 0), 0);
+  const outside = outsideAllowance(period.key);
+  const outsideBudget = outside.reduce((t, k) => t + budgetOf(budget, k), 0);
+  const outsideSpent = outside.reduce((t, k) => t + (usage[k as keyof Usage] || 0), 0);
 
   // 💰 예비비에서 쓰는 항목은 따로 세지 않고 예비비 하나로 (예비비 예산 안이면 저축이 그대로예요)
   // 📦 묶음 예산이 있는 묶음은 묶음 단위로: 한 항목이 넘쳐도 묶음 안에서 메워져요

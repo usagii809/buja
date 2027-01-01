@@ -380,6 +380,65 @@ export const STEPS = [
     }
   },
   {
+    name: "경조사비",
+    // 2026년 12월까지는 따로 · 2027년 1월부터는 다른 지출과 똑같이 (v3.2.191)
+    state: (d) => Object.assign(d, Object.fromEntries([
+      tx("e1", "2027-01-15", "livingEvents", 200_000, "점검 결혼식", "공동"),
+      tx("e2", "2027-01-06", "livingEvents", 70_000, "점검 돌잔치", "경은"),
+      tx("e3", "2026-12-12", "livingEvents", 300_000, "점검 지난 결혼식", "공동")
+    ])),
+    run: async (t) => {
+      // 오늘 12,000 + 18,000 + 경조사비 200,000
+      await t.text("오늘 지출에 들어가요", t.cur.locator(HOME.spent), "50,000원 오늘 230,000원 썼어요› 180,000원 더 썼어요");
+      await t.tap(t.cur.getByRole("button", { name: "이번 달", exact: true }));
+      await t.text("이번 달 지출에도", t.cur.locator(HOME.spent), /1,550,000원.*383,500원 썼어요/); // 113,500 + 270,000
+      t.ok(!(await t.cur.locator(".outside-allowance").count()), "1월엔 경조사비 줄이 따로 없어야 해요");
+      await t.shot("1월 홈", { full: true });
+      await t.tap(t.cur.getByRole("button", { name: /지출 쓴 내역 보기/ }));
+      await t.text("누르면 나오는 내역 합계", t.sheet.locator(".tx-list-summary"), "383,500원");
+      await t.see("점검 결혼식", t.sheet);
+      await t.tap("닫기");
+      await t.closed();
+      await t.tap("계산 방법");
+      await t.shot("1월 계산 방법");
+      // 12월은 예전 그대로: 지출 400,000원 · 경조사비는 따로 한 줄
+      await t.tap("이전 달");
+      await t.text("12월 지출은 그대로", t.cur.locator(HOME.spent), /400,000원 썼어요/);
+      await t.text("12월 경조사비는 따로", t.cur.locator(".outside-allowance"), "12월 경조사비 300,000원");
+      await t.shot("12월 홈", { full: true });
+      await t.tab("분석", "결산");
+      await t.tap(t.cur.locator("#openBriefBtn"));
+      await t.text("지난주 보고에도 들어가요", t.sheet.locator(".brief-total"), "70,000원");
+      await t.see("경조사비", t.sheet);
+      await t.shot("주간 보고서");
+    }
+  },
+  {
+    name: "경조사비 · 두 달에 걸친 주",
+    now: "2027-01-04T09:00:00+09:00",
+    state: (d) => Object.assign(d, Object.fromEntries([
+      tx("e1", "2026-12-30", "livingEvents", 100_000, "점검 12월 결혼식", "공동"),
+      tx("e2", "2027-01-02", "livingEvents", 50_000, "점검 1월 돌잔치", "경은")
+    ])),
+    run: async (t) => {
+      await t.tab("분석", "결산");
+      await t.tap(t.cur.locator("#openBriefBtn"));
+      await t.text("1월 것만 지출에", t.sheet.locator(".brief-total"), "50,000원");
+      await t.tap(t.sheet.locator(".brief-total"));
+      await t.see("정기 결제 · 12월 경조사비 빼고", t.sheet);
+      await t.see("점검 1월 돌잔치", t.sheet);
+      await t.page.goBack();
+      await t.sheet.locator(".brief-total").waitFor();
+      const rows = t.sheet.locator(".brief-row");
+      await t.text("12월 것은 따로", rows.last(), "100,000원");
+      await t.shot("지난주 보고서");
+      await t.tap(rows.last());
+      await t.see("점검 12월 결혼식", t.sheet);
+      t.ok(!(await t.sheet.getByText("점검 1월 돌잔치").count()), "따로 뺀 줄의 내역에 1월 기록이 나와요");
+      await t.shot("따로 뺀 내역");
+    }
+  },
+  {
     name: "내역",
     run: async (t) => {
       await t.tab("내역");

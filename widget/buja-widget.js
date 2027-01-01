@@ -1,4 +1,4 @@
-// 부자 되기 프로젝트 💰 — Scriptable 위젯 v9 (문구: 지출 · 바뀐 기록만 읽기 · 정기 결제는 고정지출 · ✉️ 경조사비는 그 달 예산만 · 남은 돈 · 오늘/이번 주에서 따로)
+// 부자 되기 프로젝트 💰 — Scriptable 위젯 v10 (✉️ 경조사비도 2027년 1월부터 지출에 · 바뀐 기록만 읽기 · 정기 결제는 고정지출)
 // 여러 화면을 넘겨 보려면: 위젯을 여러 개 만들고(Parameter만 다르게) 하나를 다른 위젯 위로 끌어다 놓으면 '스택'이 돼요. 위아래로 스와이프.
 // 크기 (홈 화면 앱 아이콘 칸 기준): 2×2 · 4×2 · 4×4(전체 대시보드)
 // 위젯 편집 → Parameter 칸에 보기 모드를 적어요:
@@ -19,8 +19,9 @@ const FIXED_KEYS = ["fixedLoan", "fixedMaintenance", "fixedEvents"];
 // 🔁 이 달부터 정기 결제(자동 기록)는 고정지출로 쳐요 (앱의 RECURRING_FIXED_FROM)
 const RECURRING_FIXED_FROM = "2026-12";
 const isFixedRecurring = (t) => !!t.auto && String(t.date || "").slice(0, 7) >= RECURRING_FIXED_FROM;
-// ✉️ 앱의 OUTSIDE_ALLOWANCE: 남은 돈 · 오늘 · 이번 주 쓴 돈에선 빼요 (예상 저축액엔 들어가요)
-const OUTSIDE_ALLOWANCE = ["livingEvents"];
+// ✉️ 앱의 outsideAllowance: 2026년 12월까지는 경조사비를 남은 돈 · 오늘 · 이번 주 쓴 돈에서 빼고, 2027년 1월부터는 다른 지출과 똑같이 (예상 저축액엔 늘 들어가요)
+const EVENTS_IN_ALLOWANCE_FROM = "2027-01";
+const isOutside = (key, ym) => key === "livingEvents" && ym < EVENTS_IN_ALLOWANCE_FROM;
 // ✉️ 앱의 MONTH_ONLY: 그 달에만 잡는 예산 (기본 예산에 남아 있어도 다음 달로 안 넘겨요)
 const MONTH_ONLY = ["livingEvents"];
 const BUILTIN = [
@@ -223,7 +224,7 @@ function noSpend(txs, prevTxs, firstRecord, best, now) {
 function weekSpent(all, now) {
   const mon = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7));
   const from = dateStr(mon), to = dateStr(now);
-  return all.filter((t) => !t.company && !t.gift && !isFixedRecurring(t) && !OUTSIDE_ALLOWANCE.includes(t.category) && t.date >= from && t.date <= to).reduce((s, t) => s + num(t.amount), 0);
+  return all.filter((t) => !t.company && !t.gift && !isFixedRecurring(t) && !isOutside(t.category, String(t.date || "").slice(0, 7)) && t.date >= from && t.date <= to).reduce((s, t) => s + num(t.amount), 0);
 }
 
 /** 무지출 일수에 맞는 성장 단계 이모지 (0일 = 💸) */
@@ -244,7 +245,7 @@ function summarize({ defaultBudget, monthBudget, catConfig, txs, prevTxs = [], f
   if (monthBudget) GROUP_KEYS.forEach((g) => { budget[`grp_${g}`] = num(monthBudget[`grp_${g}`]); });
   const cats = buildCategories(catConfig);
   const reserveFrom = new Set(((catConfig && Array.isArray(catConfig.reserveFrom) && catConfig.reserveFrom) || [])
-    .filter((k) => k !== RESERVE_KEY && !OUTSIDE_ALLOWANCE.includes(k) && cats.some((c) => c.key === k)));
+    .filter((k) => k !== RESERVE_KEY && !MONTH_ONLY.includes(k) && cats.some((c) => c.key === k)));
   const catKeys = new Set(cats.map((c) => c.key));
   const norm = (k) => { const x = LEGACY[k] || k || ""; return catKeys.has(x) ? x : "livingOther"; };
 
@@ -266,7 +267,7 @@ function summarize({ defaultBudget, monthBudget, catConfig, txs, prevTxs = [], f
     const a = num(t.amount);
     usage[norm(t.category)] += a;
     by[spenderOf(t.spender)] += a;
-    if (OUTSIDE_ALLOWANCE.includes(norm(t.category))) return; // ✉️ 경조사비는 항목별 · 저축에만
+    if (isOutside(norm(t.category), ym)) return; // ✉️ 2026년 12월까지 경조사비는 항목별 · 저축에만
     spent += a;
     if (isMine(t)) myMonth += a;
     if (t.date === today) {
@@ -293,7 +294,7 @@ function summarize({ defaultBudget, monthBudget, catConfig, txs, prevTxs = [], f
   const plans = GROUP_KEYS.map((g) => {
     const set = num(budget[`grp_${g}`]);
     if (set <= 0) return null;
-    const members = cats.filter((c) => c.group === g && !OUTSIDE_ALLOWANCE.includes(c.key));
+    const members = cats.filter((c) => c.group === g && !MONTH_ONLY.includes(c.key));
     const subTotal = members.reduce((s, c) => s + bud(c.key), 0);
     const units = members.filter((c) => !reserveFrom.has(c.key) && !noBudget.has(c.key)).map((c) => c.key);
     return { group: g, name: groupNames[g] || GROUP_NAMES[g] || g, budget: Math.max(set, subTotal), remainder: Math.max(0, set - subTotal), units, remainderKeys: units.filter((k) => bud(k) <= 0) };
@@ -314,8 +315,8 @@ function summarize({ defaultBudget, monthBudget, catConfig, txs, prevTxs = [], f
   const varBudgetAll = cats.reduce((s, c) => s + bud(c.key), 0) + remainders;
   // 💵 들어온 돈 (보너스 · 성과급 · 앱 v3.2.123): 가용 예산(남은 돈)에 더하고, 저축은 기본 수입 + 들어온 돈 기준
   const inflow = (inflows || []).reduce((s, x) => s + Math.max(0, num(x.amount)), 0);
-  // 남은 돈 · 사용률은 경조사비를 빼고 (앱의 가용 예산 · 한마디와 같은 기준)
-  const varBudget = cats.filter((c) => !OUTSIDE_ALLOWANCE.includes(c.key)).reduce((s, c) => s + bud(c.key), 0) + remainders + inflow;
+  // 남은 돈 · 사용률 (앱의 가용 예산 · 한마디와 같은 기준 · 경조사비는 2026년 12월까지만 빼요)
+  const varBudget = cats.filter((c) => !isOutside(c.key, ym)).reduce((s, c) => s + bud(c.key), 0) + remainders + inflow;
   const fixed = FIXED_KEYS.reduce((s, k) => s + num(budget[k]), 0) + recurringPosted + recurringPending;
   const income = num(budget.income);
   const unitBudget = plans.reduce((s, p) => s + p.budget, 0)

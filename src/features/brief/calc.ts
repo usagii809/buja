@@ -1,6 +1,6 @@
 // 📮 주간 · 월간 보고서 (v3.2.169 · 12/27 태형: "유능한 비서가 작성한 것처럼")
 // - 문장은 정해둔 규칙으로 만들어요 (AI 없음 · 숫자는 전부 기록에서 직접)
-// - 숫자 기준은 홈 가용 예산과 같아요: 주간은 💸 지출 칸(정기 결제 · 경조사비 빼고), 월간은 전체 쓴 돈 + 지출 예산
+// - 숫자 기준은 홈 가용 예산과 같아요: 주간은 💸 지출 칸(정기 결제 빼고 · 경조사비는 2026년 12월까지만 빼고), 월간은 전체 쓴 돈 + 지출 예산
 // - 그 주 · 그 달이 '끝났을 때' 모습으로 써요. 알림은 앱이 미리 만들어 둔 문장을 Worker가 월요일 · 1일 아침에 보내요
 import { CATEGORIES, CATEGORY_MAP, budgetOf, inAllowance, isReserveMember, normalizeCategory, type Budget } from "../../lib/categories";
 import { daysInMonth, getPeriodInfo, shiftMonth, toDateStr, todayYm } from "../../lib/dates";
@@ -45,7 +45,7 @@ export interface Brief {
   lines: string[];
   /** 많이 쓴 곳 4개까지 */
   top: BriefRow[];
-  /** ✉️ 주간에서 따로 뺀 경조사비 */
+  /** ✉️ 주간에서 따로 뺀 경조사비 (2026년 12월 기록만) */
   outside: number;
   /** 월간: 모은 돈 (수입을 안 적었으면 null) */
   saved: number | null;
@@ -118,14 +118,14 @@ function monthSummary(ym: string, src: BriefSource) {
   const end = getPeriodInfo(ym, new Date(Number(ym.slice(0, 4)), Number(ym.slice(5)), 1));
   return { txs, s: computeSummary(src.budgetOfMonth(ym), txs, end, 0, src.inflowOf(ym)) };
 }
-/** 💸 지출 칸에 들어가는 기록 (정기 결제 · 경조사비 빼고) */
-const inPace = (t: Transaction) => isVariable(t) && inAllowance(normalizeCategory(t.category));
+/** 💸 지출 칸에 들어가는 기록 (정기 결제 빼고 · ✉️ 경조사비는 그 기록의 달 기준으로). ym을 주면 그 달 기준으로 봐요 */
+const inPace = (t: Transaction, ym = String(t.date).slice(0, 7)) => isVariable(t) && inAllowance(normalizeCategory(t.category), ym);
 
 export function weekBrief(monday: string, src: BriefSource): Brief {
   const sunday = addDays(monday, 6);
   const between = (from: string, to: string) => src.txs.filter((t) => t.date >= from && t.date <= to);
   const all = between(monday, sunday).filter(isVariable);
-  const list = all.filter(inPace);
+  const list = all.filter((t) => inPace(t));
   const total = sum(list);
   // 기준 = 날마다 그 달의 하루 기준을 더한 값 (주가 두 달에 걸쳐도 맞게 · 한 달 안이면 홈 '이번 주'와 같아요)
   const daily = new Map<string, number>();
@@ -150,7 +150,9 @@ export function weekBrief(monday: string, src: BriefSource): Brief {
     if (one && amountOf(one) >= 50000 && amountOf(one) >= total * 0.4 && amountOf(one) <= total) {
       lines.push(`${one.memo || nameOf(normalizeCategory(one.category))} ${formatKRW(amountOf(one))} 한 건이 가장 컸어요.`);
     } else {
-      const line = prevOk ? changeLine(biggestChange(list, between(prevFrom, addDays(monday, -1)).filter(inPace), 20000), "전주", good) : null;
+      // 두 주를 같은 기준으로: 전주에 경조사비를 뺐으면 이번 주도 빼고 견줘요
+      const same = (t: Transaction) => inPace(t, prevFrom.slice(0, 7));
+      const line = prevOk ? changeLine(biggestChange(all.filter(same), between(prevFrom, addDays(monday, -1)).filter(same), 20000), "전주", good) : null;
       if (line) lines.push(line);
     }
   }
@@ -223,9 +225,9 @@ export function monthBrief(ym: string, src: BriefSource): Brief {
   };
 }
 
-/** 이 보고서의 기록만 고르기 (줄 · 큰 숫자를 누르면 나오는 내역 · 숫자와 같은 기준으로) */
-export const briefPick = (b: Pick<Brief, "kind" | "from" | "to">, category?: string) => (t: Transaction) =>
-  t.date >= b.from && t.date <= b.to && !t.company && !t.gift && (b.kind === "week" && (!category || inAllowance(category)) ? inPace(t) : isVariable(t))
+/** 이 보고서의 기록만 고르기 (줄 · 큰 숫자를 누르면 나오는 내역 · 숫자와 같은 기준으로). outside = ✉️ 주간에서 따로 뺀 줄 */
+export const briefPick = (b: Pick<Brief, "kind" | "from" | "to">, category?: string, outside = false) => (t: Transaction) =>
+  t.date >= b.from && t.date <= b.to && !t.company && !t.gift && isVariable(t) && (b.kind === "month" || inPace(t) !== outside)
   && (!category || normalizeCategory(t.category) === category);
 
 /** 앱이 Worker에 미리 올려두는 알림 문구: 지난주 · 이번 주 · 지난달 · 이번 달 */

@@ -394,8 +394,8 @@ function Dashboard({ user }: { user: User }) {
     onEditDefault: () => setSheet({ type: "budget", mode: "default" }),
     onOpenAllowance: (range: { from: number; to: number }, title: string, subtitle: string) =>
       openList({ title, range, subtitle,
-        // ✉️ 변동지출 칸은 경조사비를 빼고 계산해서 내역도 빼요
-        categories: CATEGORIES.filter((c) => inAllowance(c.key)).map((c) => c.key) }) };
+        // ✉️ 지출 칸에서 경조사비를 빼는 달(2026년 12월까지)은 내역도 빼요
+        categories: CATEGORIES.filter((c) => inAllowance(c.key, ym)).map((c) => c.key) }) };
   // 📚 자기계발비 한도는 태형 폰에서만 (회사 지원을 태형만 받아요)
   const allowanceEl = <AllowanceCard {...budgetProps}
     support={(me?.name ?? emailName) === "태형" && period.state !== "future" ? supportUsed(month.txs, ym, refundIndex.totals) : null}
