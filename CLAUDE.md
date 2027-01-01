@@ -30,7 +30,7 @@
   - 정한 규칙 · 이유는 `docs/decisions.md` 표에. 모르면 바로 틀리는 것만 이 문서에도 한 줄
   - 화면에서 달라진 게 있으면 `src/features/settings/patchNotes.ts` 맨 위에도 쓰는 사람 말로 짧게 (추가 · 변경 · 삭제만 · 수치 · 코드 이름 없이). 화면이 그대로면 안 적어요
 - **`main`에 바로 커밋 · 푸시해요** (PR · 브랜치 안 써요). 커밋 메시지는 작업 기록용이라 자세히: 첫 줄 `vX.Y.Z 무엇을 했는지`, 본문에 무엇을 왜(요청 · 정한 숫자 · 문구 그대로) · 파일마다 달라진 것 · 확인한 결과 · 남은 일(레포 밖에서 할 일)
-- **푸시한 뒤:** Actions의 **Deploy to GitHub Pages**(1분쯤)가 초록 ✓인지 직접 보고 알려줘요. **화면 점검**은 15분 안팎이라 못 기다리면 "아직 도는 중"이라고 말해요 (실패해도 배포는 돼요)
+- **푸시한 뒤:** Actions의 **Deploy to GitHub Pages**(1분쯤)가 초록 ✓인지 직접 보고 알려줘요. **화면 점검**은 10분 안팎(다섯 묶음이 동시에)이라 못 기다리면 "아직 도는 중"이라고 말해요 (실패해도 배포는 돼요)
 - **`worker/push-worker.js` · `widget/buja-widget.js`가 바뀌면** 푸시 직후 `SendUserFile`로 그 파일을 바로 보내고, 붙여넣을 곳(Worker = Cloudflare 대시보드 / 위젯 = Scriptable)과 확인할 버전 문구만 한 줄. 안 바뀐 쪽은 "안 바뀌었어요"
 - 레포 맨 위에 새 파일 · 폴더를 만들면 `.github/check-layout.mjs` 목록에도 넣어요 (아니면 배포가 멈춰요)
 - GitHub 연결이 안 된 세션이면 바뀐 파일을 zip으로 전달해요 (방법: `docs/decisions.md`의 'zip으로 전달할 때')
@@ -93,7 +93,7 @@
 
 ## 가짜 DB로 화면 점검하기
 
-진짜 Firebase 대신 메모리 가짜 DB(`e2e/mocks/`)로 앱을 띄워요 (verify 스킬도 이 빌드를 써요). **스크립트마다 하는 일 · 통과 기준은 `e2e/scripts/README.md`** (고친 기능의 스크립트를 골라 돌려요. 새 스크립트를 만들면 거기 한 줄 + `screen-check.yml`).
+진짜 Firebase 대신 메모리 가짜 DB(`e2e/mocks/`)로 앱을 띄워요 (verify 스킬도 이 빌드를 써요). **스크립트마다 하는 일 · 통과 기준은 `e2e/scripts/README.md`** (고친 기능의 스크립트를 골라 돌려요. 새 스크립트를 만들면 거기 한 줄 + `e2e/run_checks.py`의 `CHECKS`에 한 줄).
 
 ```bash
 npx vite build -c e2e/vite.e2e.config.ts

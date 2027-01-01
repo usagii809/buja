@@ -21,6 +21,8 @@ python3 e2e/scripts/smoke.py
 rm -rf e2e/dist
 ```
 
+GitHub '화면 점검'은 `e2e/run_checks.py`가 아래 스크립트를 다섯 묶음으로 나눠 동시에 돌려요 (`monkey` · `numcheck`는 손으로만). 새 스크립트는 그 파일의 `CHECKS`에도 한 줄 넣어요 · 묶음 보기: `python3 e2e/run_checks.py --list`
+
 | 스크립트 | 하는 일 | 통과 기준 |
 |---|---|---|
 | `smoke.py` | 390px 밝게 · 320px 어둡게에서 기록 · 계산식 · 같은 지출 경고 · 수정 · 지우기/되돌리기 · 모든 창 · 뒤로가기 · 달 이동 · 빠르게 열고 닫기 | 모두 ✅, 콘솔 오류 0 |
