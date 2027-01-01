@@ -19,6 +19,13 @@ export const PATCH_KIND_LABEL: Record<PatchKind, string> = { add: "추가", chan
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.3.1", date: "2027-01-01",
+    items: [
+      { kind: "add", text: "카드를 골라 지출을 적으면 받은 혜택이 저절로 등록되고, 어떤 혜택인지 알림에 나와요" },
+      { kind: "change", text: "지난달 실적을 고르면 질문은 사라지고 결과만 보여요" }
+    ]
+  },
+  {
     version: "3.3.0", date: "2027-01-01", title: "💳 카드 혜택",
     items: [
       { kind: "change", text: "홈 카드 칸에 이번 달 얼마 더 쓰면 무엇이 열리는지, 지금 남은 혜택과 식사권 상태가 보여요" },

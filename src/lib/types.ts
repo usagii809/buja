@@ -222,8 +222,8 @@ export interface CardMonth {
   adj?: number;
   /** 횟수 혜택을 손으로 고친 것: n = 고친 횟수, auto = 그때 기록에서 센 횟수 */
   uses?: Record<string, { n: number; auto: number }>;
-  /** 한도 혜택: 그 달에 받은 금액 */
-  got?: Record<string, number>;
+  /** 한도 혜택을 손으로 고친 것: n = 받은 금액, auto = 그때 기록으로 계산한 예상 (그 뒤에 늘어난 예상은 더해요) */
+  got?: Record<string, { n: number; auto: number }>;
 }
 
 /** 💵 들어온 돈 받은 사람 (보너스 · 성과급처럼 각자 받는 돈이라 '공동'은 없어요 · v3.2.123) */

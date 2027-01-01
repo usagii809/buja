@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { cardView, earliestNeeded, giftRows, giftUntil, isFresh, leftToSpend, monthShare, perkOpen } from "../features/cards/benefits";
+import { benefitNews, cardView, earliestNeeded, giftRows, giftUntil, isFresh, leftToSpend, monthShare, perkOpen } from "../features/cards/benefits";
 import { cardIdOf, cardPaid, dueFees, feeDays, lastCardFor, sortCards, yearStartOf } from "../features/cards/calc";
 import { CARD_RULES, limitSum, rulesOf, shinhanSkip } from "../features/cards/rules";
+import { estimateShinhan, type Pay } from "../features/cards/estimate";
 import { buildRefundIndex } from "../features/expenses/refunds";
 import type { PayCard, Transaction } from "./types";
 
@@ -217,6 +218,44 @@ describe("💳 카드 혜택", () => {
   it("신한 실적 제외: 비슷한 말은 안 빼고, 띄어 써도 빼요", () => {
     for (const t of ["자동차세차", "전기세척기", "미국세제", "한국세탁소", "중국세트메뉴", "얼큰한전골", "신선한전복", "피부관리비", "헬스 등록금", "코레일유통 편의점", "쿠팡", ""]) expect([t, shinhanSkip(t)]).toEqual([t, false]);
     for (const t of ["아파트 관리비", "관리비", "1월 관리비", "전기 요금", "전기세", "수도 요금", "TV 수신료", "도시가스", "가스비", "4대보험", "선불카드 충전", "티머니 충전", "학교 납입금", "국세", "자동차세 납부", "종합부동산세", "문화상품권", "KTX 부산", "코레일"]) expect([t, shinhanSkip(t)]).toEqual([t, true]);
+  });
+  const pay = (memo: string, paid: number, o: Partial<Pay> = {}, hh = 12): Pay => ({ date: "2027-01-05", memo, paid, category: "livingOther", auto: false, ...o, createdAt: new Date(`${o.date ?? "2027-01-05"}T${String(hh).padStart(2, "0")}:00:00`).getTime() });
+  it("신한 예상: 쇼핑 · 생활은 영역마다 하루 1번 · 한 달 5번 · 5만원까지", () => {
+    expect(estimateShinhan([pay("쿠팡", 30_000), pay("쿠팡", 20_000)]).daily).toBe(3_000);
+    expect(estimateShinhan([pay("올리브영", 20_000), pay("다이소", 10_000)]).daily).toBe(2_000);
+    expect(estimateShinhan([pay("이마트", 80_000), pay("약국", 10_000)]).daily).toBe(5_500);
+    expect(estimateShinhan([2, 3, 4, 5, 6, 7].map((d) => pay("쿠팡", 10_000, { date: `2027-01-0${d}` }))).daily).toBe(5_000);
+    expect(estimateShinhan([pay("동물병원", 50_000), pay("이마트 상품권", 50_000), pay("쿠팡플레이", 9_900), pay("환불된 것", 0)])).toEqual({ time: 0, daily: 0, auto: 0, movie: 0 });
+  });
+  it("신한 예상: 시간대는 그날 바로 적은 기록만 · 1일은 첫 할인 2배", () => {
+    const food = { category: "foodDining" };
+    expect(estimateShinhan([pay("김밥집", 9_000, food, 12), pay("국밥집", 9_000, food, 13)]).time).toBe(900);
+    expect(estimateShinhan([pay("김밥집", 9_000, food, 15)]).time).toBe(0);
+    expect(estimateShinhan([pay("스타벅스", 15_000, {}, 9), pay("배민", 20_000, food, 19), pay("GS25", 5_000, {}, 21)]).time).toBe(2_500);
+    expect(estimateShinhan([{ ...pay("김밥집", 9_000, food), date: "2027-01-04" }]).time).toBe(0);
+    expect(estimateShinhan([pay("쿠팡", 50_000, { date: "2027-01-01" }), pay("다이소", 10_000, { date: "2027-01-01" }, 13)]).daily).toBe(11_000);
+  });
+  it("신한 예상: 정기 결제 · 영화", () => {
+    expect(estimateShinhan([pay("아파트 관리비", 200_000, { auto: true }), pay("쿠팡 와우", 7_890), pay("넷플릭스", 17_000)]).auto).toBe(5_000 + 1_578 + 2_000);
+    expect(estimateShinhan([pay("아파트 관리비", 200_000), pay("통신비 인터넷 결합", 90_000, { auto: true })]).auto).toBe(0);
+    expect(estimateShinhan([pay("통신비", 50_000, { auto: true }), pay("통신비", 50_000, { auto: true })]).auto).toBe(5_000);
+    expect(estimateShinhan([pay("CGV", 11_999), pay("CGV", 30_000), pay("롯데시네마", 30_000)]).movie).toBe(5_000);
+  });
+  it("신한 한도: 예상은 한도까지 · 손으로 고치면 그 금액 + 그 뒤에 늘어난 예상 · 적으면 알림 문구", () => {
+    const met = { "2026-12": { met: 400_000 } };
+    const t = (id: string, memo: string, amount: number, day = "05") => tx({ id, memo, amount, category: "livingOther", date: `2027-01-${day}` });
+    const daily = (c: PayCard, l: Transaction[]) => { const { got, limit, hand } = view(c, "2027-01", l).limits.find((x) => x.group.key === "daily")!; return [got, limit, hand]; };
+    expect(daily(sh({ months: met }), [t("1", "쿠팡", 30_000)])).toEqual([3_000, 15_000, false]);
+    expect(daily(sh({ months: met }), ["02", "03", "04", "05"].map((d) => t(d, "쿠팡", 50_000, d)))).toEqual([15_000, 15_000, false]);
+    expect(daily(sh(), [t("1", "쿠팡", 30_000)])).toEqual([0, 0, false]);
+    const c = sh({ months: { ...met, "2027-01": { got: { daily: { n: 1_000, auto: 3_000 } } } } });
+    expect(daily(c, [t("1", "쿠팡", 30_000)])).toEqual([1_000, 15_000, true]);
+    expect(daily(c, [t("1", "쿠팡", 30_000), t("2", "다이소", 10_000)])).toEqual([2_000, 15_000, true]);
+    const a = sh({ months: met });
+    expect(benefitNews(view(a, "2027-01", []), view(a, "2027-01", [t("1", "쿠팡", 30_000)]))).toBe("💳 할인 예상 3,000원");
+    const b = the1({ months: { "2026-12": { met: 300_000 } } }), cafe = [tx({ memo: "스타벅스", amount: 12_000 })];
+    expect(benefitNews(view(b, "2027-01", []), view(b, "2027-01", cafe))).toBe("☕ 스타벅스 혜택 1번 썼어요 (1번 남음)");
+    expect(benefitNews(view(the1(), "2027-01", []), view(the1(), "2027-01", cafe))).toBeNull();
   });
   it("규칙 표: 한도는 작은 구간부터 · 월 횟수 ≤ 연 횟수 · 목표는 구간에 있는 값", () => {
     for (const r of CARD_RULES) {

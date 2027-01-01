@@ -16,7 +16,7 @@ import { canSettle, settleOptions } from "./features/settle/calc";
 import { SettlePanel } from "./features/settle/SettlePanel";
 import { LoginView } from "./features/auth/LoginView";
 import { AllowanceCard } from "./features/budget/AllowanceCard";
-import { cardView, earliestNeeded } from "./features/cards/benefits";
+import { benefitNews, cardView, earliestNeeded } from "./features/cards/benefits";
 import { CardsCard } from "./features/cards/CardsCard";
 import { sortCards } from "./features/cards/calc";
 import { CategoryBudgetCard } from "./features/budget/CategoryBudgetCard";
@@ -39,7 +39,7 @@ import { TrendCard } from "./features/trend/TrendCard";
 import { CATEGORIES, CATEGORY_MAP, inAllowance, plannedSavingsOf, type CategoryKey } from "./lib/categories";
 import { supportUsed } from "./lib/support";
 import { getPeriodInfo, shiftMonth, toDateStr, todayStr, todayYm } from "./lib/dates";
-import { isHousehold, recurringIsFixed, type Goal, type ListTarget } from "./lib/types";
+import { isHousehold, recurringIsFixed, type Goal, type ListTarget, type PayCard, type Transaction } from "./lib/types";
 import { nameForEmail } from "./lib/people";
 import { confetti } from "./features/fun/confetti";
 import { isOurDay } from "./features/fun/eggs";
@@ -294,11 +294,18 @@ function Dashboard({ user }: { user: User }) {
   // 💳 카드 실적 · 혜택 (오래된 달은 홈에서 1년 실적 · 1년 횟수를 세는 카드가 있을 때만 읽어요)
   const yearFrom = useMemo(() => (period.state !== "future" ? earliestNeeded(shared.cards, ym) : null), [period.state, shared.cards, ym]);
   const older = useOlderTxs(yearFrom, hist, tab === "home" && booted);
-  const cardViews = useMemo(() => {
-    if (!shared.cards.length) return [];
+  const { cardViews, benefitFor } = useMemo(() => {
+    if (!shared.cards.length) return { cardViews: [], benefitFor: () => null };
     const index = older?.length ? buildRefundIndex(older, [...refundIndex.byId.values()]) : refundIndex;
     const pool = [...index.byId.values()];
-    return sortCards(shared.cards).map((c) => cardView(c, ym, pool, index.byId, !!older, index.totals, curYm));
+    const viewOf = (c: PayCard, list = pool) => cardView(c, ym, list, index.byId, !!older, index.totals, curYm);
+    const cardViews = sortCards(shared.cards).map((c) => viewOf(c));
+    /** 새 지출로 저절로 센 혜택 (보고 있는 달만) */
+    const benefitFor = (added: Transaction[]) => {
+      const before = cardViews.find((v) => v.card.id === added[0]?.card);
+      return before && added[0].date.slice(0, 7) === ym ? benefitNews(before, viewOf(before.card, [...pool, ...added])) : null;
+    };
+    return { cardViews, benefitFor };
   }, [shared.cards, ym, older, refundIndex, curYm]);
 
   // 🌱 무지출 시작일 · 🏆 최장 기록
@@ -576,7 +583,7 @@ function Dashboard({ user }: { user: User }) {
 
       <Sheets nav={nav} user={user} me={me} now={now} today={today} ym={ym} setYm={setYm} period={period} month={month} shared={shared} recMonth={recMonth}
         history={history} refundIndex={refundIndex} bans={bans} nameOf={nameOf} budgetAlertFor={budgetAlertFor} pinIfNeeded={pinIfNeeded}
-        noSpendStart={noSpendStart} coupons={coupons} feed={feed} feedLoaded={feedLoaded} markFeedSeen={markFeedSeen} planned={planned} inflows={inflows.list} catTrend={catTrend} onGoMonth={goMonthList} summary={summary} briefs={briefs} cardViews={cardViews} />
+        noSpendStart={noSpendStart} coupons={coupons} feed={feed} feedLoaded={feedLoaded} markFeedSeen={markFeedSeen} planned={planned} inflows={inflows.list} catTrend={catTrend} onGoMonth={goMonthList} summary={summary} briefs={briefs} cardViews={cardViews} benefitFor={benefitFor} />
 
       {alerts[0] && <CouponAlert key={alerts[0].id} ticket={alerts[0]} more={alerts.length - 1}
         who={shared.profiles.find((p) => p.uid === alerts[0].uid)?.name || alerts[0].name || "상대"} onOk={() => okCoupon(alerts[0].id)} />}

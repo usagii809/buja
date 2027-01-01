@@ -54,6 +54,8 @@ export function CardInfoSheet({ v, today, past, onOpenList, onEdit, onClose }: {
   const { toast, confirm } = useFeedback();
   const [help, toggleHelp] = useHelp();
   const [edit, setEdit] = useState<string | null>(null);
+  /** 지난달 실적을 이미 알면 질문을 접어 둬요 */
+  const [asking, setAsking] = useState(false);
   const c = v.card, r = v.rules, m = `${Number(v.ym.slice(5))}월`, prevYm = shiftMonth(v.ym, -1), prev = `${Number(prevYm.slice(5))}월`;
   const thisYear = today.slice(0, 4), yearName = v.ym.slice(0, 4) === thisYear ? "올해" : `${v.ym.slice(0, 4)}년`, lastYear = String(Number(thisYear) - 1);
 
@@ -123,29 +125,34 @@ export function CardInfoSheet({ v, today, past, onOpenList, onEdit, onClose }: {
 
         {r && (
           <Box title={`${m} 혜택`} className="info-perks">
-            {v.fresh ? <p className="text-xs text-toss-sub mb-1">새 카드라 {Number(shiftMonth(c.issued!, 1).slice(5))}월까지는 실적 없이 받아요</p> : (
+            {!v.fresh && v.reached !== null && !asking ? (
+              <div className="prev-known mb-1 flex items-center justify-between gap-2 text-sm">
+                <span className={v.reached ? "font-semibold text-toss-green" : "text-toss-sub"}>{v.reached ? `${prev}에 ${formatShort(v.reached)} 이상 썼어요 ✓` : `${prev}에 ${formatShort(r.tiers[0])}을 못 채워서 할인이 없어요`}</span>
+                <button type="button" onClick={() => setAsking(true)} className="ask-again shrink-0 px-2 py-1 text-xs font-semibold text-toss-sub">바꾸기</button>
+              </div>
+            ) : v.fresh ? <p className="text-xs text-toss-sub mb-1">새 카드라 {Number(shiftMonth(c.issued!, 1).slice(5))}월까지는 실적 없이 받아요</p> : (
               <div className="ask-prev mb-1">
                 <p className="text-sm text-toss-text mb-1.5">{r.limits.length ? `${prev} 실적` : `${prev}에 ${formatShort(r.tiers[0])} 이상 썼나요?`}{v.prevSpent > 0 && <span className="ml-1 text-xs text-toss-sub num">적은 지출 {formatKRW(v.prevSpent)}</span>}</p>
                 <div className="flex flex-wrap gap-1.5">
                   {tierChoices.map(([label, n]) => {
                     const on = v.reached === n;
                     return <button key={n} type="button" aria-pressed={on} data-met={n} className={chip(on)}
-                      onClick={() => write(() => setCardMonth(c.id, prevYm, "met", met === n ? undefined : n))}>{label}</button>;
+                      onClick={() => { setAsking(false); if (met !== n) write(() => setCardMonth(c.id, prevYm, "met", n)); }}>{label}</button>;
                   })}
                 </div>
               </div>
             )}
-            {v.limits.map(({ group: g, limit, got }) => (
+            {v.limits.map(({ group: g, limit, got, auto, hand }) => (
               <div key={g.key} data-limit={g.key} className="limit-row py-2">
                 <button type="button" disabled={!limit} onClick={() => setEdit(edit === g.key ? null : g.key)} aria-expanded={edit === g.key} className="w-full text-left active:opacity-70">
                   <span className="flex items-baseline justify-between gap-2 text-sm"><span className="font-semibold text-toss-text">{g.icon} {g.label}</span>
-                    <span className="num text-toss-sub whitespace-nowrap"><b className="text-toss-text">{formatKRW(got)}</b> / {limit ? formatKRW(limit) : "없음"}</span></span>
+                    <span className="num text-toss-sub whitespace-nowrap">{!hand && got > 0 && "예상 "}<b className="text-toss-text">{formatKRW(got)}</b> / {limit ? formatKRW(limit) : "없음"}</span></span>
                   {limit > 0 && <span className="block mt-1.5"><ProgressBar pct={(got / limit) * 100} barClass={got >= limit ? "bg-toss-green" : "bg-toss-blue"} track="bg-white" className="h-1.5" /></span>}
                 </button>
                 {edit === g.key && (
                   <>
                     <MoneyEdit id={`got_${g.key}`} label={`${m}에 받은 할인 금액`} start={got} onClose={() => setEdit(null)}
-                      onSave={(n) => change(`${g.label} 받은 금액`, got, n, () => setCardMonth(c.id, v.ym, `got.${g.key}`, n || undefined))} />
+                      onSave={(n) => change(`${g.label} 받은 금액`, got, n, () => setCardMonth(c.id, v.ym, `got.${g.key}`, n === auto ? undefined : { n, auto }))} />
                     <ul className="mt-2 space-y-1 text-xs text-toss-sub leading-relaxed">{g.where.map((w) => <li key={w}>{w}</li>)}</ul>
                   </>
                 )}

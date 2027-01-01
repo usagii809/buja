@@ -62,6 +62,7 @@ export interface SheetsProps {
   inflows: Inflow[];
   /** 💳 카드마다 이번 달 실적 · 혜택 */
   cardViews: CardView[];
+  benefitFor: (added: Transaction[]) => string | null;
   /** 📈 항목별 흐름 그래프에 쓰는 기록 */
   catTrend: CatTrendData;
   /** 보고 있는 달 예산 · 쓴 돈 요약 */
@@ -72,7 +73,7 @@ export interface SheetsProps {
   onGoMonth: (ym: string) => void;
 }
 
-export function Sheets({ nav, user, me, now, today, ym, setYm, period, month, shared, recMonth, history, refundIndex, bans, nameOf, budgetAlertFor, pinIfNeeded, noSpendStart, coupons, feed, feedLoaded, markFeedSeen, planned, inflows, catTrend, onGoMonth, summary, briefs, cardViews }: SheetsProps) {
+export function Sheets({ nav, user, me, now, today, ym, setYm, period, month, shared, recMonth, history, refundIndex, bans, nameOf, budgetAlertFor, pinIfNeeded, noSpendStart, coupons, feed, feedLoaded, markFeedSeen, planned, inflows, catTrend, onGoMonth, summary, briefs, cardViews, benefitFor }: SheetsProps) {
   const { sheet, view, setSheet, closeSheet, openOver, sheetNav } = nav;
   // 📊 예산 채우기용 평균 (예산 창을 열 때만 계산 · 카테고리가 바뀌면 다시)
   const budgetOpen = view?.type === "budget";
@@ -85,7 +86,7 @@ export function Sheets({ nav, user, me, now, today, ym, setYm, period, month, sh
     <>
   {view.type === "expense" && (
     <ExpenseSheet cards={shared.cards} key={view.tx?.id ?? (view.refundFor ? `refund_${view.refundFor.id}` : view.copyFrom ? `copy_${view.copyFrom.id}` : "new")} tx={view.tx} refundFor={view.refundFor} copyFrom={view.copyFrom}
-      onDuplicate={(orig) => setSheet({ type: "expense", copyFrom: orig })} nameOf={nameOf} budgetAlertFor={budgetAlertFor}
+      onDuplicate={(orig) => setSheet({ type: "expense", copyFrom: orig })} nameOf={nameOf} budgetAlertFor={budgetAlertFor} benefitFor={benefitFor}
       onRefund={(orig) => setSheet({ type: "expense", refundFor: orig, back: view.back })} viewedYm={ym} uid={user.uid} history={history} beforeAdd={pinIfNeeded} myName={me?.name} bans={bans}
       refundIndex={refundIndex} onEditOriginal={(orig) => setSheet({ type: "expense", tx: orig })} onMovedMonth={setYm} onClose={closeSheet} />
   )}

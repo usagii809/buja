@@ -5,6 +5,8 @@
 
 export const RULES_CHECKED = "2027-01-01";
 
+import { estimateShinhan, type Pay } from "./estimate";
+
 /** 횟수로 받는 혜택 */
 export interface Perk {
   key: string;
@@ -59,6 +61,8 @@ export interface CardRules {
   newTier: number;
   perks: Perk[];
   limits: LimitGroup[];
+  /** 기록으로 한도 혜택 예상하기 (묶음 이름 → 원) */
+  estimate?: (pays: Pay[]) => Record<string, number>;
   /** 연간 실적으로 받는 것 (1년에 한 번 · 전년도 실적으로 정해짐) */
   gift?: { icon: string; label: string; value: number };
   /** 국내 환불을 처음 결제한 달에서 빼는 카드 */
@@ -113,12 +117,13 @@ export const CARD_RULES: CardRules[] = [
       { key: "movie", icon: "🎬", label: "영화 5,000원", by: [[400_000, 5000]], where: ["CGV · 롯데시네마 12,000원 이상 · 한 달 1번"] }
     ],
     perks: [
-      { key: "groceries", icon: "🧺", label: "장보기 캐시백", info: "이마트 · 트레이더스 · 롯데마트 3만원 이상 · 3만원 (2년 차부터는 1년 1,000만원 이상)", need: 0, off: 30_000, year: 1 },
+      { key: "groceries", icon: "🧺", label: "장보기 캐시백", info: "이마트 · 트레이더스 · 롯데마트 3만원 이상 · 3만원 (2년 차부터는 1년 1,000만원 이상)", need: 0, off: 30_000, year: 1, match: /이마트(?!\s*(24|에브리데이|몰))|트레이더스|롯데마트/, unmatch: /상품권|충전/, memoOnly: true, min: 30_000 },
       { key: "lounge", icon: "✈️", label: "국내 공항 라운지", info: "본인 무료", need: 300_000, off: 0, year: 2 },
-      { key: "engineOil", icon: "🔧", label: "스피드메이트", info: "국산차 엔진오일 3만원 할인", need: 300_000, off: 30_000, month: 1, year: 3 },
-      { key: "themePark", icon: "🎡", label: "에버랜드 · 롯데월드", info: "자유이용권 50%", need: 300_000, off: 0, year: 3, unsure: true }
+      { key: "engineOil", icon: "🔧", label: "스피드메이트", info: "국산차 엔진오일 3만원 할인", need: 300_000, off: 30_000, month: 1, year: 3, match: /스피드메이트/, memoOnly: true, min: 1 },
+      { key: "themePark", icon: "🎡", label: "에버랜드 · 롯데월드", info: "자유이용권 50%", need: 300_000, off: 0, year: 3, unsure: true, match: /에버랜드|롯데월드/, memoOnly: true, min: 1 }
     ],
     refundToPaidMonth: true,
+    estimate: estimateShinhan,
     skip: shinhanSkip,
     notes: ["매달 1일은 시간대 · 쇼핑/생활의 첫 할인이 2배", "150만원부터 3,000원, 180만원부터 5,000원을 따로 돌려받아요", "영수증에 네이버페이 · 카카오페이로 찍히면 할인이 안 돼요"],
     checks: ["할인받은 결제도 실적에 들어가는지", "프리미엄 아울렛도 하루 1번 · 한 달 5번인지", "네이버플러스 스토어에서 네이버페이로 내도 할인되는지"]

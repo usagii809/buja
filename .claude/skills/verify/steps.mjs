@@ -688,6 +688,7 @@ export const STEPS = [
       await t.shot("카드 창");
       await t.tap(t.sheet.locator("[data-met='300000']"));
       await t.saved("지난달 실적", (d) => d.cards.c1.months?.["2026-12"]?.met === 300_000);
+      await t.see("12월에 30만원 이상 썼어요 ✓", t.sheet);
       await t.tap(t.sheet.getByLabel("택시 한 번 썼어요"));
       await t.saved("택시 한 번 · 나머지 칸은 그대로", (d) => only({ ...d.cards.c1, months: undefined }, "cards/c1", { name: "삼성 THE 1", kind: "samsung-the1", fee: 245_000, yearlyGoal: 6_000_000, yearlyName: "호텔 식사권", yearlyFrom: 1, createdAt: Date.parse("2027-01-01T03:00:00+09:00"), months: undefined }) === true
         && JSON.stringify(d.cards.c1.months) === '{"2026-12":{"met":300000},"2027-01":{"uses":{"taxi":{"n":1,"auto":0}}}}');

@@ -58,12 +58,14 @@ interface Props {
   nameOf?: (uid?: string) => string | undefined;
   /** 저장 직후 예산 알림 문구 (없으면 null) */
   budgetAlertFor?: (category: CategoryKey, date: string, added: number) => string | null;
+  /** 💳 새 지출로 저절로 센 카드 혜택 (없으면 null) */
+  benefitFor?: (added: Transaction[]) => string | null;
   /** 다른 달 날짜로 저장했을 때 그 달로 이동 */
   onMovedMonth: (ym: string) => void;
   onClose: () => void;
 }
 
-export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, cards = [], history, beforeAdd, myName, bans = {}, refundIndex: liveIndex, onEditOriginal, copyFrom, onDuplicate, nameOf, budgetAlertFor, onMovedMonth, onClose }: Props) {
+export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, cards = [], history, beforeAdd, myName, bans = {}, refundIndex: liveIndex, onEditOriginal, copyFrom, onDuplicate, nameOf, budgetAlertFor, benefitFor, onMovedMonth, onClose }: Props) {
   const { toast, confirm, choose } = useFeedback();
   // ↩️ 오래된 결제면 연결된 환불까지 읽어요 (읽는 동안 환불 · 지우기는 잠깐 막아요)
   const { index: refundIndex, ready: refundsReady } = useRefundFamily(tx || refundFor, liveIndex);
@@ -270,6 +272,9 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, cards = [
     const alert = !refund && !isCompany && !isGift && budgetAlertFor
       ? parts.map((p) => budgetAlertFor(p.category, date, p.amount - (tx && !isRefund(tx) && normalizeCategory(tx.category) === p.category && isHousehold(tx) ? Math.abs(Number(tx.amount) || 0) : 0))).find(Boolean) ?? null
       : null;
+    // 💳 이 지출로 저절로 센 카드 혜택 (저장 전 숫자로)
+    const news = !tx && !refund && cardId && !isGift
+      ? benefitFor?.(parts.map((p, i) => ({ ...input, ...p, id: `new${i}`, yearMonth: ym, createdAt: Date.now(), ...(parts.length > 1 ? { splitId: "new" } : {}) }))) : null;
     setBusy(true);
     try {
       let saved: "synced" | "queued";
@@ -298,10 +303,10 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, cards = [
       } else if (saved === "queued") {
         toast("📴 인터넷이 약해서 폰에 먼저 저장했어요. 연결되면 알아서 올라가요");
       } else {
-        toast(tx ? "수정했어요" : refund ? `↩️ ${formatShort(amount)} 환불을 기록했어요` : isCompany ? `🏢 회사 돈 ${formatShort(amount)} 기록했어요 (가계부엔 안 들어가요)`
+        toast(tx ? "수정했어요" : refund ? `↩️ ${formatShort(amount)} 환불을 기록했어요` : isCompany ? `🏢 회사 돈 ${formatShort(amount)} 기록했어요${news ? ` · ${news}` : " (가계부엔 안 들어가요)"}`
           : parts.length > 1 ? `🧾 ${formatShort(amount)}을 ${parts.length}개로 나눠 기록했어요`
           : supported ? `📚 내 부담 ${formatShort(mine)} 기록했어요`
-          : isGift ? `🎁 상품권 ${formatShort(amount)} 기록했어요 (예산엔 안 들어가요)` : `${formatShort(amount)} 기록했어요`);
+          : isGift ? `🎁 상품권 ${formatShort(amount)} 기록했어요 (예산엔 안 들어가요)` : `${formatShort(amount)} 기록했어요${news ? ` · ${news}` : ""}`);
       }
       if (alert) setTimeout(() => toast(alert), 2600);
       // 🤫 새 기록에 숨은 반응
