@@ -93,10 +93,10 @@ export function BudgetSheet({ period, budget, usage, defaultBudget, recurring, o
   const fixedAll = fixedTotalOf(draft) + rec + coinWon;
   // ✉️ 합계는 저절로 늘어난 경조사비까지 (홈 · 분석과 같은 숫자로). 저장은 칸에 적은 값(draft)만
   const counted = !isDefault && usage ? withEventBudget(draft, usage, period.key) : draft;
-  // 칸이 비었으면 칸 안에 회색으로 '쓴 돈 300,000' (묶음의 '소계 350,000'처럼), 적은 값보다 더 썼을 때만 이름 아래에 (1/2 태형: 'N원으로 계산'이 어색)
+  // 칸이 비었으면 칸 안에 회색으로 '지출 300,000' (묶음의 '소계 350,000'처럼), 적은 값보다 더 썼을 때만 이름 아래에 (1/2 태형: 'N원으로 계산'이 어색 · '쓴 돈' 말고 '지출')
   const eventGrown = (key: string) => (MONTH_ONLY.includes(key) && budgetOf(counted, key) > budgetOf(draft, key) ? budgetOf(counted, key) : 0);
-  const eventHint = (key: string) => (eventGrown(key) && budgetOf(draft, key) ? `✉️ 쓴 돈 ${formatKRW(eventGrown(key))}` : undefined);
-  const eventEmpty = (key: string) => (eventGrown(key) ? `쓴 돈 ${eventGrown(key).toLocaleString("ko-KR")}` : "쓴 만큼");
+  const eventHint = (key: string) => (eventGrown(key) && budgetOf(draft, key) ? `✉️ 지출 ${formatKRW(eventGrown(key))}` : undefined);
+  const eventEmpty = (key: string) => (eventGrown(key) ? `지출 ${eventGrown(key).toLocaleString("ko-KR")}` : "쓴 만큼");
   const planned = plannedSavingsOf(counted) - rec - coinWon;
   // ✂️ v3.1.106 설명 줄이기: 줄마다 붙던 회색 설명은 빼고, 값 · 상태만 (설명은 지출 예산 옆 ? 에)
   // 🔁 정기 결제만 항목: 잠긴 칸에 그 항목 정기 결제 합계

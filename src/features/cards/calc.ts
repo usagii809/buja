@@ -61,6 +61,7 @@ export const feeDayLabel = (c: Pick<PayCard, "feeMonth" | "feeDay">) => (c.feeMo
 
 /**
  * 🔁 지금 지출로 남겨야 하는 연회비 날짜들 (오래된 것부터 · 1년에 한 번)
+ * - 나가는 달이 되면 그 달 1일부터 미리, 날짜는 나가는 날로 (v3.7.206 · 1/2 태형 "미리 등록"): 예상 저축액에 처음부터 보이게
  * - 정한 날(feeSince)보다 앞선 날짜는 안 남겨요: 이미 지난 날을 등록했다고 옛날 지출이 생기지 않게
  * - 그날 아무도 앱을 안 열었으면 다음에 열 때 그 날짜로 (12월 31일 것을 1월에 열어도)
  */
@@ -69,5 +70,5 @@ export function dueFees(c: PayCard, today: string): { year: string; date: string
   const since = c.feeSince || (Number(c.createdAt) > 0 ? toDateStr(new Date(Number(c.createdAt))) : today);
   const y = Number(today.slice(0, 4));
   return [y - 1, y].map((n) => ({ year: String(n), date: dateInMonth(`${n}-${String(c.feeMonth).padStart(2, "0")}`, c.feeDay) }))
-    .filter((x) => x.date <= today && x.date >= since && !(c.feeYears || []).includes(x.year));
+    .filter((x) => x.date.slice(0, 7) <= today.slice(0, 7) && x.date >= since && !(c.feeYears || []).includes(x.year));
 }

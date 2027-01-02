@@ -345,11 +345,11 @@ function Dashboard({ user }: { user: User }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shared.recurringLoaded, shared.categoriesLoaded, shared.recurring, now, user.uid, toast, offline]);
 
-  // 💳 연회비 나가는 날이 되면 지출로 (1년에 한 번)
+  // 💳 연회비 나가는 달이 되면 나가는 날 날짜로 미리 지출에 (1년에 한 번)
   useEffect(() => {
     if (!shared.categoriesLoaded || offline || !shared.cards.length) return;
     runCardFees(shared.cards, user.uid, pinIfNeeded).then((names) => {
-      if (names.length) toast(names.length === 1 ? `💳 ${names[0]} 연회비를 기록했어요` : `💳 연회비 ${names.length}건을 기록했어요`);
+      if (names.length) toast(names.length === 1 ? `💳 ${names[0]}에 기록했어요` : `💳 연회비 ${names.length}건을 기록했어요`);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shared.categoriesLoaded, shared.cards, now, user.uid, toast, offline]);

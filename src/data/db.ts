@@ -236,7 +236,7 @@ export const restoreCard = ({ id, ...data }: PayCard) => setDoc(refs.card(id), c
 
 let feePosting = false;
 /**
- * 🔁 날짜가 된 연회비를 지출로 (1년에 한 번 · 정기 결제처럼 고정지출). 기록한 카드 이름들을 돌려줘요
+ * 🔁 이번 달에 나가는 연회비를 나가는 날 날짜로 미리 지출에 (1년에 한 번 · 정기 결제처럼 고정지출). "○○ 연회비 1월 30일"들을 돌려줘요
  * 카드 실적엔 연회비가 안 들어가서 card는 안 적어요. 폰 · PC가 동시에 열어도 한 번만 (트랜잭션 · 문서 id 고정)
  */
 export async function runCardFees(cards: PayCard[], uid: string, beforeFirstPost?: (ym: string) => Promise<void>): Promise<string[]> {
@@ -262,7 +262,7 @@ export async function runCardFees(cards: PayCard[], uid: string, beforeFirstPost
           return { name: now.name, date: due.date, ym };
         });
         if (!done) continue;
-        posted.push(done.name);
+        posted.push(`${done.name} 연회비 ${Number(done.date.slice(5, 7))}월 ${Number(done.date.slice(8))}일`);
         await beforeFirstPost?.(done.ym).catch(() => undefined);
         markSummariesStale([done.date]); // 넉 달 넘게 아무도 안 열었으면 오래된 달이라
       }

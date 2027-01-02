@@ -250,15 +250,14 @@ async def fee(b, width, scheme):
     await reg("samsung-the1", "", "1", "20"); log(f"{t} 금액이 없으면 저장 안 됨", len(await pg.evaluate(CARDS)) == 0)
     await pg.fill("#cardFee", "245000"); await submit.click(); await pg.wait_for_timeout(700)
     await reg("shinhan-discount-plan-plus", "50000", "1", "10"); await reg("samsung-mileage-platinum", "47000", "1", "15")
-    f = await pg.evaluate(FEES); log(f"{t} 오늘 것은 바로 · 지난 날짜(1/10) · 앞날(1/20)은 안 남김", len(f) == 1 and (f[0]["memo"], f[0]["amount"], f[0]["date"], f[0]["spender"], f[0]["category"], f[0].get("auto")) == ("& MILEAGE PLATINUM 연회비", 47000, "2027-01-15", "경은", "livingOther", True), str(f))
+    f = sorted(await pg.evaluate(FEES), key=lambda x: x["date"]); log(f"{t} 이번 달 것은 바로(1/15 · 1/20은 미리) · 지난 날짜(1/10)는 안 남김", [x["date"] for x in f] == ["2027-01-15", "2027-01-20"] and (f[0]["memo"], f[0]["amount"], f[0]["date"], f[0]["spender"], f[0]["category"], f[0].get("auto")) == ("& MILEAGE PLATINUM 연회비", 47000, "2027-01-15", "경은", "livingOther", True), str(f))
     # 항목 바꾸기는 확인 창
     await dlg.locator(".card-row", has_text="THE 1").locator("button").first.click(); await pg.wait_for_timeout(400); await pg.select_option("#cardFeeCategory", "essentialClothing"); await pg.locator("#cardFeeCategory").scroll_into_view_if_needed(); await pg.screenshot(path=os.path.join(OUT, f"{width}-{scheme}_cards_fee.png")); await submit.click(); await pg.wait_for_timeout(300)
     m = flat(await alert.inner_text()); log(f"{t} 항목 전 → 후", "연회비 항목 기타 생활 → 의류" in m, m); await alert.locator("button", has_text="수정하기").click(); await pg.wait_for_timeout(500)
     await pg.keyboard.press("Escape"); await pg.wait_for_timeout(400); await pg.locator("[data-tab=home]").click(); await pg.wait_for_timeout(500); spent = pg.locator("[data-pane=cur] .allowance").first
-    before = flat(await spent.inner_text()); await back("2027-01-19"); log(f"{t} 전날엔 없음", len(await pg.evaluate(FEES)) == 1)
-    await back("2027-01-20"); f = [x for x in await pg.evaluate(FEES) if x["amount"] == 245000]
-    log(f"{t} 나가는 날 기록 · 고른 항목", len(f) == 1 and f[0]["date"] == "2027-01-20" and f[0]["category"] == "essentialClothing" and "card" not in f[0], str(f))
-    toast = await pg.locator("body").inner_text(); log(f"{t} 알림", "삼성 THE 1 연회비를 기록했어요" in toast)
+    f = [x for x in await pg.evaluate(FEES) if x["amount"] == 245000]
+    log(f"{t} 미리 남긴 것은 나가는 날 날짜로 · 카드 실적 표시 없음", len(f) == 1 and f[0]["date"] == "2027-01-20" and "card" not in f[0], str(f))
+    await back("2027-01-20"); log(f"{t} 그날이 돼도 한 번 더 안 남김", len(await pg.evaluate(FEES)) == 2)
     log(f"{t} 하루 지출 · 카드 실적엔 안 들어감", "오늘 0원" in flat(await spent.inner_text()) and "THE 1 0원" in await home_card(), flat(await spent.inner_text())[:60] + " | " + await home_card())
     await pg.locator("[data-tab=list]").click(); await pg.wait_for_timeout(500); row = pg.locator("[data-pane=cur] .tx-row", has_text="THE 1 연회비"); await pg.wait_for_timeout(200); await pg.screenshot(path=os.path.join(OUT, f"{width}-{scheme}_cards_fee_list.png"))
     await row.click(); await pg.wait_for_timeout(400); await dlg.get_by_role("button", name="지우기", exact=True).click(); await pg.wait_for_timeout(300); await alert.locator("button", has_text="지우기").click(); await pg.wait_for_timeout(700)
