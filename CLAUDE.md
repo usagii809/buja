@@ -53,6 +53,7 @@
 - 실시간으로 받는 건 최근 120일뿐이에요. 그보다 오래된 기록은 `loadOldMonthCached` · `loadOldTransactions` · `useRefundFamily` · `withLocalEdit`
 - 여러 기기가 같은 문서를 읽고 고치는 일은 트랜잭션으로 (점검 `atomic.py`). 저축 목표 '모은 돈'은 고친 만큼만 (`savedDelta`)
 - 저장 버튼 · 창은 ref 잠금으로 한 번만 (`useSubmitOnce` · `useOnce`). 오프라인이면 보기만 (`offlineBlocked()`)
+- 😴 숨은 화면은 1분 뒤 서버 연결을 쉬어요 (`lib/restNet.ts` · 안 그러면 숨은 화면끼리 연결을 뺏어 읽기 한도를 넘겨요). 저절로 되풀이해서 서버를 부르는 일을 새로 만들면 `useResting()`일 때도 멈추기. Claude가 내장 브라우저로 부자를 열었으면 끝나고 **탭을 꼭 닫기**
 - 모든 설정은 계정(`profiles/{uid}.prefs`)에. 기기마다 다른 건 알림 켜기/끄기뿐
 - 기록을 지우거나 고치는 곳을 새로 만들면 `quietNoSpendRecord()`를 먼저 불러요
 

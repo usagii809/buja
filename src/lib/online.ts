@@ -6,6 +6,10 @@ import { useSyncExternalStore } from "react";
 let deviceOnline = typeof navigator === "undefined" ? true : navigator.onLine !== false;
 let serverStale = false; // 서버 답 없이 폰 사본만 보고 있는지
 let staleTimer: number | undefined;
+let lastFromCache = false;
+let resting = false; // 😴 숨어서 일부러 연결을 쉬는 중 (restNet.ts) · 인터넷이 끊긴 게 아니에요
+/** 서버 답을 기다리는 시간 */
+export const SERVER_WAIT = 10_000;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 
@@ -18,20 +22,34 @@ if (typeof window !== "undefined") {
 
 /**
  * Firebase 실시간 구독이 지금 폰 사본(fromCache)만 주고 있는지 알려줘요
- * 4초 넘게 서버 답이 없으면 오프라인으로 봐요 (잠깐 늦는 건 봐줘요)
+ * 10초 넘게 서버 답이 없으면 오프라인으로 봐요 (잠깐 늦는 건 봐줘요)
+ * 같은 PC에 여러 개 켜두면 연결을 넘겨받는 데 7초까지 걸려요 (4초면 그때마다 잠깐 저장이 막혔어요 · v3.8.208)
  */
 export function reportFromCache(fromCache: boolean) {
+  lastFromCache = fromCache;
   window.clearTimeout(staleTimer);
   if (!fromCache) {
     if (serverStale) { serverStale = false; emit(); }
     return;
   }
-  staleTimer = window.setTimeout(() => { if (!serverStale) { serverStale = true; emit(); } }, 4000);
+  if (resting) return;
+  staleTimer = window.setTimeout(() => { if (!serverStale) { serverStale = true; emit(); } }, SERVER_WAIT);
+}
+
+/** 쉬는 동안엔 폰 사본만 오는 게 당연해서 오프라인으로 안 봐요. 다시 이으면 그때부터 10초를 세요 */
+export function setResting(on: boolean) {
+  if (resting === on) return;
+  resting = on;
+  reportFromCache(lastFromCache);
+  emit();
 }
 
 const subscribe = (l: () => void) => { listeners.add(l); return () => listeners.delete(l); };
 /** 화면에서: 지금 오프라인인지 (바뀌면 다시 그려져요) */
 export const useOffline = () => useSyncExternalStore(subscribe, isOffline, () => false);
+
+/** 연결을 쉬는 중인지 (저절로 도는 일을 쉬게) */
+export const useResting = () => useSyncExternalStore(subscribe, () => resting, () => false);
 
 export const OFFLINE_MSG = "📴 오프라인이라 저장할 수 없어요";
 let toaster: ((msg: string) => void) | null = null;

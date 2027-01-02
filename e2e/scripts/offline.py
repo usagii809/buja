@@ -41,10 +41,10 @@ async def main():
         print("banner before:", before, "| offline banner:", banner, "| FAB opened sheet:", sheet_opened, "| toast shown:", "저장할 수 없어요" in body)
         print("edit save blocked (sheet still open):", still_open, "page not reloaded:", url_same)
         print("after reconnect banner:", after, "| reconnect toast:", "다시 연결됐어요" in body2)
-        # 약한 신호: 폰은 '연결됨'인데 서버 답이 없음 (fromCache) → 4초 뒤 오프라인
-        await pg.evaluate("window.__offline = true; window.__fire()"); await pg.wait_for_timeout(4800)
+        # 약한 신호: 폰은 '연결됨'인데 서버 답이 없음 (fromCache) → 10초 뒤 오프라인
+        await pg.evaluate("window.__offline = true; window.__fire()"); await pg.wait_for_timeout(10800)
         weak = await pg.locator(".offline-banner").count()
         await pg.evaluate("window.__offline = false; window.__fire()"); await pg.wait_for_timeout(600)
-        print("weak signal → offline after 4s:", weak, "| recovered:", await pg.locator(".offline-banner").count()==0, errs[:2])
+        print("weak signal → offline after 10s:", weak, "| recovered:", await pg.locator(".offline-banner").count()==0, errs[:2])
         await b.close()
 asyncio.run(main())

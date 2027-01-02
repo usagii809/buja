@@ -60,9 +60,9 @@ const qsnap = (q) => {
   const ob = (q.conds || []).find((c) => c.orderBy), lim = (q.conds || []).find((c) => c.limit);
   if (ob) docs.sort((a, b) => String(a.data()[ob.orderBy]).localeCompare(String(b.data()[ob.orderBy])));
   if (lim) docs.splice(lim.limit);
-  return { docs, forEach: (f) => docs.forEach(f), metadata: { fromCache: !!window.__offline, hasPendingWrites: false } };
+  return { docs, forEach: (f) => docs.forEach(f), metadata: { fromCache: !!(window.__offline || window.__resting), hasPendingWrites: false } };
 };
-const dsnap = (r) => { const d = store.get(r.path); return { exists: () => !!d, data: () => d && clone(d), metadata: { fromCache: !!window.__offline, hasPendingWrites: false } }; };
+const dsnap = (r) => { const d = store.get(r.path); return { exists: () => !!d, data: () => d && clone(d), metadata: { fromCache: !!(window.__offline || window.__resting), hasPendingWrites: false } }; };
 // 📊 읽은 문서 수 세기 (진짜 Firestore처럼: 처음 받을 때 전부, 그 뒤엔 바뀐 문서만 — 여기선 처음 받을 때만 세요)
 window.__reads = { total: 0, by: {} };
 const countRead = (label, n) => { window.__reads.total += n; window.__reads.by[label] = (window.__reads.by[label] || 0) + n; };
@@ -139,6 +139,11 @@ export const writeBatch = () => {
   };
 };
 // 앱이 새로 쓰기 시작한 함수들 (오프라인 캐시 · 정렬 · 한 문서 읽기)
+// 😴 연결 쉬기 · 잇기 (rest.py): 쉬는 동안엔 폰 사본만 (진짜처럼 fromCache) · window.__net에 순서를 적어요
+const setNet = (on) => { (window.__net ||= []).push(on ? "on" : "off"); window.__resting = !on; listeners.forEach(fire); };
+export const disableNetwork = async () => setNet(false);
+export const enableNetwork = async () => setNet(true);
+export const waitForPendingWrites = async () => { while (window.__holdWrites) await sleep(20); };
 export const initializeFirestore = () => ({});
 export const persistentLocalCache = () => ({});
 export const persistentMultipleTabManager = () => ({});

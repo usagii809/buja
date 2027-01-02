@@ -1,10 +1,11 @@
 import type { User } from "firebase/auth";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { markCouponSeen, migrateBudgetsV29, pinMonthBudget, runCardFees, runRecurring, saveProfile } from "./data/db";
+import { markCouponSeen, migrateBudgetsV29, pinMonthBudget, restNet, runCardFees, runRecurring, saveProfile } from "./data/db";
 import { useAuthUser, useCoupons, useInflows, useLottery, useMonthData, useNow, useOlderTxs, useRecentMonths, useSettlement, useSharedData } from "./data/hooks";
 import { inflowTotal } from "./features/inflow/calc";
 import { askPushOnTap, setPushSender, syncPushDevice } from "./lib/push";
-import { isOffline, offlineBlocked, reportFromCache, setOfflineToaster, useOffline } from "./lib/online";
+import { isOffline, offlineBlocked, reportFromCache, setOfflineToaster, useOffline, useResting } from "./lib/online";
+import { restWhenHidden } from "./lib/restNet";
 import { getPrefs, setPref, syncPrefs, usePref } from "./lib/prefs";
 import { Splash } from "./ui/Splash";
 import { LiveBanner } from "./features/feed/LiveBanner";
@@ -121,6 +122,11 @@ function Dashboard({ user }: { user: User }) {
   // 📦 최근 기록 (실시간 하나): 이번 달 · 지난달 · 무지출 · 자동완성 · 같이 보기 · 비교가 나눠 써요
   // 📴 오프라인 모드: 폰 연결 상태 + 서버 답을 받았는지 같이 봐요
   const offline = useOffline();
+  // 😴 화면이 숨은 지 1분이 지나면 서버 연결을 쉬어요 (숨은 화면 여러 개가 구독을 계속 다시 걸던 것 · v3.8.208)
+  const resting = useResting();
+  // 저절로 남기는 일(정기 결제 · 연회비 · 예산 옮기기)은 서버의 최신 내용을 볼 때만: 쉬다 깬 직후엔 낡은 사본이에요
+  const stale = offline || resting || !shared.historyLoaded || shared.historyFromCache;
+  useEffect(() => restWhenHidden(restNet), []);
   useEffect(() => { reportFromCache(shared.historyFromCache); }, [shared.historyFromCache]);
   const wasOffline = useRef(false);
   useEffect(() => {
@@ -327,35 +333,35 @@ function Dashboard({ user }: { user: User }) {
   // 📦 v2.9 예산 옮기기 (한 번만): 경조사비 → 변동지출 항목 · 정기 결제 금액만큼 그 항목 예산 줄이기
   const migrated = useRef(false);
   useEffect(() => {
-    if (migrated.current || offline || !shared.recurringLoaded || !month.overrideLoaded) return;
+    if (migrated.current || stale || !shared.recurringLoaded || !month.overrideLoaded) return;
     migrated.current = true;
     migrateBudgetsV29(todayYm(now), shared.recurring)
       .then((n) => { if (n) console.info("v2.9 예산 옮김:", n); })
       .catch((err) => { migrated.current = false; console.warn("v2.9 예산 옮기기 참고:", err); });
-  }, [offline, shared.recurringLoaded, shared.recurring, month.overrideLoaded, now]);
+  }, [stale, shared.recurringLoaded, shared.recurring, month.overrideLoaded, now]);
 
   // 매달 자동 기록: 규칙이 바뀌거나 앱으로 돌아올 때 확인
   useEffect(() => {
     // 직접 추가한 카테고리를 받기 전에 기록하면 '기타 생활비'로 들어가니까 기다려요
     if (!shared.recurringLoaded || !shared.categoriesLoaded) return;
     // 오프라인일 땐 자동 기록도 안 남겨요 (연결되면 그때)
-    if (offline) return;
+    if (stale) return;
     runRecurring(shared.recurring, user.uid, pinIfNeeded).then((n) => { if (n) toast(`정기 결제 ${n}건을 기록했어요 🔁`); });
     // pinIfNeeded는 일부러 빼요: 예산이 바뀔 때마다 다시 돌 필요는 없어서
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shared.recurringLoaded, shared.categoriesLoaded, shared.recurring, now, user.uid, toast, offline]);
+  }, [shared.recurringLoaded, shared.categoriesLoaded, shared.recurring, now, user.uid, toast, stale]);
 
   // 💳 연회비 나가는 달이 되면 나가는 날 날짜로 미리 지출에 (1년에 한 번)
   useEffect(() => {
-    if (!shared.categoriesLoaded || offline || !shared.cards.length) return;
+    if (!shared.categoriesLoaded || stale || !shared.cards.length) return;
     runCardFees(shared.cards, user.uid, pinIfNeeded).then((names) => {
       if (names.length) toast(names.length === 1 ? `💳 ${names[0]}에 기록했어요` : `💳 연회비 ${names.length}건을 기록했어요`);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shared.categoriesLoaded, shared.cards, now, user.uid, toast, offline]);
+  }, [shared.categoriesLoaded, shared.cards, now, user.uid, toast, stale]);
 
   // ₿ 산 날마다 저절로 쌓기 · 현재가는 홈이나 비트코인 창을 볼 때만
-  useCoinFill(shared.coin, !offline, (!!shared.coin && tab === "home" && period.state === "current") || sheet?.type === "coin");
+  useCoinFill(shared.coin, !stale, (!!shared.coin && tab === "home" && period.state === "current") || sheet?.type === "coin");
 
   const openGoal = (g: Goal, prefill = 0) => setSheet({ type: "goal", goalId: g.id, mode: "deposit", prefill });
 

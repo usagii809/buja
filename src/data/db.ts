@@ -1,12 +1,13 @@
 // Firestore 읽기/쓰기는 전부 이 파일에서. 화면 코드는 여기 함수만 불러요.
 import {
-  addDoc, arrayRemove, arrayUnion, collection, deleteDoc, deleteField, doc, documentId, getDoc, getDocs, increment, limit,
-  orderBy, query, runTransaction, setDoc, updateDoc, where, writeBatch, type DocumentData, type WriteBatch
+  addDoc, arrayRemove, arrayUnion, collection, deleteDoc, deleteField, disableNetwork, doc, documentId, enableNetwork, getDoc, getDocs, increment, limit,
+  orderBy, query, runTransaction, setDoc, updateDoc, waitForPendingWrites, where, writeBatch, type DocumentData, type WriteBatch
 } from "firebase/firestore";
 import { auth, db } from "../lib/firebase";
 import { asDefaultBudget, MONTH_ONLY, applyCategoryConfig, CATEGORY_MAP, DEFAULT_NO_BUDGET, isCustomKey, BUDGET_KEYS, normalizeBudget, normalizeCategory, normalizeSpender, type Budget, type CategoryConfig } from "../lib/categories";
 import { dueDateInMonth, shiftMonth, todayStr, todayYm } from "../lib/dates";
 import { patchTicket, rememberTicket } from "../features/lottery/local";
+import type { RestNet } from "../lib/restNet";
 import type { CardEvent, CardGift, Goal, Inflow, LotteryTicket, PayCard, Profile, RecurringRule, Settlement, Transaction } from "../lib/types";
 import { dueFees } from "../features/cards/calc";
 import { normalizeCoin, pendingDays, type Coin, type CoinDay } from "../features/coin/calc";
@@ -14,6 +15,9 @@ import { dueRecurring } from "../features/recurring/calc";
 import { hasRanks, normalizeRanks, type Ranks, type RankWho } from "../features/rank/calc";
 
 const BASE = "ledgers/shared_household";
+
+/** 😴 숨은 화면의 실시간 연결 쉬기 · 잇기 (lib/restNet.ts) */
+export const restNet: RestNet = { flush: () => waitForPendingWrites(db), pause: () => disableNetwork(db), resume: () => enableNetwork(db) };
 
 /** 우리가 일부러 멈춘 이유(한글 메시지)는 그대로 보여주고, 그 외 오류는 기본 문구로 */
 export function userMessage(err: unknown, fallback: string): string {
@@ -353,8 +357,10 @@ export async function loadOldMonth(ym: string): Promise<Transaction[]> {
   const snap = await getDoc(refs.monthSummary(ym));
   const d = snap.exists() ? snap.data() : null;
   if (d && d.v === SUMMARY_VERSION && !d.stale && d.rows && typeof d.rows === "object") return summaryToTxs(ym, d.rows as Record<string, number>);
-  const txs = await loadMonthTransactions(ym);
-  saveMonthSummary(ym, txs).catch((err) => console.warn("달 요약 저장 참고:", err));
+  const got = await getDocs(monthQuery(ym));
+  const txs = got.docs.map((x) => withId<Transaction>(x.id, x.data()));
+  // 서버에서 받은 진짜 기록일 때만 요약을 남겨요 (폰 사본이면 빠진 기록이 있을 수 있어요)
+  if (!got.metadata.fromCache && !got.metadata.hasPendingWrites) saveMonthSummary(ym, txs).catch((err) => console.warn("달 요약 저장 참고:", err));
   return txs.filter((t) => !t.company && !t.gift);
 }
 
@@ -601,7 +607,11 @@ export async function saveBudget(ym: string, budget: Budget, alsoDefault: boolea
 /** 첫 지출이 생기는 달은 그 시점 예산을 고정 → 나중에 기본 예산을 바꿔도 지난달 결과가 변하지 않음 */
 export async function pinMonthBudget(ym: string, budget: Budget) {
   if (!BUDGET_KEYS.some((k) => budget[k] > 0)) return;
-  await setDoc(refs.month(ym), { ...budget, pinnedAt: Date.now(), v29: true }, { merge: true });
+  // 이 화면이 낡은 사본을 보고 있을 수 있어서 서버에 정말 없을 때만 (그새 상대가 정한 그 달 예산을 덮어쓰지 않게 · v3.8.208)
+  await runTransaction(db, async (tr) => {
+    if ((await tr.get(refs.month(ym))).exists()) return;
+    tr.set(refs.month(ym), { ...budget, pinnedAt: Date.now(), v29: true });
+  });
 }
 
 /**
