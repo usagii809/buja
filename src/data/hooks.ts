@@ -157,6 +157,7 @@ export function useSharedData() {
   const [cards, setCards] = useState<PayCard[]>([]);
   // ₿ 비트코인 모으기 (문서 하나 · 없으면 null)
   const [coin, setCoin] = useState<Coin | null>(null);
+  const [coinLoaded, setCoinLoaded] = useState(false);
   const [categoryConfig, setCategoryConfig] = useState<{ raw: unknown; version: number } | null>(null);
 
   useEffect(() => {
@@ -183,6 +184,7 @@ export function useSharedData() {
     }, (err) => console.warn("카드 구독 참고:", err));
     const unsubCoin = onSnapshot(refs.coin(), (snap) => {
       setCoin(normalizeCoin(snap.exists() ? snap.data() : null));
+      setCoinLoaded(true);
     }, (err) => console.warn("비트코인 구독 참고:", err));
     const unsubProfiles = onSnapshot(refs.profiles(), (snap) => {
       setProfiles(snap.docs.map((d) => ({ uid: d.id, ...d.data() }) as Profile));
@@ -203,7 +205,7 @@ export function useSharedData() {
   }, []);
 
   return {
-    recurring, recurringLoaded, goals, history, historyLoaded, historyStart: start, historyFromCache, firstRecord, firstRecordLoaded, noSpendBest, profiles, ranks, ranksLoaded, cards, coin,
+    recurring, recurringLoaded, goals, history, historyLoaded, historyStart: start, historyFromCache, firstRecord, firstRecordLoaded, noSpendBest, profiles, ranks, ranksLoaded, cards, coin, coinLoaded,
     categoryConfig: categoryConfig?.raw ?? null, categoriesLoaded: !!categoryConfig, categoryVersion: categoryConfig?.version ?? 0
   };
 }

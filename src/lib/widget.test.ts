@@ -2,6 +2,7 @@
 // 위젯 파일에서 계산 부분(// ── 그리기 ── 앞)만 꺼내 돌려서 앱 computeSummary와 비교해요. 배포 전 npm test에서도 돌아요.
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
+import { coinMonth, dayOf, normalizeCoin } from "../features/coin/calc";
 import { computeSummary } from "../features/budget/calc";
 import { applyCategoryConfig, asDefaultBudget, normalizeBudget, type CategoryConfig } from "./categories";
 import { getPeriodInfo } from "./dates";
@@ -60,6 +61,25 @@ describe("📱 위젯 ↔ 앱 같은 숫자", () => {
     const w = summarize({ defaultBudget: base, monthBudget: c.month, catConfig: c.cfg, txs: c.txs, goals: [], rules: [], inflows }, now);
     expect({ 예산: w.varBudget, 쓴돈: w.spent, 계획저축: w.plannedSavings, 예상저축: w.projectedSavings })
       .toEqual({ 예산: app.paceBudget, 쓴돈: app.paceSpent, 계획저축: app.plannedSavings, 예상저축: app.projectedSavings });
+  });
+  // ₿ 비트코인도 고정지출 (v3.7.204): 위젯은 저장된 문서를 그대로 읽고 앱은 normalizeCoin을 거쳐요
+  const base = { date: "2027-01-01", won: 1000000, qty: 0.02 }, one = { amount: 20000, time: "14:30", base, from: "2027-01-02" };
+  const day = dayOf(5e7, 20000);
+  const coins: [string, unknown][] = [
+    ["없음", null], ["그냥", one], ["쌓은 날 · 금액 바꿈", { ...one, amount: 5000, days: { "2027-01-02": day, "2027-01-03": day } }],
+    ["멈춤", { ...one, until: "2027-01-10", days: { "2027-01-02": day } }], ["다시 시작 · 맞춤", { ...one, from: "2027-01-11", base: { ...base, date: "2027-01-13" }, days: { "2027-01-02": day } }],
+    ["처음 시작", { ...one, base: { date: "2027-01-10", won: 50000, qty: 0.001 }, from: "2027-01-11" }],
+    ["맞춰서 커진 금액", { ...one, base: { date: "2027-01-20", won: 90000, qty: 0.002 }, from: "2027-01-18", days: { "2027-01-18": day, "2027-01-19": day, "2027-01-20": day } }],
+    ["칸이 이상함", { ...one, from: undefined, until: "x", days: { "2027-01-05": { p: 0, w: 1, q: 1 }, bad: day } }], ["금액 없음", { ...one, amount: 0 }], ["맞춘 금액 없음", { amount: 20000, time: "14:30" }]
+  ];
+  for (const [name, coin] of coins) it(`₿ 비트코인 · ${name}`, () => {
+    applyCategoryConfig(cfg);
+    for (const now of [new Date(2026, 11, 15, 12), new Date(2027, 0, 15, 12), new Date(2027, 1, 15, 12)]) {
+      const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+      const app = computeSummary(asDefaultBudget(normalizeBudget(def)), [], getPeriodInfo(ym, now), 0, 0, coinMonth(normalizeCoin(coin), ym).won);
+      const w = summarize({ defaultBudget: def, monthBudget: null, catConfig: cfg, txs: [], goals: [], rules: [], inflows: [], coin }, now);
+      expect([ym, w.plannedSavings, w.projectedSavings, w.varBudget]).toEqual([ym, app.plannedSavings, app.projectedSavings, app.paceBudget]);
+    }
   });
   it("✉️ 이번 주 지출: 두 달에 걸친 주는 기록한 달 기준 (12월 경조사비는 빼고 1월 것은 넣고)", () => {
     const at = (date: string, category: string, amount: number) => ({ ...T(date, 1, category, amount), date, yearMonth: date.slice(0, 7) });

@@ -92,7 +92,7 @@ export function SavingsCard({ s, period, onEditBudget, onOpenVariable, onOpenInf
         <LegendRow color="#3182F6" label="저축" value={s.projectedSavings} />
         <LegendRow color={s.livingHex} label="변동지출" value={s.projectedVariable} onClick={onOpenVariable}
           extra={period.state === "past" ? "" : `${formatShort(s.totalVariableSpent)} 씀`} />
-        <LegendRow color="#8B95A1" label="고정지출" value={s.fixedTotal} extra={s.recurring > 0 ? `🔁 ${formatShort(s.recurring)} 포함` : ""} onClick={onEditBudget} />
+        <LegendRow color="#8B95A1" label="고정지출" value={s.fixedTotal} extra={s.coin > 0 ? `${s.recurring > 0 ? "🔁 · " : ""}₿ 포함` : s.recurring > 0 ? `🔁 ${formatShort(s.recurring)} 포함` : ""} onClick={onEditBudget} />
         <div className="flex items-center justify-between text-xs pt-1.5 border-t border-dashed border-toss-border">
           <span className="text-toss-sub font-medium">월수입 (세후)</span>
           <span className="font-semibold text-toss-sub num">{formatKRW(s.income)}</span>

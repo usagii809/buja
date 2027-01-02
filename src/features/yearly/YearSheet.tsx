@@ -7,6 +7,7 @@ import { useFeedback } from "../../ui/feedback";
 import { Sheet } from "../../ui/Sheet";
 import { useSheetPeek } from "../../ui/SheetLayers";
 import { buildYearReport, mergeYearTxs, type YearReport } from "./calc";
+import { coinMonth, type Coin } from "../coin/calc";
 import { inflowTotal } from "../inflow/calc";
 import { LoadingDots, Skeleton } from "../../ui/Loading";
 
@@ -22,6 +23,8 @@ interface Props {
   recentLoaded: boolean;
   /** 최근 기록이 시작하는 날 (YYYY-MM-01) · 이보다 오래된 달만 묶음으로 읽어요 */
   recentStart: string;
+  /** ₿ 달마다 비트코인으로 나간 돈을 빼요 */
+  coin: Coin | null;
   onOpenMonth: (ym: string) => void;
   onClose: () => void;
   /** 🧾 항목 · 사람 · 단골 · 환불/회사 돈/상품권을 누르면 올해 그 기록 */
@@ -34,7 +37,7 @@ type Loaded = { year: number; old: Transaction[]; months: Record<string, Budget>
 /** 마지막으로 불러온 결산: 밀어서 뒤로 갈 때 뒤에 바로 보여줘요 (돌아오면 새로 불러와요) */
 let lastLoaded: Loaded | null = null;
 
-export function YearSheet({ initialYear, now, defaultBudget, noSpendStart, firstYear, recent, recentLoaded, recentStart, onOpenMonth, onClose, onOpenList, onOpenTx }: Props) {
+export function YearSheet({ initialYear, now, defaultBudget, noSpendStart, firstYear, recent, recentLoaded, recentStart, coin, onOpenMonth, onClose, onOpenList, onOpenTx }: Props) {
   const { toast } = useFeedback();
   const peek = useSheetPeek();
   const [year, setYear] = useState(initialYear);
@@ -60,8 +63,8 @@ export function YearSheet({ initialYear, now, defaultBudget, noSpendStart, first
     const budgetOf = (ym: string) => (data.months[ym] ? { ...defaultBudget, ...data.months[ym] } : defaultBudget);
     // 💵 달마다 들어온 돈 (모은 돈 · 저축률 기준에 더해요)
     const inflowOf = (ym: string) => inflowTotal((data.inflows || []).filter((x) => x.yearMonth === ym));
-    return buildYearReport(year, txs, budgetOf, now, noSpendStart, data.tickets, inflowOf);
-  }, [data, txs, year, defaultBudget, now, noSpendStart]);
+    return buildYearReport(year, txs, budgetOf, now, noSpendStart, data.tickets, inflowOf, (ym) => coinMonth(coin, ym).won);
+  }, [data, txs, year, defaultBudget, now, noSpendStart, coin]);
 
   const share = async () => {
     if (!report) return;

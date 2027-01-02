@@ -19,6 +19,12 @@ export const PATCH_KIND_LABEL: Record<PatchKind, string> = { add: "추가", chan
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.7.204",
+    date: "2027-01-02",
+    title: "₿ 비트코인",
+    items: [{ kind: "change", text: "매일 사는 비트코인을 1월부터 고정지출로 계산: 예상 저축액 · 전체 지출 · 위젯에 반영" }]
+  },
+  {
     version: "3.7.203",
     date: "2027-01-02",
     title: "🎟️ 복권",

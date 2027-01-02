@@ -802,6 +802,30 @@ export const STEPS = [
     }
   },
   {
+    // 매일 1만원 · 1/1까지 맞춤 · 1/15까지 쌓음 → 1월 31일치 310,000원 (1/1 포함)
+    name: "비트코인은 고정지출",
+    state: (d) => { d["config/coin"] = { amount: 10_000, time: "14:30", base: { date: "2027-01-01", won: 1_000_000, qty: 0.02 }, from: "2027-01-02",
+      days: Object.fromEntries(Array.from({ length: 14 }, (_, i) => [`2027-01-${String(i + 2).padStart(2, "0")}`, { p: 50_000_000, w: 10_000, q: 0.0002 }])) }; },
+    run: async (t) => {
+      // 2,485,000 − 310,000 · 지출 예산은 그대로
+      await t.text("예상 저축액", t.cur.locator(HOME.savings), "2,175,000원");
+      await t.text("하루 예산은 그대로", t.cur.locator(HOME.spent), /50,000원/);
+      await t.tap(t.cur.locator(HOME.savings));
+      const card = t.cur.locator("#savingsCard");
+      await t.text("저축액 카드 고정지출", card.locator(".legend-row", { hasText: "고정지출" }), /🔁 · ₿ 포함.*1,575,000원/);
+      await t.bring(card);
+      await t.shot("저축액 카드");
+      await t.tap(card.locator(".legend-row", { hasText: "고정지출" }));
+      await t.sheet.waitFor();
+      await t.text("예산 창의 비트코인 줄", t.sheet.locator(".coin-fixed"), /₿ 비트코인 31일.*310,000원/);
+      await t.bring(t.sheet.locator(".coin-fixed"));
+      await t.shot("예산 창");
+      await t.tap(t.sheet.locator(".coin-fixed"));
+      await t.see("모으기 고치기", t.sheet);
+      await t.tap("모두 닫기");
+    }
+  },
+  {
     name: "복권 · 쿠폰",
     changes: ["lottery/2027-01-15_u1", "lottery/2027-01-10_u1"],
     run: async (t) => {

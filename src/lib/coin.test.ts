@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { buyingNow, candleAt, candlePrice, coinTotal, coinValue, dayOf, fitDate, fiveMinutes, formatQty, lastDue, nextDue, normalizeCoin, parseQty, pendingDays, signedKRW, signedPct, timeLabel, buyAt, type Coin } from "../features/coin/calc";
+import { buyingNow, candleAt, candlePrice, coinMonth, coinTotal, coinValue, dayOf, fitDate, fiveMinutes, formatQty, lastDue, nextDue, normalizeCoin, parseQty, pendingDays, signedKRW, signedPct, timeLabel, buyAt, type Coin } from "../features/coin/calc";
 import { parseBackup } from "../data/db";
+import { computeSummary, totalSpentOf } from "../features/budget/calc";
+import { totalParts } from "../features/budget/TotalSheet";
+import { monthBrief } from "../features/brief/calc";
+import { settleOptions } from "../features/settle/calc";
+import { buildYearReport } from "../features/yearly/calc";
+import { asDefaultBudget, normalizeBudget } from "./categories";
+import { getPeriodInfo } from "./dates";
+import type { Transaction } from "./types";
 
 const at = (s: string) => Date.parse(`${s}+09:00`);
 // 가짜 모으기: 1월 1일까지 100만원 · 0.02개, 매일 1만원
@@ -99,5 +107,62 @@ describe("₿ 글자 · 저장", () => {
     const c = normalizeCoin(coin({ until: "2027-01-05", days: { "2027-01-02": dayOf(5e7, 10000) } }));
     expect(parseBackup(JSON.parse(JSON.stringify({ coin: c }))).coin).toEqual(c);
     expect(parseBackup({}).coin).toBeNull();
+  });
+});
+
+describe("₿ 고정지출로 (v3.7.204)", () => {
+  const won = (o: Partial<Coin>, ym = "2027-01") => coinMonth(coin(o), ym).won;
+  it("한 달 치를 미리: 산 날 + 살 날 + 등록 전에 산 날", () => {
+    expect(coinMonth(coin(), "2027-01")).toEqual({ won: 310000, days: 31 });
+    expect(coinMonth(coin({ days: { "2027-01-02": dayOf(5e7, 10000) } }), "2027-01")).toEqual({ won: 310000, days: 31 });
+    expect(won({}, "2027-02")).toBe(280000);
+    expect(won({}, "2028-02")).toBe(290000);
+  });
+  it("2026년 12월까지는 0 · 등록 안 했으면 0", () => {
+    expect(won({ base: { date: "2026-12-31", won: 1000000, qty: 0.02 }, from: "2027-01-01" }, "2026-12")).toBe(0);
+    expect(coinMonth(null, "2027-01")).toEqual({ won: 0, days: 0 });
+  });
+  it("처음 시작한 사람은 등록한 뒤부터 · 맞춘 금액이 적으면 그만큼만", () => {
+    const base = { date: "2027-01-10", won: 0, qty: 0 };
+    expect(won({ base, from: "2027-01-11" })).toBe(210000);
+    expect(won({ base: { ...base, won: 30000, qty: 0.001 }, from: "2027-01-11" })).toBe(240000);
+  });
+  it("멈추면 그날까지 · 다시 시작하면 멈춘 동안은 빼고", () => {
+    const days = { "2027-01-02": dayOf(5e7, 10000), "2027-01-03": dayOf(5e7, 10000) };
+    expect(won({ days, until: "2027-01-03" })).toBe(30000);
+    expect(won({ days, until: "2027-01-03" }, "2027-02")).toBe(0);
+    expect(won({ days, from: "2027-01-11" })).toBe(30000 + 210000);
+    // 멈췄다가 다시 시작한 뒤 업비트 금액으로 맞춰도 멈춘 동안이 안 살아나요
+    expect(won({ days, from: "2027-01-11", base: { date: "2027-01-20", won: 1120000, qty: 0.0224 } })).toBe(240000);
+  });
+  it("맞추면서 커진 금액으로 안 산 날까지 세지 않아요", () => {
+    const days = Object.fromEntries([11, 12, 13, 14, 15, 16, 17, 18, 19, 20].map((d) => [`2027-01-${d}`, dayOf(5e7, d < 16 ? 10000 : 50000)]));
+    const o = { amount: 50000, from: "2027-01-11", days };
+    expect(won({ ...o, base: { date: "2027-01-10", won: 0, qty: 0 } })).toBe(850000);
+    expect(won({ ...o, base: { date: "2027-01-20", won: 300000, qty: 0.006 } })).toBe(850000);
+    expect(won({ ...o, base: { date: "2027-01-20", won: 330000, qty: 0.0066 } })).toBe(880000);
+  });
+  it("금액을 바꿔도 지난 날은 그때 금액 그대로", () => {
+    const days = Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`2027-01-${String(i + 2).padStart(2, "0")}`, dayOf(5e7, 10000)]));
+    expect(won({ days, amount: 50000 })).toBe(310000);
+    expect(won({ days, amount: 50000 }, "2027-02")).toBe(1400000);
+  });
+  it("고정지출 · 예상 저축액 · 전체 지출 · 정산 · 보고서 · 연간 결산이 같은 금액만큼", () => {
+    const b = asDefaultBudget(normalizeBudget({ v29: true, income: 3000000, fixedLoan: 1000000, foodDining: 500000 }));
+    const txs = [{ id: "a", date: "2027-01-05", yearMonth: "2027-01", category: "foodDining", amount: 400000, memo: "a", spender: "태형", createdAt: 1 }] as Transaction[];
+    const c = coinMonth(coin(), "2027-01").won;
+    for (const now of [new Date(2027, 0, 15, 12), new Date(2027, 1, 2, 12)]) {
+      const p = getPeriodInfo("2027-01", now), a = computeSummary(b, txs, p), s = computeSummary(b, txs, p, 0, 0, c);
+      expect([s.fixedTotal - a.fixedTotal, a.plannedSavings - s.plannedSavings, a.projectedSavings - s.projectedSavings, totalSpentOf(s) - totalSpentOf(a)]).toEqual([c, c, c, c]);
+      expect([s.totalVariableBudget, s.paceBudget, s.gap]).toEqual([a.totalVariableBudget, a.paceBudget, a.gap]);
+      expect(totalParts(s.budget, s).reduce((t, x) => t + x.spent, 0)).toBe(totalSpentOf(s));
+    }
+    const feb = new Date(2027, 1, 2, 12);
+    const s = computeSummary(b, txs, getPeriodInfo("2027-01", feb), 0, 0, c);
+    expect(s.projectedSavings).toBe(3000000 - 1000000 - 400000 - 310000);
+    expect(settleOptions(s)).toEqual({ leftover: 100000, actual: 1290000 });
+    const src = { txs, budgetOfMonth: () => b, inflowOf: () => 0, extraOf: () => 0, pendingOf: () => 0, firstRecord: null, coinOf: (ym: string) => coinMonth(coin(), ym).won };
+    expect([monthBrief("2027-01", src).total, monthBrief("2027-01", src).saved]).toEqual([1710000, 1290000]);
+    expect(buildYearReport(2027, txs, () => b, feb, null, [], () => 0, src.coinOf).savings).toEqual({ saved: 1290000, planned: 1190000, months: 1 });
   });
 });

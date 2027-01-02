@@ -20,6 +20,7 @@ import { benefitNews, cardView, earliestNeeded } from "./features/cards/benefits
 import { CardsCard } from "./features/cards/CardsCard";
 import { sortCards } from "./features/cards/calc";
 import { CoinCard } from "./features/coin/CoinCard";
+import { coinMonth } from "./features/coin/calc";
 import { useCoinFill } from "./features/coin/useCoinFill";
 import { CategoryBudgetCard } from "./features/budget/CategoryBudgetCard";
 import { alertFor, computeSummary, extraSpentOf, totalSpentOf } from "./features/budget/calc";
@@ -256,8 +257,10 @@ function Dashboard({ user }: { user: User }) {
   // 💵 그 달 들어온 돈 (보너스 · 성과급): 가용 예산에 더하고 저축률은 기본 수입 + 들어온 돈 기준
   const inflows = useInflows(ym);
   const inflowSum = useMemo(() => inflowTotal(inflows.list), [inflows.list]);
+  // ₿ 비트코인으로 나가는 돈 (2027년 1월부터 고정지출)
+  const coinOut = useMemo(() => coinMonth(shared.coin, ym), [shared.coin, ym]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const summary = useMemo(() => computeSummary(month.budget, txs, period, recMonth.pending, inflowSum), [month.budget, txs, period, recMonth.pending, inflowSum, cv]);
+  const summary = useMemo(() => computeSummary(month.budget, txs, period, recMonth.pending, inflowSum, coinOut.won), [month.budget, txs, period, recMonth.pending, inflowSum, coinOut.won, cv]);
   // 📮 주간 · 월간 보고서 (알림 문구를 미리 올려두고 · 알림을 눌러 들어오면 열어요)
   const briefs = useBriefs({ shared, defaultBudget: month.defaultBudget, now, today, offline, setSheet });
   // 🏆 등수 알림을 눌러 들어오면 우리 등수 창으로
@@ -268,18 +271,18 @@ function Dashboard({ user }: { user: User }) {
   // 저축 목표 예상에 쓰는 '이번 달 계획 저축액'
   // (✉️ 이번 달에 저절로 늘어난 경조사비 예산은 매달 있는 게 아니라서 도로 더해요 · 목표 예상이 한 번의 경조사로 안 밀리게)
   const planned = period.state === "current" ? summary.plannedSavings + summary.eventAuto
-    : plannedSavingsOf(month.defaultBudget) - (recurringIsFixed(todayYm(now)) ? rulesTotal(shared.recurring) : 0);
+    : plannedSavingsOf(month.defaultBudget) - (recurringIsFixed(todayYm(now)) ? rulesTotal(shared.recurring) : 0) - coinMonth(shared.coin, todayYm(now)).won;
   // 💰 월말 정산: 보고 있는 달(지난 달 화면) + 이번 달 화면에서는 지난달
   const viewedSettle = useSettlement(ym);
   const prevYm = shiftMonth(ym, -1);
   const prevSettle = useSettlement(prevYm);
   const prevInflows = useInflows(prevYm);
   const prevInflowSum = useMemo(() => inflowTotal(prevInflows.list), [prevInflows.list]);
-  const prevSummary = useMemo(() => computeSummary({ ...month.defaultBudget, ...(prevSettle.override || {}) }, prevTxs, getPeriodInfo(prevYm, now), 0, prevInflowSum),
+  const prevSummary = useMemo(() => computeSummary({ ...month.defaultBudget, ...(prevSettle.override || {}) }, prevTxs, getPeriodInfo(prevYm, now), 0, prevInflowSum, coinMonth(shared.coin, prevYm).won),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [month.defaultBudget, prevSettle.override, prevTxs, prevYm, now, prevInflowSum, cv]);
+    [month.defaultBudget, prevSettle.override, prevTxs, prevYm, now, prevInflowSum, shared.coin, cv]);
   const prevOptions = settleOptions(prevSummary);
-  const showPrevSettle = period.state === "current" && prevSettle.loaded && !prevSettle.settlement && canSettle(prevOptions, prevTxs.length > 0);
+  const showPrevSettle = period.state === "current" && prevSettle.loaded && shared.coinLoaded && !prevSettle.settlement && canSettle(prevOptions, prevTxs.length > 0);
   const newGoal = () => setSheet({ type: "goal", goalId: null, mode: "edit" });
 
   // 📊 카테고리 비교 (지난달 한 달 전체를 기준선으로 · 진행 중인 달은 오늘 위치와 같이)
@@ -372,7 +375,7 @@ function Dashboard({ user }: { user: User }) {
   const reportEl = (peek = false) => (
     <ReportSection peek={peek} period={period} s={summary} txs={txs} prevTxs={prevTxs} now={now} noSpendStart={noSpendStart} onOpen={openList}
       onOpenLastMonth={() => { setYm(shiftMonth(todayYm(now), -1)); setTab("analysis", "report"); }}
-      settle={period.state === "past" && viewedSettle.loaded && (viewedSettle.settlement || canSettle(settleOptions(summary), txs.length > 0))
+      settle={period.state === "past" && viewedSettle.loaded && shared.coinLoaded && (viewedSettle.settlement || canSettle(settleOptions(summary), txs.length > 0))
         ? <SettlePanel key={ym} ym={ym} options={settleOptions(summary)} settlement={viewedSettle.settlement} goals={shared.goals} myName={me?.name} onNewGoal={newGoal} />
         : null} />
   );

@@ -93,6 +93,7 @@ beforeEach(() => {
     tx(`d${i}`, `2026-12-${String(1 + (i % 24)).padStart(2, "0")}`, 2000 + i);
   }
   db.set("config/defaultBudget", { income: 4000000, foodDining: 300000, v29: true });
+  db.set("config/coin", { amount: 10000, time: "14:30", base: { date: "2026-12-20", won: 500000, qty: 0.01 }, from: "2026-12-21", days: {} });
   db.set("profiles/u1", { name: "태형" });
   for (let i = 0; i < 8; i++) db.set(`recurring/r${i}`, { amount: 10000, day: 25, postedMonths: [] });
   for (let i = 0; i < 3; i++) db.set(`goals/g${i}`, { name: `목표${i}`, target: 100, saved: 10, createdAt: i });

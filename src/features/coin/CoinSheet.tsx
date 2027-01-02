@@ -15,6 +15,7 @@ import { useQuote } from "./upbit";
 
 const SAVE_FAIL = "저장하지 못했어요. 다시 시도해 주세요";
 const BUYING = "지금 사는 중이에요. 몇 분 뒤에 다시 해주세요";
+const WAIT = "아직 쌓는 중이에요. 잠시 뒤에 다시 해주세요";
 const PASSED = "적는 사이에 사는 시각이 지났어요. 업비트 금액을 다시 확인해 주세요";
 const field = "w-full bg-toss-bg text-toss-text text-lg font-bold num rounded-xl px-3.5 py-2.5 outline-none focus:ring-2 focus:ring-toss-blue";
 const label = "block text-sm font-medium text-toss-sub mb-1.5";
@@ -108,6 +109,8 @@ function FitForm({ coin, price, onDone }: { coin: Coin; price?: number; onDone: 
     const at = Date.now(), date = fitDate(coin, coin.time, opened, at);
     if (date === "buying") { toast(BUYING); return; }
     if (date === "passed") { toast(PASSED); setOpened(at); return; }
+    // 못 쌓은 날이 맞춘 날짜 앞으로 들어가면 그날 기록이 영영 안 남아서, 나중에 금액 · 시각을 바꿀 때 지난달 고정지출이 달라져요
+    if (pendingDays(coin, at).length) { toast(WAIT); return; }
     const changes = changeText([["모은 돈", formatKRW(now.won), formatKRW(won)], ["수량", formatQty(now.qty), formatQty(q)]]);
     if (changes && !(await confirm(editConfirm(changes)))) return;
     if (fitDate(coin, coin.time, at, Date.now()) !== date) { toast(PASSED); setOpened(Date.now()); return; }
@@ -133,7 +136,7 @@ export function CoinFormSheet({ coin, onClose, onDeleted }: { coin: Coin | null;
   const [time, setTime] = useState(coin?.time ?? "");
   /** 사는 중이거나 아직 못 쌓은 날이 있으면 기다리게 (지금 바꾸면 그날이 빠지거나 새 금액으로 쌓여요) */
   const notYet = (c: Coin) => {
-    const now = Date.now(), wait = buyingNow(now, c.time) ? BUYING : pendingDays(c, now).length ? "아직 쌓는 중이에요. 잠시 뒤에 다시 해주세요" : "";
+    const now = Date.now(), wait = buyingNow(now, c.time) ? BUYING : pendingDays(c, now).length ? WAIT : "";
     if (wait) toast(wait);
     return !!wait;
   };
@@ -178,7 +181,7 @@ export function CoinFormSheet({ coin, onClose, onDeleted }: { coin: Coin | null;
   });
   const remove = useOnce(async () => {
     if (!coin || offlineBlocked()) return;
-    if (!(await confirm({ title: "비트코인 모으기를 지울까요?", message: "부자에 쌓은 기록만 사라져요. 업비트에는 영향이 없어요.", okText: "지우기" }))) return;
+    if (!(await confirm({ title: "비트코인 모으기를 지울까요?", message: "부자에 쌓은 기록이 사라지고 고정지출에서도 빠져요. 업비트에는 영향이 없어요.", okText: "지우기" }))) return;
     try {
       await deleteCoin();
       onDeleted();

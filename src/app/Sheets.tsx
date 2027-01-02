@@ -12,6 +12,7 @@ import { CardInfoSheet } from "../features/cards/CardInfoSheet";
 import { PerkSheet } from "../features/cards/PerkSheet";
 import { CardSheet } from "../features/cards/CardSheet";
 import { cardPaid } from "../features/cards/calc";
+import { coinMonth } from "../features/coin/calc";
 import { CoinFormSheet, CoinSheet } from "../features/coin/CoinSheet";
 import { BudgetSheet } from "../features/budget/BudgetSheet";
 import type { Summary } from "../features/budget/calc";
@@ -99,6 +100,7 @@ export function Sheets({ nav, user, me, now, today, ym, setYm, period, month, sh
       refundIndex={refundIndex} onEditOriginal={(orig) => setSheet({ type: "expense", tx: orig })} onMovedMonth={setYm} onClose={closeSheet} />
   )}
   {view.type === "budget" && <BudgetSheet key={view.mode ?? "month"} mode={view.mode ?? "month"} period={period} budget={month.budget} usage={summary.usage} defaultBudget={month.defaultBudget} recurring={recMonth} average={average}
+    coin={coinMonth(shared.coin, period.key)} onOpenCoin={() => openOver({ type: "coin" })}
     onOpenRecurring={() => openOver({ type: "recurring" })} onClose={closeSheet} />}
   {view.type === "categories" && <CategorySheet config={shared.categoryConfig} rules={shared.recurring} onClose={closeSheet} />}
   {view.type === "catTrend" && (
@@ -115,7 +117,7 @@ export function Sheets({ nav, user, me, now, today, ym, setYm, period, month, sh
         openOver({ ...base, txs: month.txs.filter(pick), pick });
       }}
       onOpenCategory={(key, label) => openOver({ type: "txlist", ym, title: label, categories: [key], range: { from: 1, to: 31 }, subtitle: `${period.m}월` })}
-      onOpenRecurring={() => openOver({ type: "recurring" })} onOpenBudget={() => openOver({ type: "budget" })} />
+      onOpenRecurring={() => openOver({ type: "recurring" })} onOpenCoin={() => openOver({ type: "coin" })} onOpenBudget={() => openOver({ type: "budget" })} />
   )}
   {view.type === "brief" && (() => {
     const v = view;
@@ -168,7 +170,7 @@ export function Sheets({ nav, user, me, now, today, ym, setYm, period, month, sh
   )}
   {view.type === "year" && (
     <YearSheet initialYear={view.year} now={now} defaultBudget={month.defaultBudget} noSpendStart={noSpendStart}
-      recent={shared.history} recentLoaded={shared.historyLoaded} recentStart={shared.historyStart}
+      recent={shared.history} recentLoaded={shared.historyLoaded} recentStart={shared.historyStart} coin={shared.coin}
       firstYear={noSpendStart ? Number(noSpendStart.slice(0, 4)) : null}
       onOpenMonth={(target) => { setYm(target); setSheet(null); window.scrollTo({ top: 0, behavior: "smooth" }); }} onClose={closeSheet}
       onOpenList={(title, subtitle, list, year, pick) => setSheet({ type: "txlist", ym, title, subtitle, txs: list, pick, back: { ...view, year } })}

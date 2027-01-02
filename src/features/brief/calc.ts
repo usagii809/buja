@@ -21,6 +21,8 @@ export interface BriefSource {
   extraOf: (ym: string) => number;
   /** 🔁 그 달 아직 안 나간 정기 결제 (이번 달만) */
   pendingOf: (ym: string) => number;
+  /** ₿ 그 달 비트코인 (고정지출) */
+  coinOf?: (ym: string) => number;
   /** 첫 기록 날짜 (중간부터 적은 기간과는 비교하지 않아요) */
   firstRecord: string | null;
 }
@@ -116,7 +118,7 @@ const changeLine = (c: { key: string; diff: number } | null, than: string, good:
 function monthSummary(ym: string, src: BriefSource) {
   const txs = src.txs.filter((t) => String(t.date).slice(0, 7) === ym);
   const end = getPeriodInfo(ym, new Date(Number(ym.slice(0, 4)), Number(ym.slice(5)), 1));
-  return { txs, s: computeSummary(src.budgetOfMonth(ym), txs, end, 0, src.inflowOf(ym)) };
+  return { txs, s: computeSummary(src.budgetOfMonth(ym), txs, end, 0, src.inflowOf(ym), src.coinOf?.(ym) ?? 0) };
 }
 /** ✉️ 경조사비 예산을 뺀 평소 지출 예산 */
 const usualBudget = (s: Summary) => Math.max(0, s.paceBudget - s.eventBudget);

@@ -34,7 +34,7 @@ function Field({ id, label, value, onChange, hint, empty = "0", handle, locked }
   );
 }
 
-export function BudgetSheet({ period, budget, usage, defaultBudget, recurring, onOpenRecurring, onClose, mode = "month", average }: {
+export function BudgetSheet({ period, budget, usage, defaultBudget, recurring, onOpenRecurring, coin, onOpenCoin, onClose, mode = "month", average }: {
   period: PeriodInfo;
   /** 이 달 예산 */
   budget: Budget;
@@ -47,6 +47,9 @@ export function BudgetSheet({ period, budget, usage, defaultBudget, recurring, o
   /** 🔁 이 달 정기 결제 (고정지출에 같이 들어가요 · 정기 결제 창에서만 고쳐요) */
   recurring?: RecurringMonth;
   onOpenRecurring?: () => void;
+  /** ₿ 이 달 비트코인 (고정지출에 같이 들어가요 · 금액은 비트코인 창에서만 고쳐요) */
+  coin?: { won: number; days: number };
+  onOpenCoin?: () => void;
   onClose: () => void;
   /** 📊 최근에 끝난 달 평균 (없으면 채우기 버튼을 안 보여요) */
   average?: SpendAverage | null;
@@ -86,11 +89,12 @@ export function BudgetSheet({ period, budget, usage, defaultBudget, recurring, o
   };
 
   const rec = recurring?.total || 0;
-  const fixedAll = fixedTotalOf(draft) + rec;
+  const coinWon = coin?.won || 0;
+  const fixedAll = fixedTotalOf(draft) + rec + coinWon;
   // ✉️ 합계는 저절로 늘어난 경조사비까지 (홈 · 분석과 같은 숫자로). 저장은 칸에 적은 값(draft)만
   const counted = !isDefault && usage ? withEventBudget(draft, usage, period.key) : draft;
   const eventHint = (key: string) => (MONTH_ONLY.includes(key) && budgetOf(counted, key) > budgetOf(draft, key) ? `✉️ 쓴 돈 ${formatKRW(budgetOf(counted, key))}으로 계산` : undefined);
-  const planned = plannedSavingsOf(counted) - rec;
+  const planned = plannedSavingsOf(counted) - rec - coinWon;
   // ✂️ v3.1.106 설명 줄이기: 줄마다 붙던 회색 설명은 빼고, 값 · 상태만 (설명은 지출 예산 옆 ? 에)
   // 🔁 정기 결제만 항목: 잠긴 칸에 그 항목 정기 결제 합계
   const lockedText = (key: string) => {
@@ -197,6 +201,12 @@ export function BudgetSheet({ period, budget, usage, defaultBudget, recurring, o
                 </button>
               )}
             </div>
+          )}
+          {coinWon > 0 && (
+            <button type="button" onClick={onOpenCoin} className="coin-fixed w-full pt-2 border-t border-dashed border-toss-border flex items-center justify-between text-left active:opacity-70">
+              <span className="text-sm font-medium text-toss-text">₿ 비트코인 <span className="text-xs text-toss-sub num">{coin!.days}일</span></span>
+              <span className="text-sm font-bold num text-toss-text">{formatKRW(coinWon)} <span className="text-toss-sub">›</span></span>
+            </button>
           )}
         </section>
 

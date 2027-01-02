@@ -50,12 +50,14 @@ export interface Summary {
   inflow: number;
   /** 기본 수입 + 들어온 돈 (예상 저축액 · 저축률 기준) */
   totalIncome: number;
-  /** 고정지출 = 예산 설정의 고정지출 + 🔁 정기 결제 */
+  /** 고정지출 = 예산 설정의 고정지출 + 🔁 정기 결제 + ₿ 비트코인 */
   fixedTotal: number;
   /** 예산 설정에 적은 고정지출 (대출금 · 관리비 …) */
   fixedBudget: number;
   /** 🔁 고정지출로 치는 정기 결제 (이미 나간 것 + 이번 달 아직 안 나간 것) */
   recurring: number;
+  /** ₿ 그 달에 비트코인으로 나가는 돈 (2027년 1월부터 · coinMonth) */
+  coin: number;
   usage: Usage;
   /** 계산에 쓴 예산 = 저장된 예산 + ✉️ 저절로 늘어난 경조사비 (화면 계산용 · 저장하지 않아요) */
   budget: Budget;
@@ -102,8 +104,9 @@ export function withEventBudget(stored: Budget, usage: Usage, ym: string): Budge
  * @param txs 그 달 가계부 기록 (정기 결제 포함 · 2026년 12월부터 정기 결제는 고정지출로 따로 셈)
  * @param pendingRecurring 이번 달 아직 안 나간 정기 결제 합계 (진행 중인 달 · 다음 달 화면에서만)
  * @param inflow 💵 그 달 들어온 돈 합계 (보너스 · 성과급): 가용 예산에 더하고, 저축률은 기본 수입 + 들어온 돈 기준
+ * @param coin ₿ 그 달 비트코인 (coinMonth의 won): 고정지출에 더해요
  */
-export function computeSummary(stored: Budget, txs: Transaction[], period: PeriodInfo, pendingRecurring = 0, inflow = 0): Summary {
+export function computeSummary(stored: Budget, txs: Transaction[], period: PeriodInfo, pendingRecurring = 0, inflow = 0, coin = 0): Summary {
   const usage = sumByCategory(txs);
   const budget = withEventBudget(stored, usage, period.key);
   const income = budget.income;
@@ -112,7 +115,7 @@ export function computeSummary(stored: Budget, txs: Transaction[], period: Perio
   const fixedBudget = fixedTotalOf(budget);
   const posted = txs.filter(isFixedRecurring).reduce((s, t) => s + (Number(t.amount) || 0), 0);
   const recurring = posted + (recurringIsFixed(period.key) && period.state !== "past" ? pendingRecurring : 0);
-  const fixedTotal = fixedBudget + recurring;
+  const fixedTotal = fixedBudget + recurring + coin;
   const totalVariableBudget = variableBudgetOf(budget);
   const totalVariableSpent = sumUsage(usage);
   const outside = outsideAllowance(period.key);
@@ -164,6 +167,7 @@ export function computeSummary(stored: Budget, txs: Transaction[], period: Perio
     fixedTotal,
     fixedBudget,
     recurring,
+    coin,
     usage,
     budget,
     eventBudget,
@@ -263,7 +267,7 @@ export const lastSpentDay = (txs: Transaction[], period: PeriodInfo): number =>
   period.state !== "current" ? period.dim
     : txs.filter(isVariable).reduce((d, t) => Math.max(d, Number(String(t.date).slice(8, 10)) || 0), period.day);
 
-/** 💳 그 달 전체 쓴 돈 = 변동지출(경조사비까지) + 고정지출(대출금 · 관리비 · 정기 결제 · 이번 달은 아직 안 나간 것까지) (v3.2.169) */
+/** 💳 그 달 전체 쓴 돈 = 변동지출(경조사비까지) + 고정지출(대출금 · 관리비 · 정기 결제 · ₿ 비트코인 · 이번 달은 아직 안 나간 것까지) (v3.2.169) */
 export const totalSpentOf = (s: Pick<Summary, "fixedTotal" | "totalVariableSpent">) => s.fixedTotal + s.totalVariableSpent;
 
 /**

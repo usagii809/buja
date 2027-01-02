@@ -73,6 +73,30 @@ export function coinValue(t: CoinTotal, price: number) {
   return { value, profit, pct: t.won > 0 ? (profit / t.won) * 100 : 0 };
 }
 
+/** ₿ 이 달부터 비트코인 산 돈을 고정지출로 쳐요 (2026년 12월까지 결과는 그대로 · v3.7.204 · 2027-01-02 태형) */
+export const COIN_FIXED_FROM = "2027-01";
+/**
+ * 그 달에 비트코인으로 나가는 돈 (이미 산 날 + 그 달에 살 날 · 정기 결제처럼 한 달 치를 미리 빼요)
+ * - 쌓은 날은 그날 낸 돈, 아직 안 산 날은 지금 금액
+ * - 등록하기 전에 산 날(맞춘 금액에 들어 있어요)은 맞춘 금액으로 살 수 있던 날 수까지만. 멈춘 동안은 빼요
+ * 위젯(buja-widget.js의 coinMonth)도 같은 규칙이에요
+ */
+export function coinMonth(c: Coin | null | undefined, ym: string): { won: number; days: number } {
+  const out = { won: 0, days: 0 };
+  if (!c || ym < COIN_FIXED_FROM) return out;
+  const first = Object.keys(c.days ?? {}).sort()[0];
+  const firstWon = first ? c.days![first].w : c.amount;
+  const upTo = first && first <= c.base.date ? Date.parse(first) / DAY - 1 : Date.parse(c.base.date) / DAY;
+  // 맞춘 금액에서 쌓은 날 몫을 빼면 등록하기 전에 산 돈 → 몇 날 치인지
+  const early = Math.floor((c.base.won - Object.entries(c.days ?? {}).reduce((s, [d, x]) => (d <= c.base.date ? s + x.w : s), 0)) / firstWon);
+  for (let d = `${ym}-01`; d.slice(0, 7) === ym; d = nextDay(d)) {
+    const before = (!first || d < first) && d <= c.base.date && upTo - Date.parse(d) / DAY < early;
+    const won = c.days?.[d]?.w ?? (c.until && d > c.until ? 0 : d >= c.from ? c.amount : before ? firstWon : 0);
+    if (won > 0) { out.won += won; out.days++; }
+  }
+  return out;
+}
+
 /** 적은 글자 → 수량 (숫자가 아니면 0) */
 export const parseQty = (s: string) => { const n = Number(s.replace(/[^\d.]/g, "")); return Number.isFinite(n) ? round8(n) : 0; };
 export const formatQty = (n: number) => `${n.toFixed(8)}개`;

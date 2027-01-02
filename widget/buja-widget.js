@@ -1,4 +1,4 @@
-// 부자 되기 프로젝트 💰 — Scriptable 위젯 v11 (✉️ 2027년 1월부터 경조사비도 지출에 · 쓴 만큼 예산도 저절로 · 바뀐 기록만 읽기 · 정기 결제는 고정지출)
+// 부자 되기 프로젝트 💰 — Scriptable 위젯 v12 (₿ 2027년 1월부터 비트코인도 고정지출 · ✉️ 2027년 1월부터 경조사비도 지출에 · 쓴 만큼 예산도 저절로 · 바뀐 기록만 읽기 · 정기 결제는 고정지출)
 // 여러 화면을 넘겨 보려면: 위젯을 여러 개 만들고(Parameter만 다르게) 하나를 다른 위젯 위로 끌어다 놓으면 '스택'이 돼요. 위아래로 스와이프.
 // 크기 (홈 화면 앱 아이콘 칸 기준): 2×2 · 4×2 · 4×4(전체 대시보드)
 // 위젯 편집 → Parameter 칸에 보기 모드를 적어요:
@@ -22,6 +22,8 @@ const isFixedRecurring = (t) => !!t.auto && String(t.date || "").slice(0, 7) >= 
 // ✉️ 앱의 outsideAllowance: 2026년 12월까지는 경조사비를 남은 돈 · 오늘 · 이번 주 쓴 돈에서 빼고, 2027년 1월부터는 다른 지출과 똑같이 (예상 저축액엔 늘 들어가요)
 const EVENTS_IN_ALLOWANCE_FROM = "2027-01";
 const isOutside = (key, ym) => key === "livingEvents" && ym < EVENTS_IN_ALLOWANCE_FROM;
+// ₿ 앱의 COIN_FIXED_FROM: 이 달부터 비트코인 산 돈도 고정지출 (예상 저축액에서 빼요)
+const COIN_FIXED_FROM = "2027-01";
 // ✉️ 앱의 MONTH_ONLY: 그 달에만 잡는 예산 (기본 예산에 남아 있어도 다음 달로 안 넘겨요)
 const MONTH_ONLY = ["livingEvents"];
 const BUILTIN = [
@@ -227,10 +229,30 @@ function weekSpent(all, now) {
   return all.filter((t) => !t.company && !t.gift && !isFixedRecurring(t) && !isOutside(t.category, String(t.date || "").slice(0, 7)) && t.date >= from && t.date <= to).reduce((s, t) => s + num(t.amount), 0);
 }
 
+/** ₿ 그 달에 비트코인으로 나가는 돈 (앱의 coin/calc.ts coinMonth와 같은 규칙: 쌓은 날 + 살 날 + 등록 전에 산 날) */
+function coinMonth(c, ym) {
+  const isDate = (v) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
+  if (!c || ym < COIN_FIXED_FROM || !(num(c.amount) > 0) || !c.base || !isDate(c.base.date)) return 0;
+  const DAY = 86400000, next = (d) => new Date(Date.parse(d) + DAY).toISOString().slice(0, 10);
+  const days = Object.fromEntries(Object.entries(c.days || {}).filter(([d, x]) => isDate(d) && x && num(x.p) > 0 && num(x.w) > 0 && num(x.q) > 0));
+  const from = isDate(c.from) ? c.from : next(c.base.date), until = isDate(c.until) ? c.until : null;
+  const first = Object.keys(days).sort()[0];
+  const firstWon = first ? num(days[first].w) : num(c.amount);
+  // 맞춘 금액에서 쌓은 날 몫을 빼면 등록하기 전에 산 돈 → 몇 날 치인지
+  const early = Math.floor((Math.max(0, num(c.base.won)) - Object.entries(days).reduce((s, [d, x]) => (d <= c.base.date ? s + num(x.w) : s), 0)) / firstWon);
+  const upTo = first && first <= c.base.date ? Date.parse(first) / DAY - 1 : Date.parse(c.base.date) / DAY;
+  let won = 0;
+  for (let d = `${ym}-01`; d.slice(0, 7) === ym; d = next(d)) {
+    const before = (!first || d < first) && d <= c.base.date && upTo - Date.parse(d) / DAY < early;
+    won += days[d] ? num(days[d].w) : until && d > until ? 0 : d >= from ? num(c.amount) : before ? firstWon : 0;
+  }
+  return won;
+}
+
 /** 무지출 일수에 맞는 성장 단계 이모지 (0일 = 💸) */
 const stageEmoji = (n) => (n > 0 ? STAGES[Math.min(n, STAGES.length) - 1][0] : "💸");
 
-function summarize({ defaultBudget, monthBudget, catConfig, txs, prevTxs = [], firstRecord = null, best = null, goals, me = null, uid = null, rules = [], inflows = [] }, now = new Date()) {
+function summarize({ defaultBudget, monthBudget, catConfig, txs, prevTxs = [], firstRecord = null, best = null, goals, me = null, uid = null, rules = [], inflows = [], coin = null }, now = new Date()) {
   const ym = `${now.getFullYear()}-${pad(now.getMonth() + 1)}`;
   const today = `${ym}-${pad(now.getDate())}`;
   const dim = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
@@ -322,7 +344,7 @@ function summarize({ defaultBudget, monthBudget, catConfig, txs, prevTxs = [], f
   const inflow = (inflows || []).reduce((s, x) => s + Math.max(0, num(x.amount)), 0);
   // 남은 돈 · 사용률 (앱의 가용 예산 · 한마디와 같은 기준 · 경조사비는 2026년 12월까지만 빼요)
   const varBudget = cats.filter((c) => !isOutside(c.key, ym)).reduce((s, c) => s + bud(c.key), 0) + remainders + inflow;
-  const fixed = FIXED_KEYS.reduce((s, k) => s + num(budget[k]), 0) + recurringPosted + recurringPending;
+  const fixed = FIXED_KEYS.reduce((s, k) => s + num(budget[k]), 0) + recurringPosted + recurringPending + coinMonth(coin, ym);
   const income = num(budget.income);
   const unitBudget = plans.reduce((s, p) => s + p.budget, 0)
     + cats.reduce((s, c) => (reserveFrom.has(c.key) || inPlan.has(c.key) ? s : s + bud(c.key)), 0);
@@ -359,7 +381,7 @@ function summarize({ defaultBudget, monthBudget, catConfig, txs, prevTxs = [], f
 // 2) 그 뒤엔 새로 적거나 고친 기록만 읽고, 달마다 건수를 세서(1번 읽기) 다르면 = 지운 기록이 있으면 그 달만 다시 읽어요
 // 3) 예산 · 목표 · 정기 결제 같은 설정은 30분마다, 또는 기록이 바뀌었을 때
 // 4) 하루에 한 번 · 달이 바뀌면 · Scriptable 앱에서 ▶ 실행하면 전부 새로 읽어요
-const CACHE_VERSION = 1;
+const CACHE_VERSION = 2;
 const SHARE_MS = 5 * 60 * 1000;
 const SETTINGS_MS = 30 * 60 * 1000;
 const FULL_MS = 24 * 60 * 60 * 1000;
@@ -445,7 +467,7 @@ async function loadData(now = new Date(), fresh = false) {
   }
   let settings = old && old.settings, settingsAt = old && old.settingsAt;
   if (!settings || next.changed || at - settingsAt >= SETTINGS_MS) {
-    const [defaultBudget, monthBudget, catConfig, goals, best, profile, firstRecord, rules, inflows] = await Promise.all([
+    const [defaultBudget, monthBudget, catConfig, goals, best, profile, firstRecord, rules, inflows, coin] = await Promise.all([
       getDoc(token, "config/defaultBudget"),
       getDoc(token, `months/${ym}`),
       getDoc(token, "config/categories").catch(orElse(null)),
@@ -454,10 +476,11 @@ async function loadData(now = new Date(), fresh = false) {
       getDoc(token, `profiles/${uid}`).catch(orElse(null)),
       firstRecordDate(token).catch(orElse(null)),
       runQuery(token, { from: [{ collectionId: "recurring" }] }).catch(orElse([])),
-      runQuery(token, { from: [{ collectionId: "inflows" }], where: { fieldFilter: { field: { fieldPath: "yearMonth" }, op: "EQUAL", value: { stringValue: ym } } } }).catch(orElse([]))
+      runQuery(token, { from: [{ collectionId: "inflows" }], where: { fieldFilter: { field: { fieldPath: "yearMonth" }, op: "EQUAL", value: { stringValue: ym } } } }).catch(orElse([])),
+      getDoc(token, "config/coin").catch(orElse(null))
     ]);
     const me = profile && (profile.name === "태형" || profile.name === "경은") ? profile.name : null;
-    settings = { defaultBudget, monthBudget, catConfig, goals, best, me, uid, firstRecord, rules, inflows };
+    settings = { defaultBudget, monthBudget, catConfig, goals, best, me, uid, firstRecord, rules, inflows, coin };
     settingsAt = at;
   }
   const data = { v: CACHE_VERSION, email, ym, at, fullAt, settingsAt, txs: next.txs, settings };

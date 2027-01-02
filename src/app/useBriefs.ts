@@ -4,6 +4,7 @@ import { useInflows, useMonthOverride, type useSharedData } from "../data/hooks"
 import { briefPushes, monthBrief, parseBriefId, weekBrief, type BriefKind, type BriefSource } from "../features/brief/calc";
 import { extraSpentOf } from "../features/budget/calc";
 import { buildRefundIndex } from "../features/expenses/refunds";
+import { coinMonth } from "../features/coin/calc";
 import { inflowTotal } from "../features/inflow/calc";
 import { recurringForMonth } from "../features/recurring/calc";
 import type { Budget } from "../lib/categories";
@@ -22,7 +23,7 @@ export function useBriefs({ shared, defaultBudget, now, today, offline, setSheet
   const cur = todayYm(now), prev = shiftMonth(cur, -1);
   const curBudget = useMonthOverride(cur), prevBudget = useMonthOverride(prev);
   const curIn = useInflows(cur), prevIn = useInflows(prev);
-  const { history, recurring, firstRecord, categoryVersion } = shared;
+  const { history, recurring, firstRecord, categoryVersion, coin } = shared;
   const source = useMemo<BriefSource>(() => {
     const txs = history.filter(isHousehold);
     const { pending, pendingHelp } = recurringForMonth(getPeriodInfo(cur, now), recurring, txs.filter((t) => t.date.slice(0, 7) === cur));
@@ -34,11 +35,12 @@ export function useBriefs({ shared, defaultBudget, now, today, offline, setSheet
       extraOf: (ym) => extraSpentOf(history.filter((t) => t.date.slice(0, 7) === ym), refunds, ym === cur ? pendingHelp : 0).total,
       budgetOfMonth: (ym) => ({ ...defaultBudget, ...(over[ym] || {}) }),
       inflowOf: (ym) => inflow[ym] || 0,
-      pendingOf: (ym) => (ym === cur ? pending : 0)
+      pendingOf: (ym) => (ym === cur ? pending : 0),
+      coinOf: (ym) => coinMonth(coin, ym).won
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [history, recurring, firstRecord, cur, prev, curBudget.override, prevBudget.override, curIn.list, prevIn.list, defaultBudget, categoryVersion]);
-  const ready = shared.historyLoaded && shared.recurringLoaded && shared.categoriesLoaded && shared.firstRecordLoaded
+  }, [history, recurring, firstRecord, cur, prev, curBudget.override, prevBudget.override, curIn.list, prevIn.list, defaultBudget, categoryVersion, coin]);
+  const ready = shared.historyLoaded && shared.recurringLoaded && shared.categoriesLoaded && shared.firstRecordLoaded && shared.coinLoaded
     && curBudget.loaded && prevBudget.loaded && curIn.loaded && prevIn.loaded;
 
   // 서버에서 받은 최신 기록일 때만 올려요 (폰 사본으로 만든 낡은 문구가 가지 않게)
