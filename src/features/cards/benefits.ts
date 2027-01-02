@@ -4,8 +4,9 @@
 import { shiftMonth, toDateStr } from "../../lib/dates";
 import type { CardGift, GiftState, PayCard, Transaction } from "../../lib/types";
 import { cardPaid, onCard, yearStartOf } from "./calc";
-import { limitOf, limitSum, rulesOf, type CardRules, type LimitGroup, type Perk } from "./rules";
-import type { Hit, Pay } from "./estimate";
+import { answerOf, limitOf, limitSum, rewardOf, rulesOf, type Area, type CardRules, type LimitGroup, type Perk } from "./rules";
+import { INSTALLMENT, type Hit, type Pay } from "./estimate";
+import { eventsGot, eventViews, type EventView } from "./events";
 
 type ById = Map<string, Transaction>;
 const num = (v: unknown) => Number(v) || 0;
@@ -18,8 +19,8 @@ export function isSkipped(c: Pick<PayCard, "kind">, t: Transaction, byId?: ById)
 }
 /** 기록에서 저절로 세는 혜택인지 */
 export const matches = (p: Perk, t: { memo?: string; items?: string }) => {
-  const text = p.memoOnly ? t.memo || "" : `${t.memo || ""} ${t.items || ""}`;
-  return !!p.match?.test(text) && !p.unmatch?.test(text);
+  const all = `${t.memo || ""} ${t.items || ""}`, text = p.memoOnly ? t.memo || "" : all;
+  return !!p.match?.test(text) && !p.unmatch?.test(text) && !INSTALLMENT.test(all);
 };
 /** 어느 달 실적인지. 신한은 환불을 처음 결제한 달에서 빼요 */
 export const recordMonth = (c: Pick<PayCard, "kind">, t: Transaction, byId?: ById) =>
@@ -31,8 +32,12 @@ export interface Step { key: "tier" | "goal" | "year"; label: string; need: numb
 export interface Extra { ym: string; n: number; auto: number }
 /** pays = 혜택을 쓴 결제, extras = 기록에 없는 사용 (월 횟수가 없는 혜택은 그 해 전체), others = 추가할 수 있는 이 달의 다른 결제, now = 이 달의 기록에 없는 사용 */
 export interface PerkView { perk: Perk; usedMonth: number; usedYear: number; left: number; pays: Pay[]; extras: Extra[]; now: Extra; others: Pay[] }
-/** hits = 할인을 받은 것으로 센 결제 */
-export interface LimitView { group: LimitGroup; limit: number; got: number; auto: number; hand: boolean; hits: Hit[] }
+/** 영역 하나: 이 달에 할인받은 횟수 · 남은 횟수(한 달 횟수가 없으면 null) · 마지막으로 받은 날 */
+export interface AreaView { area: Area; used: number; left: number | null; last: string }
+/** 할인에 안 센 결제 · area = 이 영역 같은데 why 때문에 안 셈 (시각이 안 맞음 · 조건을 모름 · 횟수를 넘김 · 사람이 제외) · hand = 직접 추가했는데 못 센 것 */
+export interface OtherPay { pay: Pay; area?: string; why?: "time" | "ask" | "count" | "out"; hand?: boolean }
+/** hits = 할인을 받은 것으로 센 결제 · over = 영역 횟수엔 들지만 묶음 한도를 넘겨서 0원인 결제 */
+export interface LimitView { group: LimitGroup; limit: number; got: number; auto: number; hand: boolean; hits: Hit[]; over: Hit[]; areas: AreaView[]; others: OtherPay[] }
 
 export interface CardView {
   card: PayCard;
@@ -46,6 +51,11 @@ export interface CardView {
   reached: number | null;
   fresh: boolean;
   prevSpent: number;
+  /** 새 카드 면제 없이 본 진짜 지난달 실적 (공항 라운지처럼 면제가 안 되는 혜택용) */
+  real: number | null;
+  /** 지난달 실적으로 저절로 받는 리워드 · 지급일 */
+  reward: { off: number; payAt: string } | null;
+  events: EventView[];
   perks: PerkView[];
   limits: LimitView[];
   year: { name: string; from: string; spent: number | null; adj: number; fitYm: string; left: number; monthsLeft: number } | null;
@@ -63,6 +73,11 @@ const monthsFrom = (a: string, b: string) => (Number(b.slice(0, 4)) - Number(a.s
 export const monthShare = (goal: number, before: number, monthsLeft: number) =>
   goal <= before ? 0 : monthsLeft <= 1 ? goal - before : Math.ceil((goal - before) / monthsLeft / 10_000) * 10_000;
 
+/** 첫해에만 그냥 주는 혜택인데 2년 차인지 (발급한 달을 모르면 첫해로 봐요) */
+const laterYear = (c: Pick<PayCard, "issued">, p: Perk, ym: string) => !!p.firstYear && !!c.issued && ym >= shiftMonth(c.issued, 12);
+/** 확인이 필요한 까닭 (혜택 창 · 카드 질문 말고) */
+export const checkWhy = (v: CardView, p: Perk) => (laterYear(v.card, p, v.ym) ? p.firstYear! : "지난달 실적 확인 필요");
+
 /** 새로 발급한 달 · 그다음 달 */
 export const isFresh = (c: Pick<PayCard, "issued">, ym: string) => !!c.issued && ym >= c.issued && ym <= shiftMonth(c.issued, 1);
 
@@ -70,9 +85,10 @@ export const isFresh = (c: Pick<PayCard, "issued">, ym: string) => !!c.issued &&
  * @param pool 아는 기록 전부 (같은 id는 하나만)
  * @param yearReady 연간 목표 기간의 기록을 다 읽었는지
  * @param refunds 결제 id → 환불 합계
- * @param curYm 오늘이 있는 달 (지난 달을 볼 때 '내년'이라고 하지 않게)
+ * @param today 오늘 (YYYY-MM-DD · 달만 주면 그 달 끝으로 봐요): 지난 달을 볼 때 '내년'이라고 하지 않게 · 앞날 혜택을 미리 세지 않게
  */
-export function cardView(c: PayCard, ym: string, pool: Transaction[], byId: ById, yearReady: boolean, refunds?: Map<string, number>, curYm = ym): CardView {
+export function cardView(c: PayCard, ym: string, pool: Transaction[], byId: ById, yearReady: boolean, refunds?: Map<string, number>, today = ym): CardView {
+  const curYm = today.slice(0, 7), now = today.length > 7 ? today : `${today}-31`;
   const rules = rulesOf(c.kind);
   const mine = pool.filter((t) => onCard(t, c.id, byId));
   const byMonth = new Map<string, Transaction[]>(), skippedTxs: Transaction[] = [];
@@ -96,6 +112,19 @@ export function cardView(c: PayCard, ym: string, pool: Transaction[], byId: ById
     return isFresh(c, m) ? Math.max(rules.newTier, got ?? 0) : got;
   };
   const reached = reachedFor(ym);
+  /** 새 카드 면제를 뺀 실적: 등록한 달은 0, 그다음 달은 적은 지출로 */
+  const realFor = (m: string): number | null => {
+    if (!rules || !isFresh(c, m)) return reachedFor(m);
+    if (m === c.issued) return 0;
+    const prev = shiftMonth(m, -1), rec = c.months?.[prev], counted = rules.tiers.reduce((v, x) => (sumOf(prev) >= x ? x : v), 0);
+    // 발급한 달 안에 등록했으면 그 카드로 쓴 건 다 적었다고 봐요
+    return rec?.met ?? (counted > 0 || rec?.adj !== undefined || (made && made.slice(0, 7) <= prev) ? counted : null);
+  };
+  /** 그 달에 이 혜택이 열렸는지: 실적이면 그 구간 · 못 받으면 0 · 모르면 null */
+  const openFor = (perk: Perk, m: string): number | null => {
+    const yes = answerOf(c, perk.ask), at = perk.need > 0 ? (perk.realOnly ? realFor(m) : reachedFor(m)) : 1;
+    return yes === false || (at !== null && at < perk.need) ? 0 : yes === null || at === null || laterYear(c, perk, m) ? null : Math.max(1, at);
+  };
 
   const year = ym.slice(0, 4);
   const monthsOfYear = Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, "0")}`);
@@ -118,7 +147,7 @@ export function cardView(c: PayCard, ym: string, pool: Transaction[], byId: ById
     const picks = c.picks?.[perk.key] ?? {}, auto = (x: Pay) => matches(perk, x) && x.paid >= (perk.min || 1);
     let usedYear = 0;
     const byYm = new Map(monthsOfYear.map((m) => {
-      const at = perk.need > 0 ? reachedFor(m) : perk.need, cap = at === 0 && perk.need > 0 ? 0 : Math.max(0, Math.min(perk.month ?? Infinity, (perk.year ?? Infinity) - usedYear));
+      const at = openFor(perk, m), cap = at === 0 ? 0 : Math.max(0, Math.min(perk.month ?? Infinity, (perk.year ?? Infinity) - usedYear));
       const all = paysOf(m).filter((x) => x.paid > 0), found = all.filter((x) => picks[x.id] === undefined && auto(x));
       const pays = [...all.filter((x) => picks[x.id]), ...found].slice(0, cap).sort(byDay), ids = new Set(pays.map((x) => x.id));
       const hand = c.months?.[m]?.uses?.[perk.key];
@@ -126,7 +155,7 @@ export function cardView(c: PayCard, ym: string, pool: Transaction[], byId: ById
       const used = pays.length + n;
       usedYear += used;
       // 지난달 실적을 모르는 달은 받은 혜택 금액에 안 넣어요
-      if (at !== null) perkWon += used * perk.off;
+      if (at !== null && m <= curYm) perkWon += used * perk.off;
       return [m, { used, pays, extra: { ym: m, n, auto: found.length }, others: perk.match && (cap > 0 || at !== 0) ? all.filter((x) => !ids.has(x.id) && x.paid >= (perk.min || 1)) : [] }] as const;
     }));
     const now = byYm.get(ym)!, shown = perk.month ? [now] : [...byYm.values()];
@@ -138,13 +167,29 @@ export function cardView(c: PayCard, ym: string, pool: Transaction[], byId: ById
   // 한도 혜택: 기록으로 계산한 예상 (손으로 고쳤으면 그 금액 + 그 뒤에 늘어난 예상)
   const limitsOf = (m: string): LimitView[] => {
     if (!rules?.limits.length) return [];
-    const at = reachedFor(m) ?? 0, est = rules.estimate?.(paysOf(m)) ?? [];
+    const at = reachedFor(m) ?? 0, pays = paysOf(m).filter((x) => x.paid > 0), est = rules.estimate?.(pays, rules.limits, { answers: c.answers, picks: c.picks }) ?? { hits: [], misses: [] };
+    const taken = new Set(est.hits.map((h) => h.pay.id));
     return rules.limits.map((group) => {
       const limit = limitOf(group, at), hand = c.months?.[m]?.got?.[group.key];
+      // 지난달 실적이 모자라면 할인받은 결제도 빠진 결제도 없어요
+      const mine = limit > 0 ? est.hits.filter((h) => h.group === group.key) : [];
       // 날짜 순서로 한도만큼만
       let auto = 0;
-      const hits = est.filter((h) => h.group === group.key).flatMap((h) => { const off = Math.min(h.off, limit - auto); auto += off; return off > 0 ? [{ ...h, off }] : []; });
-      return { group, limit, auto, hits, hand: !!hand, got: hand ? Math.min(Math.max(limit, hand.n), hand.n + Math.max(0, auto - hand.auto)) : auto };
+      const hits: Hit[] = [], over: Hit[] = [];
+      for (const h of mine) { const off = Math.min(h.off, limit - auto); auto += off; if (off > 0) hits.push({ ...h, off }); else over.push({ ...h, off: 0 }); }
+      const areas = group.areas.map((area): AreaView => {
+        const used = mine.filter((h) => h.area === area.key);
+        return { area, used: used.length, left: area.month ? Math.max(0, area.month - used.length) : null, last: used[used.length - 1]?.pay.date ?? "" };
+      });
+      // 빠진 결제: 이 묶음 같은 것 먼저, 그다음 다른 할인에 안 들어간 결제
+      const miss = new Map(est.misses.filter((x) => x.group === group.key).map((x) => [x.pay.id, x]));
+      const others = limit > 0 ? pays.filter((x) => !taken.has(x.id) && group.areas.some((a) => !a.min || x.paid >= a.min)).map((pay): OtherPay => {
+        const x = miss.get(pay.id);
+        return c.picks?.[group.key]?.[pay.id] === false ? { pay, why: "out" } : { pay, area: x?.area, why: x?.why, hand: x?.hand };
+      }) : [];
+      // 손으로 고친 금액엔 그 뒤에 적은 결제의 할인만 더해요 (예전 결제를 넣고 빼거나 답을 바꿔도 고친 금액 그대로)
+      const later = hand?.at ? mine.reduce((s, h) => s + (h.pay.createdAt > hand.at! ? h.off : 0), 0) : Math.max(0, auto - (hand?.auto ?? 0));
+      return { group, limit, auto, hits, over, areas, others: [...others.filter((x) => x.why), ...others.filter((x) => !x.why)], hand: !!hand, got: hand ? Math.min(Math.max(limit, hand.n), hand.n + later) : auto };
     });
   };
   const limits = limitsOf(ym);
@@ -185,11 +230,16 @@ export function cardView(c: PayCard, ym: string, pool: Transaction[], byId: ById
 
   // 식사권은 다녀온 해에 세요
   const gifts = Object.entries(c.gifts ?? {}).filter(([y, g]) => g.state === "used" && (g.usedAt?.slice(0, 4) ?? y) === year).length * (rules?.gift?.value ?? 0);
-  const received = gifts + perkWon
-    + monthsOfYear.reduce((s, m) => s + limitsOf(m).reduce((a, l) => a + l.got, 0), 0);
+  const events = eventViews(c, mine.filter((t) => !isSkipped(c, t, byId)), byId);
+  // 리워드는 올해 지급일이 지난 것만 (1월에 지급되는 건 지난해 11월 실적)
+  const payDay = (m: string) => `${m}-${String(rules?.reward?.day ?? 1).padStart(2, "0")}`;
+  const rewardWon = rules?.reward ? monthsOfYear.reduce((s, m) => s + (payDay(m) <= now ? rewardOf(rules, reachedFor(shiftMonth(m, -1)) ?? 0) : 0), 0) : 0;
+  const received = gifts + perkWon + rewardWon + eventsGot(events, year)
+    + monthsOfYear.filter((m) => m <= curYm).reduce((s, m) => s + limitsOf(m).reduce((a, l) => a + l.got, 0), 0);
   const inYear = new Set(yearMonths);
   return {
-    card: c, rules, ym, spent, adj: adjOf(ym), steps, reached, fresh: isFresh(c, ym), prevSpent: sumOf(shiftMonth(ym, -1)), perks, limits, year: yearView, received,
+    card: c, rules, ym, spent, adj: adjOf(ym), steps, reached, fresh: isFresh(c, ym), prevSpent: sumOf(shiftMonth(ym, -1)),
+    real: realFor(ym), reward: rules?.reward ? { off: rewardOf(rules, reached ?? 0), payAt: payDay(shiftMonth(ym, 1)) } : null, events, perks, limits, year: yearView, received,
     monthTxs: byMonth.get(ym) ?? [], skippedTxs, yearTxs: yearView ? [...byMonth].filter(([m]) => inYear.has(m)).flatMap(([, l]) => l) : []
   };
 }
@@ -201,7 +251,13 @@ export const leftToSpend = (v: CardView) => Math.max(0, ...v.steps.filter((s) =>
 export const discountOpen = (v: CardView): boolean | null =>
   v.reached === null ? null : v.rules?.limits.length ? limitSum(v.rules, v.reached) > 0 : v.reached > 0;
 /** 지금 쓸 수 있는 혜택인지 (지난달 실적을 모르면 null) */
-export const perkOpen = (v: CardView, p: Perk): boolean | null => (p.need === 0 ? true : v.reached === null ? null : v.reached >= p.need);
+export const perkOpen = (v: CardView, p: Perk): boolean | null => {
+  const yes = answerOf(v.card, p.ask), at = p.realOnly ? v.real : v.reached;
+  if (yes === false || (p.need > 0 && at !== null && at < p.need)) return false;
+  return yes === null || (p.need > 0 && at === null) || laterYear(v.card, p, v.ym) ? null : true;
+};
+/** 아직 답하지 않은 카드 질문 */
+export const openAsks = (v: CardView) => (v.rules?.asks ?? []).filter((a) => answerOf(v.card, a.key) === null);
 
 /** 신청한 식사권을 쓸 수 있는 마지막 날 (신청한 날부터 12개월) */
 export const giftUntil = (at: string) => {
@@ -217,11 +273,14 @@ export function giftRows(c: PayCard, today: string): (CardGift & { year: string 
   return [...(old?.at && giftUntil(old.at) >= today ? [{ ...old, year: last }] : []), { state: "before" as GiftState, ...c.gifts?.[y], year: y }];
 }
 
-/** 카드 계산에 필요한 가장 이른 달: 연간 목표를 세는 달 · 1년 횟수를 기록에서 세는 카드는 지난해 12월(1월 혜택을 정하는 달 · 없으면 null) */
+/** 카드 계산에 필요한 가장 이른 달: 연간 목표를 세는 달 · 1년 횟수를 기록에서 세는 카드는 지난해 12월(1월 혜택을 정하는 달) · 이벤트 시작 달 (없으면 null) */
 export function earliestNeeded(cards: PayCard[], ym: string): string | null {
   const list = cards.flatMap((c) => [
     ...(num(c.yearlyGoal) > 0 ? [yearStartOf(c, ym)] : []),
-    ...(rulesOf(c.kind)?.perks.some((p) => p.match && p.year) ? [`${Number(ym.slice(0, 4)) - 1}-12`] : [])
+    // 1월에 지급되는 리워드는 11월 실적으로 정해져요
+    ...(rulesOf(c.kind)?.perks.some((p) => p.match && p.year) ? [`${Number(ym.slice(0, 4)) - 1}-${rulesOf(c.kind)?.reward ? 11 : 12}`] : []),
+    // 아직 안 받은 이벤트의 이용 금액 (마감 뒤 석 달 · 시작한 지 한 해까지만 읽어요)
+    ...Object.values(c.events ?? {}).flatMap((e) => (num(e.spend) > 0 && e.from && !e.got && (e.due ?? "9999") >= shiftMonth(ym, -3) && e.from >= shiftMonth(ym, -12) ? [e.from.slice(0, 7)] : []))
   ]).sort();
   return list[0] ?? null;
 }
@@ -230,7 +289,7 @@ export function earliestNeeded(cards: PayCard[], ym: string): string | null {
 export function benefitNews(before: CardView, after: CardView): string | null {
   for (const p of after.perks) {
     const was = before.perks.find((x) => x.perk.key === p.perk.key);
-    if (was && p.usedMonth > was.usedMonth && perkOpen(after, p.perk)) return `${p.perk.icon} ${p.perk.label} ${p.perk.off ? "할인" : "혜택"} 적용 (${p.left ? `${p.left}번 남음` : "모두 사용"})`;
+    if (was && p.usedMonth > was.usedMonth && perkOpen(after, p.perk)) return `${p.perk.icon} ${p.perk.label} ${p.perk.off ? p.perk.word ?? "할인" : "혜택"} 적용 (${p.left ? `${p.left}번 남음` : "모두 사용"})`;
   }
   const gain = after.limits.reduce((s, l, i) => s + l.got - (before.limits[i]?.got ?? 0), 0);
   return gain > 0 ? `💳 예상 할인 ${gain.toLocaleString("ko-KR")}원` : null;
@@ -239,3 +298,11 @@ export function benefitNews(before: CardView, after: CardView): string | null {
 /** 이 달에 더 받을 수 있는 할인 금액 (홈에 보이는 혜택만 · 엔진오일처럼 가끔 쓰는 건 빼요) */
 export const leftOff = (v: CardView) =>
   v.limits.reduce((s, l) => s + Math.max(0, l.limit - l.got), 0) + v.perks.reduce((s, p) => s + (p.perk.home && perkOpen(v, p.perk) ? p.left * p.perk.off : 0), 0);
+
+/** 지금 못 받는 혜택의 이유 (받을 수 있거나 모르면 null) */
+export function closedWhy(v: CardView, p: Perk): string | null {
+  if (perkOpen(v, p) !== false) return null;
+  const ask = v.rules?.asks.find((a) => a.key === p.ask);
+  if (ask && answerOf(v.card, ask.key) === false) return `${ask.yes} 카드만`;
+  return p.realOnly && v.card.issued === v.ym ? `${v.rules!.issuedLabel}은 제외` : `지난달 ${(p.need / 10_000).toLocaleString("ko-KR")}만원 이상`;
+}

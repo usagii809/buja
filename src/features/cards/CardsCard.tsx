@@ -1,13 +1,14 @@
 // 💳 홈: 이번 달 얼마 더 쓰면 무엇이 열리는지 + 지금 남은 혜택 (v3.3.194 · 2027-01-01 태형). 누르면 카드 창
 import type { PeriodInfo } from "../../lib/dates";
 import { shiftMonth } from "../../lib/dates";
-import { formatKRW, formatShort } from "../../lib/format";
+import { formatKRW } from "../../lib/format";
 import { Card } from "../../ui/controls";
 import { SPENDER_BADGE } from "../expenses/TxRows";
+import { dayText, man } from "./cardUi";
+import { eventLine } from "./EventSheets";
+import { eventsDue, eventState } from "./events";
 import { discountOpen, GIFT_LABEL, giftRows, giftUntil, leftToSpend, type CardView } from "./benefits";
 
-export const man = (n: number) => formatShort(n).replace(/만원$/, "만");
-export const dayText = (d: string) => `${Number(d.slice(0, 4))}년 ${Number(d.slice(5, 7))}월 ${Number(d.slice(8, 10))}일`;
 const monthOf = (ym: string) => `${Number(ym.slice(5))}월`;
 
 /** 쓴 금액 막대 + 목표 줄 */
@@ -48,8 +49,11 @@ function perkLine(v: CardView): { text: string; ask?: boolean } | null {
   return { text: left.length ? left.map((p) => `${p.perk.label.replace("인천", "")} ${p.left}번`).join(" · ") : "모두 사용 ✓" };
 }
 
-export function CardsCard({ views, period, today, onOpen }: { views: CardView[]; period: PeriodInfo; today: string; onOpen: (id: string) => void }) {
+export function CardsCard({ views, period, today, onOpen, onOpenEvents }: { views: CardView[]; period: PeriodInfo; today: string; onOpen: (id: string) => void; onOpenEvents: () => void }) {
   const past = period.state === "past";
+  // 🎁 이벤트: 아직 받을 것 중 먼저 챙길 것 하나 (지급 확인 → 마감이 가까운 것)
+  const waiting = past ? [] : views.flatMap((v) => v.events).filter((e) => ["open", "pay", "late"].includes(eventState(e, today)));
+  const order = { late: 0, open: 1, pay: 2 } as Record<string, number>, first = [...waiting].sort((a, b) => order[eventState(a, today)] - order[eventState(b, today)] || Number(a.own) - Number(b.own) || (a.e.due || "9999").localeCompare(b.e.due || "9999"))[0];
   const withGoal = views.filter((v) => v.steps.length > 0);
   const left = withGoal.reduce((s, v) => s + leftToSpend(v), 0);
   const line = (label: string, value: string, blue = false) => (
@@ -85,6 +89,15 @@ export function CardsCard({ views, period, today, onOpen }: { views: CardView[];
             </button>
           );
         })}
+        {first && (
+          <button type="button" onClick={onOpenEvents} className="events-line flex items-center gap-2 w-full px-3.5 py-3 rounded-2xl bg-toss-bg text-left active:opacity-70">
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-semibold text-toss-text">🎁 이벤트로 받을 돈</span>
+              <span className={`block text-xs num break-keep ${eventLine(first, today).tone}`}>{first.e.name} · {eventLine(first, today).text}</span>
+            </span>
+            <b className="shrink-0 text-sm text-toss-text num">{formatKRW(eventsDue(waiting, today))}</b><b className="shrink-0 text-sm text-toss-blue">›</b>
+          </button>
+        )}
       </div>
     </Card>
   );

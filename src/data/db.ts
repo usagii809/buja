@@ -6,7 +6,7 @@ import {
 import { auth, db } from "../lib/firebase";
 import { asDefaultBudget, MONTH_ONLY, applyCategoryConfig, CATEGORY_MAP, DEFAULT_NO_BUDGET, isCustomKey, BUDGET_KEYS, normalizeBudget, normalizeCategory, normalizeSpender, type Budget, type CategoryConfig } from "../lib/categories";
 import { dueDateInMonth, shiftMonth, todayStr, todayYm } from "../lib/dates";
-import type { CardGift, Goal, Inflow, LotteryTicket, PayCard, Profile, RecurringRule, Settlement, Transaction } from "../lib/types";
+import type { CardEvent, CardGift, Goal, Inflow, LotteryTicket, PayCard, Profile, RecurringRule, Settlement, Transaction } from "../lib/types";
 import { dueFees } from "../features/cards/calc";
 import { normalizeCoin, pendingDays, type Coin, type CoinDay } from "../features/coin/calc";
 import { dueRecurring } from "../features/recurring/calc";
@@ -174,18 +174,22 @@ export const deleteInflow = (id: string) => deleteDoc(refs.inflow(id));
 export const restoreInflow = ({ id, ...data }: Inflow) => setDoc(refs.inflow(id), clean(data as Record<string, unknown>));
 
 // ── 💳 카드 (실적 목표 · 연회비 · v3.2.185) ──
-export type CardInput = Omit<PayCard, "id" | "createdAt" | "feeYears" | "months" | "yearAdj" | "gifts" | "picks">;
+export type CardInput = Omit<PayCard, "id" | "createdAt" | "feeYears" | "months" | "yearAdj" | "gifts" | "picks" | "answers" | "events">;
 export const addCard = (input: CardInput & Pick<PayCard, "months" | "gifts">) => setDoc(doc(refs.cards()), { ...clean(input), createdAt: Date.now() });
 /** 고치기: 비운 칸(undefined)은 지워요 */
 export const updateCard = (id: string, input: CardInput) =>
   updateDoc(refs.card(id), { ...Object.fromEntries(Object.entries(input).map(([k, v]) => [k, v === undefined ? deleteField() : v])), updatedAt: Date.now() });
 const orDelete = (v: unknown) => (v === undefined ? deleteField() : v);
 /** 그 달에 손으로 적은 것 하나 (met · uses.이름 · got.이름). 그 칸만 써서 둘이 같이 고쳐도 다른 칸은 그대로 · 없애려면 undefined */
-export const setCardMonth = (id: string, ym: string, key: "met" | `uses.${string}` | `got.${string}`, value: number | { n: number; auto: number } | undefined) =>
+export const setCardMonth = (id: string, ym: string, key: "met" | `uses.${string}` | `got.${string}`, value: number | { n: number; auto: number; at?: number } | undefined) =>
   updateDoc(refs.card(id), { [`months.${ym}.${key}`]: orDelete(value), updatedAt: Date.now() });
-/** 횟수 혜택에 결제 하나 추가(true) · 제외(false) · 저절로 세는 대로(undefined) */
-export const setCardPick = (id: string, perk: string, pay: string, on: boolean | undefined) =>
-  updateDoc(refs.card(id), { [`picks.${perk}.${pay}`]: orDelete(on), updatedAt: Date.now() });
+/** 혜택에 결제 하나 추가(true · 한도형 할인은 영역 이름) · 제외(false) · 저절로 세는 대로(undefined). clear = 같은 결제를 넣어 둔 다른 묶음 (한 결제는 한 할인만) */
+export const setCardPick = (id: string, perk: string, pay: string, on: boolean | string | undefined, clear: string[] = []) =>
+  updateDoc(refs.card(id), { ...Object.fromEntries(clear.map((k) => [`picks.${k}.${pay}`, deleteField()])), [`picks.${perk}.${pay}`]: orDelete(on), updatedAt: Date.now() });
+/** 카드 질문의 답 하나 (모름 = undefined) */
+export const setCardAnswer = (id: string, key: string, yes: boolean | undefined) => updateDoc(refs.card(id), { [`answers.${key}`]: orDelete(yes), updatedAt: Date.now() });
+/** 발급한(사용 등록한) 달만 */
+export const setCardIssued = (id: string, ym: string) => updateDoc(refs.card(id), { issued: ym, updatedAt: Date.now() });
 /** 카드사 앱 금액으로 맞춘 차이: 그 달 · 1년 (from = 세기 시작하는 달). 둘 다 바뀌면 한 번에 */
 export const setCardFit = (id: string, fit: { month?: { ym: string; n: number }; year?: { from: string; n: number; ym: string } }) =>
   updateDoc(refs.card(id), {
@@ -196,6 +200,33 @@ export const setCardFit = (id: string, fit: { month?: { ym: string; n: number };
 /** 그 해 식사권 상태 (없애려면 undefined) */
 export const setCardGift = (id: string, year: string, gift: CardGift | undefined) =>
   updateDoc(refs.card(id), { [`gifts.${year}`]: gift ? clean(gift) : deleteField(), updatedAt: Date.now() });
+// 🎁 이벤트로 받을 돈: 카드 문서의 events 안에 (새로 읽는 문서가 없게). 이벤트 하나 · 칸 하나씩만 써서 둘이 같이 고쳐도 다른 이벤트는 그대로
+export const newCardEventId = () => doc(refs.cards()).id;
+/** 새 이벤트 · 지운 이벤트 되살리기 */
+export const saveCardEvent = (cardId: string, id: string, event: CardEvent) => updateDoc(refs.card(cardId), { [`events.${id}`]: clean(event), updatedAt: Date.now() });
+/**
+ * 이벤트 고치기 (from = 지금 들어 있는 카드 · 다른 카드로 옮기면 한 번에). 그사이 상대가 지웠으면 되살리지 않고 false
+ * 내가 바꾼 칸(was → event)만 서버 것 위에 얹어요: 고치는 동안 상대가 바꾼 칸 · 조건 완료 · 받은 기록은 그대로
+ */
+export const editCardEvent = (from: string, id: string, cardId: string, was: CardEvent, event: CardEvent) => runTransaction(db, async (tr) => {
+  const now = (await tr.get(refs.card(from))).data()?.events?.[id] as CardEvent | undefined, at = Date.now();
+  if (!now) return false;
+  const keys = ["name", "amount", "condition", "spend", "from", "due", "payAt", "needs", "memo"] as const;
+  const mine = Object.fromEntries(keys.filter((k) => was[k] !== event[k]).map((k) => [k, event[k]]));
+  tr.update(refs.card(cardId), { [`events.${id}`]: clean({ ...now, ...mine }), updatedAt: at });
+  if (from !== cardId) tr.update(refs.card(from), { [`events.${id}`]: deleteField(), updatedAt: at });
+  return true;
+});
+/** 여러 이벤트를 한 번에 (이미 있는 것은 부르는 쪽에서 빼요) */
+export const addCardEvents = (cardId: string, events: Record<string, CardEvent>) =>
+  updateDoc(refs.card(cardId), { ...Object.fromEntries(Object.entries(events).map(([id, e]) => [`events.${id}`, clean(e)])), updatedAt: Date.now() });
+/** 조건 완료 체크 · 받은 돈 (없애려면 undefined). 그사이 상대가 지운 이벤트면 이름 없는 이벤트가 생기지 않게 false */
+export const setCardEvent = (cardId: string, id: string, key: "met" | "got", value: CardEvent["met"] | CardEvent["got"]) => runTransaction(db, async (tr) => {
+  if (!(await tr.get(refs.card(cardId))).data()?.events?.[id]) return false;
+  tr.update(refs.card(cardId), { [`events.${id}.${key}`]: orDelete(value), updatedAt: Date.now() });
+  return true;
+});
+export const deleteCardEvent = (cardId: string, id: string) => updateDoc(refs.card(cardId), { [`events.${id}`]: deleteField(), updatedAt: Date.now() });
 /** 카드만 지워요. 이 카드로 적은 기록은 그대로 (되돌리면 다시 이어져요) */
 export const deleteCard = (id: string) => deleteDoc(refs.card(id));
 export const restoreCard = ({ id, ...data }: PayCard) => setDoc(refs.card(id), clean(data as Record<string, unknown>));

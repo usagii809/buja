@@ -80,7 +80,7 @@ export function CardSheet({ cards, myName, editId, onClose }: { cards: PayCard[]
       const changes = changeText([
         ["이름", b.name, name],
         ["누구 카드", b.owner, data.owner],
-        ["발급한 달", issuedLabel(b.issued), issuedLabel(data.issued)],
+        [rules?.issuedLabel ?? "발급한 달", issuedLabel(b.issued), issuedLabel(data.issued)],
         ["연회비", money(b.fee), money(data.fee)],
         ["나가는 날", feeDayLabel(b), feeDayLabel(data)],
         ["연회비 항목", catName(b.feeCategory), catName(data.feeCategory)],
@@ -109,7 +109,7 @@ export function CardSheet({ cards, myName, editId, onClose }: { cards: PayCard[]
 
   const remove = useOnce(async (c: PayCard) => {
     if (offlineBlocked()) return;
-    if (!(await confirm({ title: "이 카드를 지울까요?", message: `${c.name}\n이 카드로 적은 지출은 그대로 남아요.`, okText: "지우기" }))) return;
+    if (!(await confirm({ title: "이 카드를 지울까요?", message: `${c.name}\n이 카드로 적은 지출은 그대로 남아요.${Object.keys(c.events ?? {}).length ? `\n이벤트 ${Object.keys(c.events!).length}건은 같이 지워져요.` : ""}`, okText: "지우기" }))) return;
     try {
       await deleteCard(c.id);
       if (editingId === c.id) reset();
@@ -205,7 +205,7 @@ export function CardSheet({ cards, myName, editId, onClose }: { cards: PayCard[]
           </>}
           {rules && (
             <div>
-              <span className={label}>발급한 달</span>
+              <span className={label}>{rules.issuedLabel}</span>
               <div className="grid grid-cols-2 gap-2">
                 <select id="cardIssuedYear" aria-label="발급한 해" value={form.issued?.slice(0, 4) ?? ""} onChange={(e) => set({ issued: e.target.value ? issuedOf(e.target.value, form.issued?.slice(5) ?? "01") : undefined })} className={`${box} px-2 py-2.5`}>
                   <option value="">모름</option>

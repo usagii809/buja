@@ -20,6 +20,12 @@ export type SheetKind =
   | { type: "card"; id: string }
   /** 💳 그 카드의 혜택 하나: 어느 결제에서 받았는지 (v3.5.197) */
   | { type: "perk"; id: string; item: string }
+  /** 💳 혜택 조건 전체 */
+  | { type: "cardGuide"; id: string }
+  /** 🎁 이벤트로 받을 돈: 모든 카드 · 하나(id = 카드, event = 이벤트) · 적기/고치기(event가 없으면 새로) */
+  | { type: "events" }
+  | { type: "event"; id: string; event: string }
+  | { type: "eventForm"; id?: string; event?: string }
   /** ₿ 비트코인 모으기 (홈 · 나 탭) · edit = 고치기 */
   | { type: "coin"; edit?: boolean }
   | { type: "lottery" }

@@ -2,15 +2,18 @@
 // - 문구는 명사형으로 ("할인 이어 받기" 말고 "1월 필수 실적" · 태형)
 // - 혜택 하나를 누르면 PerkSheet (어느 결제에서 받았는지)
 import { useState, type ReactNode } from "react";
-import { setCardFit, setCardMonth } from "../../data/db";
+import { setCardFit, setCardIssued, setCardMonth } from "../../data/db";
 import { shiftMonth } from "../../lib/dates";
 import { formatKRW, formatShort } from "../../lib/format";
-import { HelpButton, HelpNote, useHelp } from "../../ui/Help";
+import { useReveal } from "../../ui/reveal";
 import { Sheet } from "../../ui/Sheet";
-import { discountOpen, GIFT_LABEL, giftRows, giftUntil, leftOff, perkOpen, type CardView, type PerkView } from "./benefits";
-import { chip, md, MoneyEdit, useCardWrite } from "./cardUi";
-import { dayText, man } from "./CardsCard";
+import { closedWhy, discountOpen, GIFT_LABEL, giftRows, giftUntil, leftOff, openAsks, perkOpen, type CardView, type PerkView } from "./benefits";
+import { chip, dayText, man, md, MoneyEdit, shortDay, useCardWrite } from "./cardUi";
+import { EventRow, PresetButton } from "./EventSheets";
+import type { EventView } from "./events";
+import type { PayCard } from "../../lib/types";
 import { RULES_CHECKED } from "./rules";
+import { AskBox } from "./SpecTable";
 
 const num = (v: unknown) => Number(v) || 0;
 const signed = (n: number) => `${n > 0 ? "+" : "-"}${formatKRW(Math.abs(n))}`;
@@ -41,20 +44,25 @@ const Bar = ({ pct, done }: { pct: number; done: boolean }) => (
   </span>
 );
 
-export function CardInfoSheet({ v, today, past, onOpenList, onOpenPerk, onEdit, onClose }: {
-  v: CardView; today: string; past: boolean;
+export function CardInfoSheet({ v, cards, today, past, onOpenList, onOpenPerk, onOpenGuide, onOpenEvent, onAddEvent, onEdit, onClose }: {
+  v: CardView; cards: PayCard[]; today: string; past: boolean;
   onOpenList: (title: string, subtitle: string, part: "month" | "skipped" | "year") => void;
   /** 혜택 하나 크게 (perk · limit 이름 또는 "gift") */
   onOpenPerk: (key: string) => void;
+  /** 혜택 조건 전체 */
+  onOpenGuide: () => void;
+  onOpenEvent: (e: EventView) => void;
+  onAddEvent: () => void;
   /** 카드 등록 창으로 */
   onEdit: () => void;
   onClose: () => void;
 }) {
   const { write, change } = useCardWrite();
-  const [help, toggleHelp] = useHelp();
   const [edit, setEdit] = useState<"month" | "year" | null>(null);
   /** 지난달 실적을 이미 알면 질문을 접어 둬요 */
   const [asking, setAsking] = useState(false);
+  const [rareOpen, setRareOpen] = useState(false);
+  const [rareBox, revealRare] = useReveal();
   const c = v.card, r = v.rules, m = `${Number(v.ym.slice(5))}월`, next = `${Number(shiftMonth(v.ym, 1).slice(5))}월`, prevYm = shiftMonth(v.ym, -1), prev = `${Number(prevYm.slice(5))}월`;
   const thisYear = today.slice(0, 4), yearName = v.ym.slice(0, 4) === thisYear ? "올해" : `${v.ym.slice(0, 4)}년`;
 
@@ -76,14 +84,20 @@ export function CardInfoSheet({ v, today, past, onOpenList, onOpenPerk, onEdit, 
   );
   const perkRow = (p: PerkView) => {
     const { perk } = p, open = perkOpen(v, perk), used = perk.month ? p.usedMonth : p.usedYear, got = used > 0 && open !== null;
-    const sub = !got ? perk.info : p.pays.length === used ? `${p.pays.map((x) => md(x.date)).join(" · ")} 결제${perk.off ? ` ${formatKRW(used * perk.off)} 할인` : ""}` : `${used}번 사용`;
-    return benefit(perk.key, perk.icon, perk.label, sub, open === false ? "없음" : open === null ? "확인 필요" : p.left ? `${p.left}번 남음` : "모두 사용 ✓", open === false ? "off" : p.left ? "on" : "used", got, { "data-perk": perk.key });
+    // 실적 미달은 위 제목에 있어서, 이번 달 할인 줄마다 되풀이하지 않아요
+    const why = closedWhy(v, perk), plain = !!perk.month && !perk.rare && !!why?.startsWith("지난달");
+    const sub = !got ? (plain ? perk.info : why ?? perk.info) : p.pays.length === used ? `${p.pays.map((x) => md(x.date)).join(" · ")} 결제${perk.off ? ` ${formatKRW(used * perk.off)} ${perk.word ?? "할인"}` : ""}` : `${used}번 사용`;
+    return benefit(perk.key, perk.icon, perk.label, sub, open === false ? "없음" : open === null ? "확인 필요" : p.left ? `${perk.month && perk.rare ? "이번 달 " : ""}${p.left}번 남음` : "모두 사용 ✓", open === false ? "off" : p.left ? "on" : "used", got, { "data-perk": perk.key });
   };
-  const monthly = v.perks.filter((p) => p.perk.month), yearly = v.perks.filter((p) => !p.perk.month);
+  const monthly = v.perks.filter((p) => p.perk.month && !p.perk.rare), yearly = v.perks.filter((p) => !p.perk.month && !p.perk.rare), rare = v.perks.filter((p) => p.perk.rare);
+  const asks = past ? [] : openAsks(v);
   const gifts = r?.gift && !past ? giftRows(c, today) : [];
 
   const tiers: [string, number][] = !r ? [] : r.limits.length ? [["미달", 0], ...r.tiers.map((x): [string, number] => [`${man(x)}`, x])] : [[`${formatShort(r.tiers[0])} 달성`, r.tiers[0]], ["미달", 0]];
-  const known = v.fresh || (v.reached !== null && !asking);
+  // 새 카드는 실적 면제라 안 물어보지만, 면제가 안 되는 혜택(공항 라운지)이 있는데 지난달을 모르면 물어봐요
+  const realAsk = v.fresh && v.real === null && !!r?.perks.some((p) => p.realOnly), now = v.fresh ? v.real : v.reached;
+  const known = (v.fresh ? !realAsk : v.reached !== null) && !asking;
+  const again = <button type="button" onClick={() => setAsking(true)} className="ask-again ml-1 px-2 py-1 text-xs font-semibold text-toss-sub underline underline-offset-2">변경</button>;
   const goals = v.steps.filter((s) => s.key !== "year"), goal = goals[goals.length - 1], yearStep = v.steps.find((s) => s.key === "year");
   const opened = discountOpen(v);
   const free = !goal && num(c.monthlyGoal) > 0;
@@ -95,14 +109,15 @@ export function CardInfoSheet({ v, today, past, onOpenList, onOpenPerk, onEdit, 
         <ol className="card-flow">
           {r && (
             <Node name="prev" mark={known ? (opened ? "✓" : "–") : "?"} tone={known ? (opened ? "done" : "next") : "ask"}
-              title={v.fresh ? "새 카드" : !known ? `${prev} 실적 확인` : opened ? `${prev} 실적 달성` : `${prev} 실적 미달`}
-              right={v.fresh ? `${Number(shiftMonth(c.issued!, 1).slice(5))}월까지 실적 면제` : known ? <>{v.reached ? formatShort(v.reached) : ""}<button type="button" onClick={() => setAsking(true)} className="ask-again ml-1 px-2 py-1 text-xs font-semibold text-toss-sub underline underline-offset-2">변경</button></> : v.prevSpent > 0 ? `기록 ${formatKRW(v.prevSpent)}` : undefined}>
+              title={v.fresh && known ? "새 카드" : !known ? `${prev} 실적 확인` : opened ? `${prev} 실적 달성` : `${prev} 실적 미달`}
+              right={v.fresh ? <>{Number(shiftMonth(c.issued!, 1).slice(5))}월까지 실적 면제{known && c.months?.[prevYm]?.met !== undefined && again}</> : known ? <>{v.reached ? formatShort(v.reached) : ""}{again}</> : v.prevSpent > 0 ? `기록 ${formatKRW(v.prevSpent)}` : undefined}>
               {!known && (
                 <div className="flex flex-wrap gap-1.5 mt-2">
                   {tiers.map(([label, n]) => (
-                    <button key={n} type="button" aria-pressed={v.reached === n} data-met={n} className={chip(v.reached === n)}
-                      onClick={() => { setAsking(false); if (v.reached !== n) write(() => setCardMonth(c.id, prevYm, "met", n)); }}>{label}</button>
+                    <button key={n} type="button" aria-pressed={now === n} data-met={n} className={chip(now === n)}
+                      onClick={() => { setAsking(false); if (now !== n) write(() => setCardMonth(c.id, prevYm, "met", n)); }}>{label}</button>
                   ))}
+                  {r.limits.length > 0 && !c.issued && !past && <button type="button" data-met="new" className={chip(false)} onClick={() => { setAsking(false); write(() => setCardIssued(c.id, v.ym)); }}>{m}에 새로 만든 카드</button>}
                 </div>
               )}
             </Node>
@@ -115,6 +130,7 @@ export function CardInfoSheet({ v, today, past, onOpenList, onOpenPerk, onEdit, 
                 {v.limits.map(({ group: g, limit, got, hand }) => benefit(g.key, g.icon, g.label, got ? `${hand ? "" : "예상 "}${formatKRW(got)} 할인` : limit ? `월 한도 ${formatKRW(limit)}` : `${prev} 실적 ${formatShort(g.by[0][0])} 이상`,
                   !limit ? "없음" : got >= limit ? "모두 사용 ✓" : `${formatKRW(limit - got)} 남음`, !limit ? "off" : got >= limit ? "used" : "on", got > 0, { "data-limit": g.key }))}
                 {monthly.map(perkRow)}
+                {r.reward && v.reward && benefit("reward", r.reward.icon, r.reward.label, v.reward.off ? `${shortDay(v.reward.payAt)} 지급` : `${prev} 실적 ${formatShort(r.reward.by[0][0])} 이상`, v.reward.off ? formatKRW(v.reward.off) : "없음", v.reward.off ? "on" : "off", false, { "data-reward": "" })}
               </div>
             </Node>
           )}
@@ -166,12 +182,31 @@ export function CardInfoSheet({ v, today, past, onOpenList, onOpenPerk, onEdit, 
           )}
         </ol>
 
-        {(gifts.length > 0 || yearly.length > 0) && (
+        {asks.length > 0 && (
+          <section className="card-asks">
+            <h4 className="text-base font-bold text-toss-text">확인할 것</h4>
+            <div className="mt-2 space-y-2">{asks.map((a) => <AskBox key={a.key} v={v} ask={a} />)}</div>
+          </section>
+        )}
+
+        {!past && (
+          <section className="card-events">
+            <div className="flex items-center justify-between"><h4 className="text-base font-bold text-toss-text">🎁 이벤트로 받을 돈</h4><button type="button" onClick={onAddEvent} className="px-2 py-1 text-sm font-semibold text-toss-blue">＋ 추가</button></div>
+            <div className="mt-2 space-y-2">
+              <PresetButton card={c} cards={cards} today={today} />
+              {v.events.length > 0 && <div className="px-4 rounded-2xl bg-toss-bg">{v.events.map((e) => <EventRow key={e.id} v={e} today={today} onOpen={() => onOpenEvent(e)} />)}</div>}
+            </div>
+          </section>
+        )}
+
+        {(gifts.length > 0 || yearly.length + rare.length > 0) && (
           <section className="year-benefits">
             <h4 className="text-base font-bold text-toss-text">{yearName} 혜택</h4>
             <div className="mt-2 px-4 rounded-2xl bg-toss-bg">
               {gifts.map((g) => benefit(`gift${g.year}`, r!.gift!.icon, `${g.year === thisYear ? "올해" : "작년에 신청한"} ${r!.gift!.label}`, g.state === "asked" && g.at ? `${dayText(giftUntil(g.at))}까지` : "1년에 1번", GIFT_LABEL[g.state], g.state === "none" ? "off" : g.state === "used" ? "used" : "on", false, { "data-gift-row": g.year }))}
               {yearly.map(perkRow)}
+              {rareOpen && <div ref={rareBox}>{rare.map(perkRow)}</div>}
+              {rare.length > 0 && <button type="button" data-rare aria-expanded={rareOpen} onClick={(e) => { setRareOpen(!rareOpen); if (!rareOpen) revealRare(e.currentTarget); }} className="w-full py-3 text-sm font-semibold text-toss-sub">가끔 쓰는 혜택 {rare.length}개 {rareOpen ? "▴" : "▾"}</button>}
             </div>
           </section>
         )}
@@ -183,17 +218,9 @@ export function CardInfoSheet({ v, today, past, onOpenList, onOpenPerk, onEdit, 
         )}
 
         {r && (
-          <div className="px-1">
-            <div className="flex items-center justify-between"><span className="text-xs text-toss-sub">혜택 확인일 {RULES_CHECKED.replaceAll("-", ".")}</span><HelpButton open={help} onClick={toggleHelp} label="카드 혜택 설명 보기" /></div>
-            {help && (
-              <HelpNote onClose={toggleHelp} className="mt-2">
-                {r.notes.map((n) => <p key={n}>{n}</p>)}
-                {r.gift && <p>식사권은 1년에 1번 · 기간 안에 신청하지 않으면 소멸 · 받은 혜택에는 {formatShort(r.gift.value)}으로 계산</p>}
-                <p className="pt-1 font-bold text-toss-text">카드사 확인 필요</p>
-                {r.checks.map((n) => <p key={n}>{n}</p>)}
-              </HelpNote>
-            )}
-          </div>
+          <button type="button" id="cardGuideBtn" onClick={onOpenGuide} className="w-full flex items-center justify-between gap-2 px-4 py-3.5 rounded-2xl bg-toss-bg text-left active:opacity-70">
+            <span><span className="block text-sm font-bold text-toss-text">혜택 조건 전체</span><span className="block text-xs text-toss-sub num">공식 페이지 확인 {RULES_CHECKED.replaceAll("-", ".")}</span></span><b className="text-toss-blue">›</b>
+          </button>
         )}
         <button type="button" onClick={onEdit} className="w-full py-3 rounded-xl bg-toss-bg text-sm font-bold text-toss-sub active:scale-[0.99]">카드 정보 수정</button>
       </div>

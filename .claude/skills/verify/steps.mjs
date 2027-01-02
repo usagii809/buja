@@ -683,6 +683,43 @@ export const STEPS = [
     }
   },
   {
+    // 💳 혜택 상세 · 🎁 이벤트로 받을 돈 (v3.6.200)
+    name: "신한 혜택 상세 · 이벤트",
+    changes: ["cards/c1"],
+    state: (d) => {
+      Object.assign(d["cards/c1"], { name: "신한 Discount Plan+", kind: "shinhan-discount-plan-plus", fee: 50_000, monthlyGoal: 800_000, issued: "2027-01", createdAt: Date.parse("2027-01-02T03:00:00+09:00") });
+      Object.assign(d["transactions/a2"], { amount: 30_000, memo: "쿠팡", category: "livingOther" });
+    },
+    run: async (t) => {
+      await t.tab("홈");
+      const tile = t.cur.locator(".card-tile", { hasText: "신한" });
+      await t.bring(tile);
+      await t.tap(tile);
+      await t.sheet.waitFor();
+      await t.shot("카드 창");
+      await t.tap(t.sheet.locator("[data-limit=daily]"));
+      // 쿠팡 30,000 × 10% · 새 카드는 40만 구간 15,000원
+      await t.text("예상 할인", t.sheet.locator(".perk-stats"), "예상 할인 3,000원 남은 한도 12,000원");
+      await t.tap(t.sheet.locator("[data-area=online] button").first());
+      await t.text("자세한 조건", t.sheet.locator("[data-area=online] .area-detail"), "하루 1번 · 월 5번");
+      await t.shot("쇼핑 창");
+      await t.tap(t.sheet.getByLabel(/^쿠팡 .* 제외$/));
+      await t.saved("결제 하나 제외", (d) => JSON.stringify(d.cards.c1.picks) === '{"daily":{"a2":false}}');
+      await t.text("빼면 0원", t.sheet.locator(".perk-stats"), "예상 할인 0원 남은 한도 15,000원");
+      await t.tap("뒤로");
+      await t.tap(t.sheet.locator("[data-event-preset]"));
+      await t.ask(["이벤트 3건을 추가할까요?", "24만원 이용 캐시백 200,000원"], "추가하기");
+      await t.saved("이벤트 3건", (d) => Object.values(d.cards.c1.events ?? {}).map((e) => e.amount).sort((a, b) => a - b).join() === "10000,10000,200000");
+      await t.tap(t.sheet.locator("[data-event=sh2701-spend]"));
+      await t.text("쓴 금액", t.sheet.locator(".event-cond"), "30,000원 / 24만원 210,000원 남음");
+      await t.shot("이벤트 창");
+      await t.tap("모두 닫기");
+      await t.closed();
+      await t.text("홈 한 줄", t.cur.locator(".events-line"), "24만원 이용 캐시백 · 210,000원 더 사용 · 2월 28일까지 220,000원");
+      await t.shot("홈");
+    }
+  },
+  {
     // 💳 v3.2.185에서 등록한 카드(새 칸 없음)도 새 화면에 맞게 (v3.3.194)
     name: "카드 혜택",
     changes: ["cards/c1"],

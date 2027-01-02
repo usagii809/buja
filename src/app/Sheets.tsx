@@ -6,6 +6,8 @@ import { useMemo } from "react";
 import { BriefSheet } from "../features/brief/BriefSheet";
 import { briefPick, lastWeekKey } from "../features/brief/calc";
 import type { CardView } from "../features/cards/benefits";
+import { CardGuideSheet } from "../features/cards/CardGuideSheet";
+import { EventFormSheet, EventSheet, EventsSheet } from "../features/cards/EventSheets";
 import { CardInfoSheet } from "../features/cards/CardInfoSheet";
 import { PerkSheet } from "../features/cards/PerkSheet";
 import { CardSheet } from "../features/cards/CardSheet";
@@ -171,19 +173,30 @@ export function Sheets({ nav, user, me, now, today, ym, setYm, period, month, sh
   {view.type === "cards" && <CardSheet key={view.edit ?? "all"} cards={shared.cards} editId={view.edit} myName={me?.name}
     // 카드 창에서 왔는데 그 카드를 지웠으면 모두 닫기
     onClose={() => (view.edit && !shared.cards.some((c) => c.id === view.edit) ? setSheet(null) : closeSheet())} />}
-  {(view.type === "card" || view.type === "perk") && (() => {
+  {(view.type === "card" || view.type === "perk" || view.type === "cardGuide" || view.type === "event") && (() => {
     const v = cardViews.find((x) => x.card.id === view.id);
     if (!v) return <Sheet title="💳 카드" onClose={closeSheet}><p className="py-10 text-center text-sm text-toss-sub">삭제된 카드</p></Sheet>;
+    if (view.type === "cardGuide" && v.rules) return <CardGuideSheet v={v} onClose={closeSheet} />;
+    if (view.type === "event") {
+      // 고치면서 다른 카드로 옮겼을 수 있어요
+      const e = v.events.find((x) => x.id === view.event) ?? cardViews.flatMap((x) => x.events).find((x) => x.id === view.event);
+      return e ? <EventSheet key={e.id} v={e} today={today} onClose={closeSheet} onEdit={() => openOver({ type: "eventForm", id: e.card.id, event: e.id })} />
+        : <Sheet title="🎁 이벤트" onClose={closeSheet}><p className="py-10 text-center text-sm text-toss-sub">삭제된 이벤트</p></Sheet>;
+    }
     if (view.type === "perk") {
       return <PerkSheet key={view.item} v={v} item={view.item} today={today} onClose={closeSheet}
         onOpenPay={(p) => { const t = [...v.monthTxs, ...v.skippedTxs, ...refundIndex.byId.values()].find((x) => x.id === p.id || (!!x.splitId && x.splitId === p.id)); if (t) openOver({ type: "expense", tx: t }); }} />;
     }
     return (
-      <CardInfoSheet key={v.card.id} v={v} today={today} past={period.state === "past"} onClose={closeSheet} onEdit={() => openOver({ type: "cards", edit: v.card.id })}
-        onOpenPerk={(item) => openOver({ type: "perk", id: v.card.id, item })}
+      <CardInfoSheet key={v.card.id} v={v} cards={shared.cards} today={today} past={period.state === "past"} onClose={closeSheet} onEdit={() => openOver({ type: "cards", edit: v.card.id })}
+        onOpenPerk={(item) => openOver({ type: "perk", id: v.card.id, item })} onOpenGuide={() => openOver({ type: "cardGuide", id: v.card.id })}
+        onOpenEvent={(e) => openOver({ type: "event", id: v.card.id, event: e.id })} onAddEvent={() => openOver({ type: "eventForm", id: v.card.id })}
         onOpenList={(title, subtitle, cardPart) => openOver({ type: "txlist", ym, title, subtitle, card: v.card.id, cardPart })} />
     );
   })()}
+  {view.type === "events" && <EventsSheet list={cardViews.flatMap((v) => v.events)} cards={cardViews.map((v) => v.card)} today={today} onClose={closeSheet}
+    onOpen={(e) => openOver({ type: "event", id: e.card.id, event: e.id })} onAdd={() => openOver({ type: "eventForm" })} />}
+  {view.type === "eventForm" && <EventFormSheet cards={cardViews.map((v) => v.card)} cardId={view.id} id={view.event} today={today} onClose={closeSheet} />}
   {view.type === "coin" && (shared.coin && !view.edit
     ? <CoinSheet coin={shared.coin} onEdit={() => openOver({ type: "coin", edit: true })} onClose={closeSheet} />
     : <CoinFormSheet coin={shared.coin} onClose={closeSheet} onDeleted={() => setSheet(null)} />)}

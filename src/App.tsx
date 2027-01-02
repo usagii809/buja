@@ -301,7 +301,7 @@ function Dashboard({ user }: { user: User }) {
     if (!shared.cards.length) return { cardViews: [], benefitFor: () => null };
     const index = older?.length ? buildRefundIndex(older, [...refundIndex.byId.values()]) : refundIndex;
     const pool = [...index.byId.values()];
-    const viewOf = (c: PayCard, list = pool) => cardView(c, ym, list, index.byId, !!older, index.totals, curYm);
+    const viewOf = (c: PayCard, list = pool) => cardView(c, ym, list, index.byId, !!older, index.totals, today);
     const cardViews = sortCards(shared.cards).map((c) => viewOf(c));
     /** 새 지출로 저절로 센 혜택 (보고 있는 달만) */
     const benefitFor = (added: Transaction[]) => {
@@ -309,7 +309,7 @@ function Dashboard({ user }: { user: User }) {
       return before && added[0].date.slice(0, 7) === ym ? benefitNews(before, viewOf(before.card, [...pool, ...added])) : null;
     };
     return { cardViews, benefitFor };
-  }, [shared.cards, ym, older, refundIndex, curYm]);
+  }, [shared.cards, ym, older, refundIndex, today]);
 
   // 🌱 무지출 시작일 · 🏆 최장 기록
   const { noSpendStart, best } = useNoSpendRecord({ shared, month, feedTxs, now, toast });
@@ -416,7 +416,7 @@ function Dashboard({ user }: { user: User }) {
     onOpenSupport={() => openList({ title: `${period.m}월 자기계발비`, support: true, subtitle: "" })} />;
   // 💳 카드를 등록했을 때만 · 지난 달은 카드로 적은 기록이 있는 달만 (예전 기록엔 카드가 없어서 0원으로 보여요)
   const cardsEl = cardViews.length > 0 && (period.state === "current" || (period.state === "past" && month.txs.some((t) => t.card))) && (
-    <CardsCard views={cardViews} period={period} today={today} onOpen={(id) => setSheet({ type: "card", id })} />
+    <CardsCard views={cardViews} period={period} today={today} onOpen={(id) => setSheet({ type: "card", id })} onOpenEvents={() => setSheet({ type: "events" })} />
   );
   // ₿ 등록했을 때만 · 이번 달 홈에만 (지금 시세라서)
   const coinEl = shared.coin && <CoinCard coin={shared.coin} onOpen={() => setSheet({ type: "coin" })} />;

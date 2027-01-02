@@ -19,6 +19,15 @@ export const PATCH_KIND_LABEL: Record<PatchKind, string> = { add: "추가", chan
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.6.200", date: "2027-01-02", title: "💳 카드 혜택 상세 · 🎁 이벤트로 받을 돈",
+    items: [
+      { kind: "add", text: "혜택을 누르면 대상 가게 · 할인율 · 시간 · 한도 · 횟수 · 제외 조건과 이번 달 남은 횟수가 나와요. 카드 창의 '혜택 조건 전체'에서 한 번에 볼 수 있어요" },
+      { kind: "add", text: "카드 이벤트로 받을 돈을 적고 조건 · 마감 · 지급일을 확인하고, 받으면 체크할 수 있어요" },
+      { kind: "add", text: "신한 할인에서 빠진 결제를 넣거나 잘못 들어간 결제를 뺄 수 있어요" },
+      { kind: "change", text: "결합 요금 · 유독 · 앱 결제 · 무이자할부처럼 할인이 안 되는 결제를 더 정확하게 빼요" }
+    ]
+  },
+  {
     version: "3.5.199", date: "2027-01-02",
     items: [
       { kind: "change", text: "경조사비를 적으면 그 달 지출 예산도 같은 금액만큼 저절로 늘어요. 고치거나 지우면 같이 바뀌어요" }

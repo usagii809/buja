@@ -201,14 +201,41 @@ export interface PayCard {
   createdAt?: number;
   /** 발급한 달 (YYYY-MM · 모르면 없음 · v3.3.194). 새 카드는 다음 달까지 실적 없이 혜택을 줘요 */
   issued?: string;
-  /** 횟수 혜택으로 센 결제를 손으로 고친 것: 혜택 → 결제 id(나눠 적었으면 splitId) → 추가(true) / 제외(false). 날짜를 옮겨도 그대로라 달로 안 나눠요 */
-  picks?: Record<string, Record<string, boolean>>;
+  /** 혜택으로 센 결제를 손으로 고친 것: 혜택 → 결제 id(나눠 적었으면 splitId) → 추가(true · 한도형 할인은 영역 이름) / 제외(false). 날짜를 옮겨도 그대로라 달로 안 나눠요 */
+  picks?: Record<string, Record<string, boolean | string>>;
+  /** 카드 질문의 답 (rules.ts의 asks · 없으면 아직 모름): 해외겸용인지 · 결합 요금인지 등 */
+  answers?: Record<string, boolean>;
+  /** 🎁 이벤트로 받을 돈 (이벤트 id → 내용) */
+  events?: Record<string, CardEvent>;
   /** 달마다 손으로 적은 것 (YYYY-MM) */
   months?: Record<string, CardMonth>;
   /** 1년 실적을 카드사 앱 금액으로 맞춘 차이 (세기 시작하는 달 YYYY-MM → 차이 · 맞춘 달) */
   yearAdj?: Record<string, { n: number; ym: string }>;
   /** 1년에 한 번 받는 것(호텔 식사권)의 상태 (해 YYYY) */
   gifts?: Record<string, CardGift>;
+}
+/** 🎁 카드 이벤트 하나 (캐시백 등 · 날짜는 YYYY-MM-DD) */
+export interface CardEvent {
+  name: string;
+  /** 받을 금액 */
+  amount: number;
+  /** 받는 조건 (글) */
+  condition?: string;
+  /** 이 카드로 이만큼 쓰는 조건 (원 · 없으면 금액 조건 없음) · from부터 due까지 적은 지출로 세요 */
+  spend?: number;
+  from?: string;
+  /** 조건 마감일 · 지급 예정일 */
+  due?: string;
+  payAt?: string;
+  /** 먼저 채워야 하는 이벤트 (같은 카드의 이벤트 id) */
+  needs?: string;
+  /** 지킬 것 (예: 마케팅 동의 유지) */
+  memo?: string;
+  /** 조건을 채웠다고 직접 체크 */
+  met?: boolean;
+  /** 받은 날 · 실제 금액 */
+  got?: { at: string; amount: number };
+  createdAt?: number;
 }
 export type GiftState = "before" | "asked" | "used" | "none";
 export interface CardGift {
@@ -224,8 +251,8 @@ export interface CardMonth {
   adj?: number;
   /** 기록에 없는 결제에서 쓴 횟수 = n − auto (auto = 그때 기록에서 저절로 센 횟수 · 그 뒤에 저절로 더 세면 그만큼 줄여서 두 번 안 세요) */
   uses?: Record<string, { n: number; auto: number }>;
-  /** 한도 혜택을 손으로 고친 것: n = 받은 금액, auto = 그때 기록으로 계산한 예상 (그 뒤에 늘어난 예상은 더해요) */
-  got?: Record<string, { n: number; auto: number }>;
+  /** 한도 혜택을 손으로 고친 것: n = 받은 금액, at = 고친 시각 (그 뒤에 적은 결제의 할인만 더해요 · v3.6.200 전에 고친 것은 at 없이 auto = 그때 예상, 늘어난 만큼 더함) */
+  got?: Record<string, { n: number; auto: number; at?: number }>;
 }
 
 /** 💵 들어온 돈 받은 사람 (보너스 · 성과급처럼 각자 받는 돈이라 '공동'은 없어요 · v3.2.123) */
