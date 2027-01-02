@@ -19,6 +19,14 @@ export const PATCH_KIND_LABEL: Record<PatchKind, string> = { add: "추가", chan
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.8.207",
+    date: "2027-01-02",
+    title: "📷 영수증",
+    items: [
+      { kind: "add", text: "영수증을 찍으면 지출 창을 채워주는 버튼 (확인하고 기록하기)" }
+    ]
+  },
+  {
     version: "3.7.206",
     date: "2027-01-02",
     title: "💳 연회비",

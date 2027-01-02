@@ -186,6 +186,27 @@ export const STEPS = [
     }
   },
   {
+    // 서버는 안 부르고 __receiptReply로 답해요 (features/receipt/read.ts). 채우기만 하고 저장은 눌러야 해요
+    name: "영수증으로 채우기",
+    changes: [NEW],
+    run: async (t) => {
+      await t.tab("내역");
+      await t.tap("지출 기록");
+      await t.sheet.waitFor();
+      await t.page.evaluate(() => { window.__receiptReply = { readable: true, canceled: false, date: "2027-01-14", place: "점검횟집", items: "모둠회 포장", total: 28000, category: "foodDining", issuer: "모름" }; });
+      await t.sheet.locator(".receipt-input").setInputFiles({ name: "r.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC", "base64") });
+      await t.see("영수증 내용을 채웠어요", t.page);
+      await t.shot("채운 모습");
+      await t.saved("아직 저장 전", (d) => added(d).length === 0);
+      await t.tap("기록하기");
+      await t.closed();
+      await t.saved("28,000원 외식 · 1월 14일로 한 건", (d) => {
+        const l = added(d);
+        return l.length === 1 ? same(l[0], { amount: 28_000, category: "foodDining", memo: "점검횟집", items: "모둠회 포장", date: "2027-01-14", yearMonth: "2027-01" }) : l;
+      });
+    }
+  },
+  {
     name: "같은 지출 두 번",
     changes: [NEW],
     run: async (t) => {

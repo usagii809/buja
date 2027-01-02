@@ -40,6 +40,7 @@ CHECKS = [
     ("search_reads", 13, ALL_OK, "🔎 전체 검색이 읽는 양 · 오래된 기록 고치기"),
     ("year_reads", 23, ALL_OK, "📦 연간 결산이 읽는 양 · 오래된 기록 고치기"),
     ("budget_fill", 7, ALL_OK, "📊 최근 평균으로 예산 채우기"),
+    ("receipt", 40, ALL_OK, "📷 영수증으로 채우기 · 덮어쓰기 확인 · 실패"),
     ("split", 36, ALL_OK, "🧾 항목 나눠 적기"),
     ("cat_trend", 44, ALL_OK, "📈 항목별 흐름 꺾은선 · 지난달과 쌓이는 돈 비교"),
     ("rank", 51, NONE_FAILED, "🏆 우리 등수 한 줄 · 올리기 · 내리기 · 두 사람 꺾은선"),

@@ -69,6 +69,7 @@
 - 🎟️ 바우처 · 할인: `amount` = 실제로 낸 돈, `listPrice` = 원래 가격 (`lib/discount.ts` · 표시용이라 계산엔 안 써요)
 - 💵 부가 수입(`inflows` · v3.2.176까지 '들어온 돈' · 화면 문구는 '지출' / '부가 수입')은 지출과 따로: 💸 지출 예산에 더하고, 저축은 기본 수입 + 부가 수입
 - ↩️ 환불은 결제에서 시작 (`refundOf`). 같은 날 연결된 환불은 결제 한 줄로, 무지출 상쇄도 같은 날만
+- 📷 영수증(`features/receipt/` · Worker `/receipt`)은 지출 창을 채우기만 해요. 저절로 저장하지 않고, 사진도 저장하지 않아요. 프롬프트 · 모델은 Worker에
 - 🧾 나눠 적기는 따로 된 기록 + 같은 `splitId`. 📝 예산은 기본 예산 / 그 달 예산 두 가지
 - 💳 전체 쓴 돈 = `totalSpentOf()` (변동지출 + 고정지출 전부) + `extraSpentOf().total` (회사 돈 · 상품권 · 자기계발 지원 · 회사 지원). 📮 보고서 문장 · 숫자는 `features/brief/calc.ts` 한 곳에서 (Worker엔 계산을 넣지 않아요)
 - 비교 문구엔 기간을 넣어요 ("지난달 1~15일보다"). 카테고리 비교는 지난달 한 달 전체가 기준
@@ -82,7 +83,7 @@
 - 항목 · 묶음 순서는 `CATEGORIES` · `GROUPS`를 따라가요 (묶음은 4개까지 · 📈 항목별 흐름만 많이 쓴 순서). 색은 `categoryColor()`
 - '오늘'은 `useNow` 하나로
 
-**안 하기로 한 것:** 카드 명세서 불러오기(엑셀을 주면 대화에서 분석만) · 영수증 사진 등록 · 백업 알림 · 운동/금주의 시작일 · 연속 며칠 · 우리 등수 자동 점수
+**안 하기로 한 것:** 카드 명세서 불러오기(엑셀을 주면 대화에서 분석만) · 백업 알림 · 운동/금주의 시작일 · 연속 며칠 · 우리 등수 자동 점수
 
 ## 외부 설정 (레포 밖)
 
@@ -90,7 +91,7 @@
   - 보안 규칙은 Firebase 콘솔에만 있어요. `ledgers/shared_household/{document=**}`를 두 계정 uid에만 허용해서 새 컬렉션(`pushSubs`, `feedReactions`, `monthSummaries`, `inflows` …)도 저절로 허용돼요 (12/20 확인, v3.2.127). 그 밖의 경로는 막혀 있어요.
 - **알림 서버:** Cloudflare Worker `https://buja-push.wooth809.workers.dev` (코드: `worker/push-worker.js`, 대시보드에 붙여넣어 배포).
   - 설정값 이름은 README "알림 서버"에 있어요.
-  - **VAPID 비밀키는 Cloudflare Secret에만 있어요. 레포에 넣지 마세요.** 공개키는 `src/lib/pushConfig.ts`에 있어요.
+  - **VAPID 비밀키 · Claude API 키(`ANTHROPIC_API_KEY` · 📷 영수증)는 Cloudflare Secret에만 있어요. 레포에 넣지 마세요.** 공개키는 `src/lib/pushConfig.ts`에 있어요.
 - **아이폰 위젯:** Scriptable용 스크립트는 `widget/buja-widget.js` (설치 · 보기 모드는 `widget/README.md`).
 
 ## 가짜 DB로 화면 점검하기

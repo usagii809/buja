@@ -26,6 +26,9 @@ import { refundCandidates, refundableOf, type RefundIndex } from "./refunds";
 import { notify } from "../feed/notify";
 import { offlineBlocked } from "../../lib/online";
 import { useInflowForm } from "../inflow/InflowForm";
+import { receiptFill, type ReceiptReply } from "../receipt/fill";
+import { useReceiptReady } from "../receipt/read";
+import { ReceiptButton } from "../receipt/ReceiptButton";
 
 interface Props {
   /** 있으면 수정, 없으면 새 기록 */
@@ -161,6 +164,43 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, cards = [
   };
   const suggestions = useMemo(() => suggestMemos(memoIndex, memo), [memoIndex, memo]);
   const itemSuggestions = useMemo(() => suggestItems(history, memo, items), [history, memo, items]);
+
+  // 📷 영수증에서 읽은 내용으로 채우기 (새 지출만). 이미 적은 게 있으면 바뀌는 것만 보여주고 물어봐요
+  const receiptReady = useReceiptReady(canSwitch);
+  const fillReceipt = async (r: ReceiptReply) => {
+    if (submitLock.current) return;
+    if (r.canceled) { toast("취소된 영수증이에요"); return; }
+    // '공동'은 거의 안 써서(둘 다 아는 분 결혼식만) 영수증을 읽으면 나로 바꿔요
+    const who = spender === "공동" && myName ? normalizeSpender(myName) : spender;
+    const f = receiptFill(r, { today: todayStr(), history, cards, owner: who, categories: cats.map((c) => c.key) });
+    if (!f) { toast("금액을 못 읽었어요. 글씨가 잘 보이게 다시 찍어 주세요"); return; }
+    // 지난 내용의 회사 · 상품권 · 바우처 · 자기계발비가 남으면 영수증 금액이 다르게 저장돼요 → 바꿀 땐 같이 꺼요 (빈 창에서 먼저 켜둔 건 그대로)
+    const typed = amount > 0 || !!memo.trim() || !!items.trim() || splits.length > 0 || listPrice > 0;
+    const cardName = (id: string) => cards.find((c) => c.id === id)?.name ?? "";
+    if (typed || cardPick !== null) {
+      const changes = changeText([
+        ["금액", amount ? formatKRW(amount) : "", formatKRW(f.amount)],
+        splits.length > 0 && "나눠 적은 항목 지우기",
+        typed && ["구분", supported ? "자기계발비" : company && spender !== "공동" ? "회사 돈" : giftPaid ? "상품권" : discounted ? "바우처" : "", ""],
+        ["카드", cardName(pickedCard), cardName(f.card ?? pickedCard)],
+        ["누가", spender, who],
+        dayChange("날짜", date, f.date ?? date),
+        ["항목", CATEGORY_MAP[category]?.short, CATEGORY_MAP[f.category ?? category]?.short],
+        ["사용처", memo.trim(), f.memo ?? memo.trim()],
+        ["품목", items.trim(), f.items ?? items.trim()]
+      ]);
+      if (changes && !(await confirm({ title: "영수증 내용으로 바꿀까요?", message: changes, okText: "바꾸기", danger: false }))) return;
+    }
+    if (typed) { pickPay(null); setListPrice(0); }
+    else if (who !== spender) { setCompany(false); setSupport(false); } // 공동일 때 안 보이던 회사 스위치가 저절로 켜지지 않게
+    setAmount(f.amount); setSplits([]); setSpender(who);
+    if (f.date) setDate(f.date);
+    if (f.memo !== undefined) setMemo(f.memo);
+    if (f.items !== undefined) setItems(f.items);
+    if (f.category) setCategory(f.category);
+    if (f.card !== undefined) setCardPick(f.card);
+    toast(f.date ? "영수증 내용을 채웠어요. 확인해 주세요" : "날짜는 못 읽었어요. 확인해 주세요");
+  };
 
   // 🔒 저장은 한 번만: 폰 키보드의 '이동/완료'(엔터)와 '기록하기'를 같이 누르면 저장이 두 번 시작됐어요.
   //    두 번째 저장이 방금 저장한 기록을 보고 "같은 지출이 이미 있어요"를 띄워서, 취소를 눌러도 이미 저장된 것처럼 보였어요.
@@ -502,6 +542,7 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, cards = [
         <button type="submit" form="expenseForm" disabled={busy || !refundsReady} className={primaryButton}>{busy ? "저장하는 중..." : tx ? "수정하기" : refund ? "환불 기록하기" : "기록하기"}</button>
       </>}>
       <form id="expenseForm" onSubmit={submit} className="space-y-5">
+        {receiptReady && !refund && <ReceiptButton categories={cats.map((c) => ({ key: c.key, label: c.label }))} onRead={fillReceipt} />}
         {frequent.length > 0 && amount === 0 && !memo && (
           <div>
             <span className="block text-sm font-medium text-toss-sub mb-1.5">⭐ 자주 쓰는 지출</span>
