@@ -1,15 +1,17 @@
 import { onAuthStateChanged, type User } from "firebase/auth";
 import { onSnapshot, type FirestoreError } from "firebase/firestore";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { auth } from "../lib/firebase";
 import { applyCategoryConfig, getCategoryVersion, asDefaultBudget, normalizeBudget, ZERO_BUDGET, type Budget } from "../lib/categories";
 import { shiftMonth } from "../lib/dates";
+import { isOffline } from "../lib/online";
 import { normalizeCoin, type Coin } from "../features/coin/calc";
 import type { Goal, Inflow, LotteryTicket, PayCard, Profile, Reaction, RecurringRule, Settlement, Transaction } from "../lib/types";
 import type { StreakRecord } from "../features/noSpend/calc";
 import { buildRefundIndex, type RefundIndex } from "../features/expenses/refunds";
 import { EMPTY_RANKS, normalizeRanks, type Ranks } from "../features/rank/calc";
-import { couponQuery, FEED_DAYS, inflowMonthQuery, historyQuery, historyStart, loadFirstRecordDate, loadMonthTransactions, loadOldMonthCached, loadOldTransactions, loadRefundFamily, getOldMonthVersion, subscribeOldMonths, lotteryQuery, monthQuery, recentInflowQuery, refs, saveMonthSummary, withId } from "./db";
+import { useLocalTickets } from "../features/lottery/local";
+import { checkTicket, COUPON_TIERS, couponQuery, FEED_DAYS, inflowMonthQuery, historyQuery, historyStart, loadFirstRecordDate, loadMonthTransactions, loadOldMonthCached, loadOldTransactions, loadRefundFamily, getOldMonthVersion, subscribeOldMonths, lotteryQuery, monthQuery, recentInflowQuery, refs, saveMonthSummary, withId } from "./db";
 
 /** undefined = 확인 중, null = 로그아웃 */
 export function useAuthUser() {
@@ -229,12 +231,37 @@ export function useOlderTxs(from: string | null, hist: HistoryFeed, enabled: boo
 }
 const NO_TXS: Transaction[] = [];
 
-/** 이번 달 복권 기록 (오늘 결과 · 이달 치맥 횟수) */
-export function useLottery(monthStart: string) {
-  const [tickets, setTickets] = useState<LotteryTicket[]>([]);
+/** 구독이 오류로 끊겼으면(Firestore는 오류가 나면 그 구독을 끝내요) 앱으로 돌아올 때 다시 걸어요 */
+function useResubscribe(wake: number) {
+  const failed = useRef(false);
+  const [turn, setTurn] = useState(0);
+  useEffect(() => { if (failed.current) { failed.current = false; setTurn((n) => n + 1); } }, [wake]);
+  return { turn, failed };
+}
+
+/**
+ * 이번 달 복권 기록 (오늘 결과 · 이달 치맥 횟수)
+ * - 이 기기에서 긁은 결과는 구독을 기다리지 않고 바로 보여줘요 (lottery/local.ts)
+ * - 앱으로 돌아왔는데 3초가 지나도 오늘 복권을 안 긁은 걸로 보이면 서버에 한 번 물어봐요
+ */
+export function useLottery(monthStart: string, uid: string, today: string, wake: number) {
+  const [list, setList] = useState<LotteryTicket[]>([]);
+  const { turn, failed } = useResubscribe(wake);
   useEffect(() => onSnapshot(lotteryQuery(monthStart), (snap) => {
-    setTickets(snap.docs.map((d) => withId<LotteryTicket>(d.id, d.data())));
-  }, (err) => console.warn("복권 구독 참고:", err)), [monthStart]);
+    setList(snap.docs.map((d) => withId<LotteryTicket>(d.id, d.data())));
+  }, (err) => { failed.current = true; console.warn("복권 구독 참고:", err); }), [monthStart, turn, failed]);
+  const keep = useCallback((t: LotteryTicket) => t.date >= monthStart, [monthStart]);
+  const tickets = useLocalTickets(list, keep);
+
+  const played = tickets.some((t) => t.uid === uid && t.date === today && t.revealed);
+  const firstWake = useRef(wake);
+  useEffect(() => {
+    if (played || wake === firstWake.current) return; // 처음 켤 때는 구독이 받아와요
+    const timer = window.setTimeout(() => {
+      if (!isOffline()) checkTicket(uid, today).catch((err) => console.warn("복권 확인 참고:", err));
+    }, 3000);
+    return () => window.clearTimeout(timer);
+  }, [played, wake, uid, today]);
   return tickets;
 }
 
@@ -277,18 +304,22 @@ export function useNow() {
   return now;
 }
 
+const isOpenCoupon = (t: LotteryTicket) => t.revealed && (COUPON_TIERS as readonly string[]).includes(t.tier);
 /**
  * 복권 쿠폰 (1등 · 2~5등 · 하트) 전부
  * synced = 서버 답을 한 번이라도 받았는지 (폰 사본만 보고 이미 확인한 쿠폰 알림을 또 띄우지 않게)
  */
-export function useCoupons() {
+export function useCoupons(wake: number) {
   const [list, setList] = useState<LotteryTicket[]>([]);
   const [synced, setSynced] = useState(false);
+  const { turn, failed } = useResubscribe(wake);
   useEffect(() => onSnapshot(couponQuery(), { includeMetadataChanges: true }, (snap) => {
     if (!snap.metadata.fromCache) setSynced(true);
-    setList(snap.docs.map((d) => withId<LotteryTicket>(d.id, d.data())).filter((t) => t.revealed));
-  }, (err) => console.warn("쿠폰 구독 참고:", err)), []);
-  return { list, synced };
+    setList(snap.docs.map((d) => withId<LotteryTicket>(d.id, d.data())));
+  }, (err) => { failed.current = true; console.warn("쿠폰 구독 참고:", err); }), [turn, failed]);
+  const merged = useLocalTickets(list, isOpenCoupon);
+  const coupons = useMemo(() => merged.filter((t) => t.revealed), [merged]);
+  return { list: coupons, synced };
 }
 
 /** 새 소식 피드용: 최근 30일 안에 남긴 기록 (따로 읽지 않고 '최근 기록'에서 꺼내요) */

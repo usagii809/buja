@@ -19,6 +19,12 @@ export const PATCH_KIND_LABEL: Record<PatchKind, string> = { add: "추가", chan
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.6.201", date: "2027-01-02",
+    items: [
+      { kind: "change", text: "복권을 긁으면 홈 카드와 쿠폰 수가 바로 바뀌어요" }
+    ]
+  },
+  {
     version: "3.6.200", date: "2027-01-02", title: "💳 카드 혜택 상세 · 🎁 이벤트로 받을 돈",
     items: [
       { kind: "add", text: "혜택을 누르면 대상 가게 · 할인율 · 시간 · 한도 · 횟수 · 제외 조건과 이번 달 남은 횟수가 나와요. 카드 창의 '혜택 조건 전체'에서 한 번에 볼 수 있어요" },

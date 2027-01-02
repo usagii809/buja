@@ -6,6 +6,7 @@ import {
 import { auth, db } from "../lib/firebase";
 import { asDefaultBudget, MONTH_ONLY, applyCategoryConfig, CATEGORY_MAP, DEFAULT_NO_BUDGET, isCustomKey, BUDGET_KEYS, normalizeBudget, normalizeCategory, normalizeSpender, type Budget, type CategoryConfig } from "../lib/categories";
 import { dueDateInMonth, shiftMonth, todayStr, todayYm } from "../lib/dates";
+import { patchTicket, rememberTicket } from "../features/lottery/local";
 import type { CardEvent, CardGift, Goal, Inflow, LotteryTicket, PayCard, Profile, RecurringRule, Settlement, Transaction } from "../lib/types";
 import { dueFees } from "../features/cards/calc";
 import { normalizeCoin, pendingDays, type Coin, type CoinDay } from "../features/coin/calc";
@@ -871,27 +872,51 @@ export const lotteryQuery = (fromDate: string) => query(refs.lotteries(), where(
 export async function getOrCreateTicket(uid: string, date: string, draw: () => Omit<LotteryTicket, "id" | "uid" | "date" | "revealed">, name?: string): Promise<LotteryTicket> {
   const id = `${date}_${uid}`;
   // 폰 · PC에서 동시에 열어도 복권은 한 장만: 확인과 뽑기를 한 트랜잭션으로 (따로 하면 나중 기기가 먼저 뽑은 걸 덮어써요)
-  return runTransaction(db, async (tr) => {
+  const ticket = await runTransaction(db, async (tr) => {
     const snap = await tr.get(refs.lottery(id));
     if (snap.exists()) return withId<LotteryTicket>(id, snap.data());
     const ticket = { ...draw(), uid, date, revealed: false, createdAt: Date.now(), ...(name ? { name } : {}) };
     tr.set(refs.lottery(id), ticket);
     return { id, ...ticket };
   });
+  rememberTicket(ticket);
+  return ticket;
 }
-export const revealTicket = (id: string) => updateDoc(refs.lottery(id), { revealed: true, revealedAt: Date.now() });
+/** 긁었어요: 실시간 구독이 늦어도 홈 카드 · 쿠폰함이 바로 바뀌게 먼저 기억하고 저장해요 (저장이 거절되면 되돌려요) */
+export async function revealTicket(id: string) {
+  const revealedAt = Date.now();
+  patchTicket(id, { revealed: true, revealedAt });
+  try {
+    await updateDoc(refs.lottery(id), { revealed: true, revealedAt });
+  } catch (err) {
+    patchTicket(id, { revealed: false, revealedAt: undefined });
+    throw err;
+  }
+}
+/** 오늘 복권을 다른 기기에서 이미 긁었는지 서버에 한 번 물어봐요 (뽑지는 않아요 · 읽기 1). 트랜잭션은 실시간 연결이 막혀도 따로 가요 */
+export async function checkTicket(uid: string, date: string) {
+  const id = `${date}_${uid}`;
+  const t = await runTransaction(db, async (tr) => {
+    const snap = await tr.get(refs.lottery(id));
+    return snap.exists() ? withId<LotteryTicket>(id, snap.data()) : null;
+  });
+  if (t) rememberTicket(t);
+}
 
 // ── 복권 쿠폰함 ──
 export const COUPON_TIERS = ["jackpot", "prize", "love"] as const;
 export const couponQuery = () => query(refs.lotteries(), where("tier", "in", [...COUPON_TIERS]));
 /** 쿠폰 쓰기: 둘이 동시에 눌러도 한 번만 (이미 썼으면 알려줘요) */
 export async function markCouponUsed(id: string) {
-  await runTransaction(db, async (tr) => {
+  const used = await runTransaction(db, async (tr) => {
     const t = await tr.get(refs.lottery(id));
     if (!t.exists()) throw new Error("쿠폰이 없어요");
     if (t.data().usedAt) throw new Error("이미 쓴 쿠폰이에요");
-    tr.update(refs.lottery(id), { usedAt: Date.now() });
+    const usedAt = Date.now();
+    tr.update(refs.lottery(id), { usedAt });
+    return { ...withId<LotteryTicket>(id, t.data()), usedAt };
   });
+  rememberTicket(used);
 }
 /** 상대가 쓴 쿠폰 알림에서 [확인] */
 export const markCouponSeen = (id: string) => updateDoc(refs.lottery(id), { usedSeenAt: Date.now() });

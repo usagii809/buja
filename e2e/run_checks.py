@@ -48,6 +48,7 @@ CHECKS = [
     ("next_field", 329, ALL_OK, "⌨️ 키보드 ✓를 누르면 다음 칸으로"),
     ("swipe", 345, NONE_FAILED, "👆 옆으로 밀기 · 창 왼쪽 끝에서 뒤로"),
     ("reopen", 24, NONE_FAILED, "🔁 닫고 바로 다시 열기"),
+    ("lottery_stale", 15, NONE_FAILED, "🎟️ 실시간 연결이 막혀도 긁은 복권이 홈에 바로"),
     ("offline", 12, RUNS, "오프라인 띠 · 저장 막기 · 다시 연결 (참고용)"),
     ("atomic", 3, RUNS, "동시에 누르기 (참고용)"),
     ("loading", 17, RUNS, "느린 인터넷 로딩 표시 (참고용)"),

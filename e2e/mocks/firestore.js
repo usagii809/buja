@@ -70,7 +70,9 @@ const labelOf = (ref) => (ref.path || "").replace(/^ledgers\/shared_household\//
 // ⏳ 로딩 화면 시험용: ?slow=2000 이면 처음 받는 데 2초 걸려요
 const SLOW = Number(new URLSearchParams(location.search).get("slow") || 0);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// 🔌 실시간 연결이 막힌 것 흉내: window.__mute = "/lottery" 이면 그 경로의 구독만 소식이 안 와요 (저장 · 직접 읽기는 돼요)
 const fire = (l) => setTimeout(() => {
+  if (window.__mute && l.ref.path.includes(window.__mute)) return;
   const snap = l.ref.col ? qsnap(l.ref) : dsnap(l.ref);
   if (!l.counted) { l.counted = true; countRead("listen:" + labelOf(l.ref), l.ref.col ? snap.docs.length : 1); }
   l.cb(snap);

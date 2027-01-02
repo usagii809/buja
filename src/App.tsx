@@ -178,7 +178,7 @@ function Dashboard({ user }: { user: User }) {
   const today = todayStr(now);
   // 지난달 마지막 두 주 것까지 불러와요 (지난달 말에 터진 폭탄 → 이번 달 첫 주 외식 금지)
   const lotteryFrom = toDateStr(new Date(now.getFullYear(), now.getMonth(), -13));
-  const tickets = useLottery(lotteryFrom);
+  const tickets = useLottery(lotteryFrom, user.uid, today, now.getTime());
   const jackpotToday = tickets.some((t) => t.date === today && t.tier === "jackpot" && t.revealed);
   // 💣 폭탄 → 다음 주 월~일 외식·배달 금지
   const bans = useMemo(() => diningBanDays(tickets, shared.profiles), [tickets, shared.profiles]);
@@ -186,7 +186,7 @@ function Dashboard({ user }: { user: User }) {
   const nextBan = useMemo(() => upcomingDiningBan(bans, today), [bans, today]);
 
   // 🎫 쿠폰함
-  const { list: coupons, synced: couponsSynced } = useCoupons();
+  const { list: coupons, synced: couponsSynced } = useCoupons(now.getTime());
   const myCoupons = useMemo(() => groupCoupons(coupons, user.uid).mine.length, [coupons, user.uid]);
 
   // 🎫 상대가 쿠폰을 쓰면 전체 화면으로 (확인을 누를 때까지 · 여러 장이면 한 장씩)
