@@ -470,7 +470,7 @@ export const STEPS = [
       await t.shot("항목별 예산");
       await t.tap(t.cur.locator(".budget-edit"));
       await t.text("예산 설정 합계도 같은 숫자", t.sheet.locator("#variableTotal"), "1,520,000원"); // 1,250,000 + 270,000
-      await t.see("쓴 돈 270,000원으로 계산", t.sheet);
+      t.ok((await t.sheet.locator("#edit_livingEvents").getAttribute("placeholder")) === "쓴 돈 270,000", "빈 경조사비 칸에 쓴 돈이 회색으로 보여야 해요");
       t.ok((await t.sheet.locator("#edit_livingEvents").inputValue()) === "", "경조사비 칸에 저절로 늘어난 값이 들어가면 안 돼요 (저장돼 버려요)");
       await t.bring(t.sheet.locator("#edit_livingEvents"));
       await t.shot("예산 설정");

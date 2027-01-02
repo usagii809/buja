@@ -19,6 +19,12 @@ export const PATCH_KIND_LABEL: Record<PatchKind, string> = { add: "추가", chan
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.7.205",
+    date: "2027-01-02",
+    title: "✉️ 경조사비",
+    items: [{ kind: "change", text: "예산 설정에서 경조사비로 쓴 돈을 예산 칸 안에 표시" }]
+  },
+  {
     version: "3.7.204",
     date: "2027-01-02",
     title: "₿ 비트코인",
