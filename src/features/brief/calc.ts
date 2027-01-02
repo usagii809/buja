@@ -17,7 +17,7 @@ export interface BriefSource {
   budgetOfMonth: (ym: string) => Budget;
   /** 💵 그 달 들어온 돈 */
   inflowOf: (ym: string) => number;
-  /** 💳 그 달 가계부 밖에서 쓴 돈 (회사 돈 · 상품권 · 자기계발 지원) · 월간의 전체 쓴 돈에만 더해요 */
+  /** 💳 그 달 가계부 밖에서 쓴 돈 (회사 돈 · 상품권 · 자기계발 지원 · 회사 지원) · 월간의 전체 쓴 돈에만 더해요 */
   extraOf: (ym: string) => number;
   /** 🔁 그 달 아직 안 나간 정기 결제 (이번 달만) */
   pendingOf: (ym: string) => number;

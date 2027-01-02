@@ -5,7 +5,7 @@ import { useRefundFamily } from "../../data/hooks";
 import { addExpense, addSplitExpense, deleteExpense, deleteExpenses, localFirst, restoreExpenses, updateExpense } from "../../data/db";
 import { CATEGORY_MAP, GROUPS, SPENDERS, normalizeCategory, normalizeSpender, visibleCategories, type CategoryKey } from "../../lib/categories";
 import { isDiscounted } from "../../lib/discount";
-import { SUPPORT_LIMIT, SUPPORT_PERCENT, isSupported, myShare, paidPrice, supportUsed } from "../../lib/support";
+import { SUPPORT_LIMIT, SUPPORT_PERCENT, isHelped, isSupported, myShare, paidPrice, splitBill, supportUsed } from "../../lib/support";
 import { defaultDateForMonth, todayStr } from "../../lib/dates";
 import { formatKRW, formatShort } from "../../lib/format";
 import { getPrefs, setPref } from "../../lib/prefs";
@@ -86,6 +86,8 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, cards = [
   // 🎟️ 바우처 · 할인: 금액 칸엔 실제로 낸 돈, 원래 가격은 따로 (예산 · 통계는 낸 돈만)
   const [discount, setDiscount] = useState(!refundFor && !!base && isDiscounted(base));
   const [listPrice, setListPrice] = useState(refundFor ? 0 : Number(base?.listPrice) || 0);
+  // 🏢 회사 지원 (통신비 등 · v3.7.202): 금액 칸엔 전체 요금, 저장은 내 부담만. 정기 결제로 남긴 기록에만 칸이 나와요
+  const [help, setHelp] = useState(!refundFor && !!base && isHelped(base) ? Number(base.companyPaid) : 0);
   // ↩️ 이 환불이 연결된 원래 결제 (환불 · 부분취소 버튼으로 왔으면 고정, 아니면 아래 목록에서 골라요)
   const [link, setLink] = useState<string | null>(tx?.refundOf || refundFor?.id || null);
   const original = refundFor || (link ? refundIndex?.byId.get(link) ?? null : null);
@@ -112,7 +114,9 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, cards = [
   // 회사 돈 · 상품권 · 환불엔 바우처가 없어요
   const canDiscount = !refund && !gift && !(company && spender !== "공동");
   const discounted = canDiscount && discount;
-  const canSplit = !tx && !refund && !supported && !discounted;
+  const canHelp = spender === "태형" && !refund && !company && !gift && !discounted && !!base && !refundFor && (isHelped(base) || !!tx?.auto);
+  const helped = canHelp && help > 0;
+  const canSplit = !tx && !refund && !supported && !discounted && !helped;
   const splitting = canSplit && splits.length > 0;
   const splitRest = amount - splits.reduce((s, x) => s + x.amount, 0);
   const setSplit = (i: number, patch: Partial<{ category: CategoryKey | ""; amount: number }>) => setSplits((l) => l.map((x, j) => (j === i ? { ...x, ...patch } : x)));
@@ -124,7 +128,7 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, cards = [
     [supported, history, date, refundIndex, tx?.id]);
   // 그 달 기록을 안 받은 아주 오래된 기록은 한도를 알 수 없어서, 가격 · 달이 그대로면 저장된 내 부담을 그대로 둬요
   const keepShare = !!tx && isSupported(tx) && Number(tx.fullPrice) === amount && tx.date.slice(0, 7) === date.slice(0, 7) && !history.some((t) => t.id === tx.id);
-  const mine = !supported ? amount : keepShare ? Number(tx.amount) : myShare(amount, supportLeft);
+  const mine = helped ? splitBill(amount, help).amount : !supported ? amount : keepShare ? Number(tx.amount) : myShare(amount, supportLeft);
   const overLimit = supported && !keepShare && mine > myShare(amount);
   // 💳 결제 카드 (v3.2.185): 새 지출은 같은 항목에 지난번 고른 카드를 미리 골라 두고(null), 한 번 누르면 그 뒤로는 고른 대로
   const [cardPick, setCardPick] = useState<string | null>(tx ? tx.card || "" : copyFrom ? cards.find((c) => c.id === copyFrom.card)?.id ?? "" : null);
@@ -172,7 +176,7 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, cards = [
 
   const save = async (): Promise<boolean> => {
     if (offlineBlocked()) return false;
-    if (mine <= 0) { toast("금액을 입력해 주세요"); return false; }
+    if (mine <= 0 && !(helped && amount > 0)) { toast("금액을 입력해 주세요"); return false; }
     if (discounted && listPrice <= mine) { toast(listPrice ? "정가는 낸 돈보다 커야 해요" : "정가를 입력해 주세요"); return false; }
     // 회사 돈은 태형 · 경은 각자 (공동으로 바꾸면 자동으로 꺼져요)
     const isCompany = spender !== "공동" && company && !supported;
@@ -217,6 +221,8 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, cards = [
       date, category, spender, amount: signed, memo: memo.trim(), items: items.trim(), company: isCompany, gift: isGift,
       // 자기계발비를 끄면 0 (고칠 때 원래 가격 표시를 지워요)
       ...(supported ? { fullPrice: amount } : tx && isSupported(tx) ? { fullPrice: 0 } : {}),
+      // 회사 지원을 비우면 0 (고칠 때 지워요)
+      ...(helped ? { companyPaid: amount - mine } : tx && isHelped(tx) ? { companyPaid: 0 } : {}),
       // 바우처 · 할인을 끄면 0 (고칠 때 원래 가격 표시를 지워요)
       ...(discounted ? { listPrice } : tx && isDiscounted(tx) ? { listPrice: 0 } : {}),
       // 카드를 빼면 "" (고칠 때 지워요)
@@ -229,8 +235,11 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, cards = [
     if (tx && !asked) {
       const catName = (k: string) => CATEGORY_MAP[normalizeCategory(k)].short;
       const kindOf = (c?: boolean, g?: boolean, s?: boolean, d?: boolean) => (c ? "회사 돈" : g ? "상품권" : s ? "자기계발비" : d ? "바우처" : "");
+      const helpOf = (n: number) => (n > 0 ? formatKRW(n) : "");
       const changes = changeText([
-        ["금액", formatKRW(Math.abs(Number(tx.amount) || 0)), formatKRW(Math.abs(input.amount))],
+        // 🏢 회사 지원이 있으면 금액 칸에 보이는 전체 요금끼리
+        helped || isHelped(tx) ? ["금액", formatKRW(paidPrice(tx)), formatKRW(amount)] : ["금액", formatKRW(Math.abs(Number(tx.amount) || 0)), formatKRW(Math.abs(input.amount))],
+        ["회사 지원", helpOf(isHelped(tx) ? Number(tx.companyPaid) : 0), helpOf(helped ? amount - mine : 0)],
         dayChange("날짜", tx.date || "", input.date),
         ["항목", catName(tx.category), catName(input.category)],
         ["누가", normalizeSpender(tx.spender), normalizeSpender(input.spender)],
@@ -305,6 +314,7 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, cards = [
       } else {
         toast(tx ? "수정했어요" : refund ? `↩️ ${formatShort(amount)} 환불을 기록했어요` : isCompany ? `🏢 회사 돈 ${formatShort(amount)} 기록했어요${news ? ` · ${news}` : " (가계부엔 안 들어가요)"}`
           : parts.length > 1 ? `🧾 ${formatShort(amount)}을 ${parts.length}개로 나눠 기록했어요`
+          : helped ? `🏢 내 부담 ${formatShort(mine)} 기록했어요`
           : supported ? `📚 내 부담 ${formatShort(mine)} 기록했어요`
           : isGift ? `🎁 상품권 ${formatShort(amount)} 기록했어요 (예산엔 안 들어가요)` : `${formatShort(amount)} 기록했어요${news ? ` · ${news}` : ""}`);
       }
@@ -516,7 +526,7 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, cards = [
             <span className="text-sm font-bold text-toss-blue">→</span>
           </button>
         )}
-        {tx && !refund && (
+        {tx && !refund && Number(tx.amount) !== 0 && (
           <div className="flex gap-2">
             <button type="button" onClick={quickRefund} disabled={busy || !refundsReady || txRefundable <= 0}
               className={`refund-btn flex-1 min-w-0 flex items-center justify-between gap-3 px-4 py-3 rounded-2xl text-left transition ${txRefundable > 0 ? "bg-green-50 active:scale-[0.99]" : "bg-toss-bg"}`}>
@@ -590,6 +600,16 @@ export function ExpenseSheet({ tx, refundFor, onRefund, viewedYm, uid, cards = [
           <CalcMoneyInput id="expenseAmount" value={amount} onChange={setAmount} />
           {supported && amount > 0 && (
             <p ref={shareLine} className="support-line mt-2 text-sm text-toss-sub num">내 부담 <b className="text-violet-600">{formatKRW(mine)}</b> · 회사 {formatKRW(amount - mine)}{overLimit && <span className="font-semibold text-amber-700"> ({Number(date.slice(5, 7))}월 한도까지)</span>}</p>
+          )}
+          {canHelp && (
+            <div className="help-box mt-2 px-4 py-3 rounded-2xl border border-toss-border bg-white">
+              <div className="flex items-center gap-3">
+                <label htmlFor="expenseHelp" className="shrink-0 text-sm font-medium text-toss-sub">🏢 회사 지원</label>
+                <MoneyInput id="expenseHelp" value={help} onChange={setHelp} placeholder="0"
+                  className="flex-1 min-w-0 bg-toss-bg text-toss-text text-right text-base font-bold num rounded-xl px-3 py-2.5 outline-none focus:ring-2 focus:ring-toss-blue" />
+              </div>
+              {helped && amount > 0 && <p className="help-line mt-2 text-sm text-toss-sub num">내 부담 <b className="text-toss-text">{formatKRW(mine)}</b> · 회사 {formatKRW(amount - mine)}</p>}
+            </div>
           )}
           {refund && original ? <div ref={refundAll}>{
             refundable > 0 ? (

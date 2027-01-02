@@ -13,7 +13,7 @@ import { computeAllowance, lastSpentDay, type Allowance, type AvailableMode, typ
 
 const TITLES: Record<AvailableMode, string> = { day: "하루 가용 예산", week: "이번 주 가용 예산", month: "이번 달 가용 예산" };
 
-export function AllowanceCard({ s, period, txs, inflows = [], support = null, onOpenSupport, onOpenInflows, onOpenCategory, onOpenAllowance, onOpenSavings, onEditDefault }: {
+export function AllowanceCard({ s, period, txs, inflows = [], support = null, onOpenSupport, company = null, onOpenCompany, onOpenInflows, onOpenCategory, onOpenAllowance, onOpenSavings, onEditDefault }: {
   s: Summary; period: PeriodInfo; txs: Transaction[];
   /** 💵 그 달 들어온 돈 (💸 지출 칸 예산에 더해져 있어요) · 줄을 누르면 목록 */
   inflows?: Inflow[];
@@ -21,6 +21,9 @@ export function AllowanceCard({ s, period, txs, inflows = [], support = null, on
   /** 📚 그 달 회사가 내준 자기계발비 (태형 폰만 · 없으면 null) · 줄을 누르면 목록 */
   support?: number | null;
   onOpenSupport?: () => void;
+  /** 🏢 회사에서 받을 돈 (태형 폰 · 이번 달 홈만 · 없으면 null) */
+  company?: { label: string; total: number } | null;
+  onOpenCompany?: () => void;
   /** ✉️ 경조사비 줄을 누르면 그 기록 */
   onOpenCategory?: (keys: string[], title: string) => void;
   /** 🐷 예상 저축액 줄을 누르면 분석 › 예산의 저축액 카드 */
@@ -101,6 +104,14 @@ export function AllowanceCard({ s, period, txs, inflows = [], support = null, on
             <span className="text-sm text-toss-sub num whitespace-nowrap"><b className="text-toss-text">{formatKRW(support)}</b> / {formatShort(SUPPORT_LIMIT)}<b className="ml-1.5 text-toss-blue">›</b></span>
           </span>
           <span className="block mt-2"><ProgressBar pct={(support / SUPPORT_LIMIT) * 100} barClass="bg-violet-500" track="bg-white" className="h-1.5" /></span>
+        </button>
+      )}
+
+      {/* 🏢 회사에서 받을 돈: 안 받은 지난 달 것 먼저 (v3.7.202 · 태형만) */}
+      {company && (
+        <button type="button" onClick={onOpenCompany} className="company-due w-full mt-3 px-3 py-2.5 rounded-xl bg-toss-bg flex flex-wrap items-center justify-between gap-x-2 text-left active:opacity-70">
+          <span className="text-sm font-semibold text-toss-text whitespace-nowrap">🏢 회사에서 받을 돈</span>
+          <span className="text-sm text-toss-sub num whitespace-nowrap">{company.label} <b className="text-toss-text">{formatKRW(company.total)}</b><b className="ml-1.5 text-toss-blue">›</b></span>
         </button>
       )}
 

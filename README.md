@@ -84,7 +84,7 @@ public/push-sw.js    🔔 알림 받기 · 누르면 같이 보기 · 보고서 
 |---|---|
 | `config/defaultBudget` | 기본 예산 (`v29: true` = 경조사비 · 정기 결제 옮기기를 마친 예산 · 📦 묶음 예산 `grp_FOOD` · `grp_LIVING` · `grp_ESSENTIALS` · `grp_EXTRA`, 0이면 없음) |
 | `months/{YYYY-MM}` | 달별 예산 (첫 지출 때 그 달 예산이 고정됨 · 11월까지는 고정지출 `fixedEvents`(경조사비)가 남아 있어요) |
-| `transactions/{id}` | 지출 내역 (`auto: true`면 자동 기록 · `company: true`면 회사 돈 · `gift: true`면 쿠폰/상품권, 둘 다 가계부 계산에서 빠져요 · `fullPrice`가 있으면 자기계발비: `amount`는 내가 낸 30%(회사 지원이 한 달 10만원을 넘으면 넘은 만큼 더), `fullPrice`는 원래 가격 · `listPrice`가 있으면 바우처 · 할인 전 원래 가격(`amount`는 실제로 낸 돈) · `splitId`가 같으면 한 번 결제를 여러 항목으로 나눠 적은 기록) |
+| `transactions/{id}` | 지출 내역 (`auto: true`면 자동 기록 · `company: true`면 회사 돈 · `gift: true`면 쿠폰/상품권, 둘 다 가계부 계산에서 빠져요 · `fullPrice`가 있으면 자기계발비: `amount`는 내가 낸 30%(회사 지원이 한 달 10만원을 넘으면 넘은 만큼 더), `fullPrice`는 원래 가격 · `companyPaid`가 있으면 회사가 내준 금액(통신비 지원 등 · `amount`는 내 부담, 더하면 전체 요금 · 정기 결제 `recurring`도 같아요) · `listPrice`가 있으면 바우처 · 할인 전 원래 가격(`amount`는 실제로 낸 돈) · `splitId`가 같으면 한 번 결제를 여러 항목으로 나눠 적은 기록) |
 | `recurring/{id}` | 매달 자동 기록 규칙 |
 | `goals/{id}` | 저축 목표 |
 | `lottery/{id}` | 오늘의 복권 · 쿠폰 (`usedAt` 쓴 시각 · `usedSeenAt` 상대가 전체 화면 알림을 확인한 시각) |

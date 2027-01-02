@@ -33,6 +33,8 @@ export interface Prefs {
   challengeTab?: "spend" | "exercise" | "drink";
   /** 🤫 기념일 꽃가루를 본 날 (YYYY-MM-DD) */
   ourDaySeen?: string;
+  /** 🏢 회사에서 받은 날 (쓴 달 YYYY-MM → 받은 날 · 지우면 "") */
+  companyGot?: Record<string, string>;
 }
 
 const CACHE = "prefsCache";

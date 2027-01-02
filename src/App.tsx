@@ -5,7 +5,7 @@ import { useAuthUser, useCoupons, useInflows, useLottery, useMonthData, useNow, 
 import { inflowTotal } from "./features/inflow/calc";
 import { askPushOnTap, setPushSender, syncPushDevice } from "./lib/push";
 import { isOffline, offlineBlocked, reportFromCache, setOfflineToaster, useOffline } from "./lib/online";
-import { getPrefs, setPref, syncPrefs } from "./lib/prefs";
+import { getPrefs, setPref, syncPrefs, usePref } from "./lib/prefs";
 import { Splash } from "./ui/Splash";
 import { LiveBanner } from "./features/feed/LiveBanner";
 import { couponAlerts, groupCoupons } from "./features/lottery/coupons";
@@ -40,6 +40,7 @@ import { CategoryTrendCard } from "./features/trend/CategoryTrend";
 import { TrendCard } from "./features/trend/TrendCard";
 import { CATEGORIES, CATEGORY_MAP, inAllowance, plannedSavingsOf, type CategoryKey } from "./lib/categories";
 import { supportUsed } from "./lib/support";
+import { companyLine, companyMonths } from "./features/company/calc";
 import { getPeriodInfo, shiftMonth, toDateStr, todayStr, todayYm } from "./lib/dates";
 import { isHousehold, recurringIsFixed, type Goal, type ListTarget, type PayCard, type Transaction } from "./lib/types";
 import { nameForEmail } from "./lib/people";
@@ -358,6 +359,9 @@ function Dashboard({ user }: { user: User }) {
 
   // 홈 카드들 (이번 달 / 지난달 화면에서 순서만 달라요)
   // 🧾 어디서 눌러도 같은 '쓴 내역' 창 (보고 있는 달 기록에서)
+  // 🏢 회사에서 받을 돈: 늘 오늘이 있는 달 기준 (보고 있는 달과 상관없이)
+  const companyGot = usePref("companyGot");
+  const companyList = useMemo(() => companyMonths(history, toDateStr(now).slice(0, 7), shared.historyStart, companyGot, refundIndex.totals), [history, now, shared.historyStart, companyGot, refundIndex]);
   const openList = (t: ListTarget) => setSheet({ type: "txlist", ym, ...t });
   const openCategory = (key: string, label?: string) => openList({ title: label ?? CATEGORY_MAP[key as CategoryKey]?.label ?? key, categories: [key] });
   // 다른 달 기록은 그 달 '내역' 탭으로 가요 (그 달 기록을 그때 받아서)
@@ -410,8 +414,10 @@ function Dashboard({ user }: { user: User }) {
         // ✉️ 지출 칸에서 경조사비를 빼는 달(2026년 12월까지)은 내역도 빼요
         categories: CATEGORIES.filter((c) => inAllowance(c.key, ym)).map((c) => c.key) }) };
   // 📚 자기계발비 한도는 태형 폰에서만 (회사 지원을 태형만 받아요)
+  const isTaehyung = (me?.name ?? emailName) === "태형";
   const allowanceEl = <AllowanceCard {...budgetProps}
-    support={(me?.name ?? emailName) === "태형" && period.state !== "future" ? supportUsed(month.txs, ym, refundIndex.totals) : null}
+    company={isTaehyung && period.state === "current" ? companyLine(companyList) : null} onOpenCompany={() => setSheet({ type: "company" })}
+    support={isTaehyung && period.state !== "future" ? supportUsed(month.txs, ym, refundIndex.totals) : null}
     onOpenSavings={openSavings}
     onOpenSupport={() => openList({ title: `${period.m}월 자기계발비`, support: true, subtitle: "" })} />;
   // 💳 카드를 등록했을 때만 · 지난 달은 카드로 적은 기록이 있는 달만 (예전 기록엔 카드가 없어서 0원으로 보여요)
@@ -503,7 +509,7 @@ function Dashboard({ user }: { user: User }) {
       {t === "list" ? (
         <TransactionList loading={!month.txsLoaded} txs={month.txs} inflows={inflows.list} ym={ym} now={now} refundIndex={refundIndex} onEdit={(tx) => setSheet({ type: "expense", tx })}
           onEditInflow={(item) => setSheet({ type: "inflow", item })}
-          total={period.state === "future" ? 0 : totalSpentOf(summary) + extraSpentOf(month.txs, refundIndex.totals).total} onOpenTotal={() => setSheet({ type: "total", ym })}
+          total={period.state === "future" ? 0 : totalSpentOf(summary) + extraSpentOf(month.txs, refundIndex.totals, recMonth.pendingHelp).total} onOpenTotal={() => setSheet({ type: "total", ym })}
           onSearchAll={(query) => setSheet({ type: "search", state: { ...DEFAULT_SEARCH, query } })} />
       ) : booted && !month.txsLoaded ? <MonthSkeleton /> : t === "analysis" ? (
         <>
@@ -592,7 +598,7 @@ function Dashboard({ user }: { user: User }) {
 
       <Sheets nav={nav} user={user} me={me} now={now} today={today} ym={ym} setYm={setYm} period={period} month={month} shared={shared} recMonth={recMonth}
         history={history} refundIndex={refundIndex} bans={bans} nameOf={nameOf} budgetAlertFor={budgetAlertFor} pinIfNeeded={pinIfNeeded}
-        noSpendStart={noSpendStart} coupons={coupons} feed={feed} feedLoaded={feedLoaded} markFeedSeen={markFeedSeen} planned={planned} inflows={inflows.list} catTrend={catTrend} onGoMonth={goMonthList} summary={summary} briefs={briefs} cardViews={cardViews} benefitFor={benefitFor} />
+        noSpendStart={noSpendStart} coupons={coupons} feed={feed} feedLoaded={feedLoaded} markFeedSeen={markFeedSeen} planned={planned} inflows={inflows.list} catTrend={catTrend} onGoMonth={goMonthList} summary={summary} briefs={briefs} cardViews={cardViews} benefitFor={benefitFor} companyList={companyList} />
 
       {alerts[0] && <CouponAlert key={alerts[0].id} ticket={alerts[0]} more={alerts.length - 1}
         who={shared.profiles.find((p) => p.uid === alerts[0].uid)?.name || alerts[0].name || "상대"} onOk={() => okCoupon(alerts[0].id)} />}

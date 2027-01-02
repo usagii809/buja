@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { CATEGORY_MAP, normalizeCategory } from "../../lib/categories";
 import { downloadCsv } from "../../lib/csv";
 import { formatKRW, formatShort } from "../../lib/format";
-import { isSupported, netCompanyShare } from "../../lib/support";
+import { isHelped, isSupported, netCompanyShare } from "../../lib/support";
 import { isGift, isHousehold, type Inflow, type Transaction } from "../../lib/types";
 import { Card } from "../../ui/controls";
 import { useFeedback } from "../../ui/feedback";
@@ -49,6 +49,9 @@ export function TransactionList({ txs, inflows, ym, now, refundIndex, onEdit, on
   const gifts = filtered.filter(isGift);
   // 📚 자기계발비는 영업활동비가 아니라서 합계 · 엑셀에 안 섞고 따로 한 줄 (회사 돈 필터에서만)
   const supported = filter === "COMPANY" ? filtered.filter(isSupported) : [];
+  // 🏢 회사 지원(통신비 등)도 따로 한 줄
+  const helped = filter === "COMPANY" ? filtered.filter(isHelped) : [];
+  const shareSum = (list: typeof filtered) => formatKRW(list.reduce((s, tx) => s + netCompanyShare(tx, refundIndex?.totals), 0));
 
   // 날짜별 묶음 (이미 최신순 정렬) · 💵 들어온 돈도 같은 날짜에
   const groups = withInflows(groupByDate(filtered), income);
@@ -93,7 +96,8 @@ export function TransactionList({ txs, inflows, ym, now, refundIndex, onEdit, on
         <div className="min-w-0">
           <h2 className="text-base font-bold text-toss-text">내역</h2>
           <p className="list-summary text-xs text-toss-sub mt-0.5 num">{summary}</p>
-          {!busy && supported.length > 0 && <p className="list-support text-xs text-toss-sub num">{supported.length}건 · 자기계발비 {formatKRW(supported.reduce((s, tx) => s + netCompanyShare(tx, refundIndex?.totals), 0))}</p>}
+          {!busy && supported.length > 0 && <p className="list-support text-xs text-toss-sub num">{supported.length}건 · 자기계발비 {shareSum(supported)}</p>}
+          {!busy && helped.length > 0 && <p className="list-help text-xs text-toss-sub num">{helped.length}건 · 회사 지원 {shareSum(helped)}</p>}
           {!busy && filter !== "INFLOW" && income.length > 0 && <p className="list-inflow text-xs text-toss-sub num">부가 수입 {income.length}건 · <span className="font-semibold text-toss-green">+{formatKRW(inflowTotal(income))}</span></p>}
           {extras.length > 0 && <p className="list-extras text-xs text-toss-sub num">{extras.join(" · ")} 별도</p>}
         </div>

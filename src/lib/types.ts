@@ -23,6 +23,8 @@ export interface Transaction {
   gift?: boolean;
   /** 📚 자기계발비(회사 70% 지원)의 원래 가격. amount엔 내가 내는 30%만 있어요 (lib/support.ts) */
   fullPrice?: number;
+  /** 🏢 회사가 내주는 금액 (통신비 지원 등). amount엔 내 부담만 있어요: 전체 요금 = amount + companyPaid (lib/support.ts · v3.7.202) */
+  companyPaid?: number;
   /** 🎟️ 바우처 · 할인 전 원래 가격. amount엔 실제로 낸 돈만 있어요 (lib/discount.ts) */
   listPrice?: number;
   /** 💳 결제한 카드 (cards 문서 id · 없으면 모름 · v3.2.185) */
@@ -62,7 +64,10 @@ export const isRefund = (t: Pick<Transaction, "amount">) => (Number(t.amount) ||
 export interface RecurringRule {
   id: string;
   memo: string;
+  /** 내 부담 (회사가 내주는 금액은 뺀 값) */
   amount: number;
+  /** 🏢 매달 회사가 내주는 금액 (기록할 때 그대로 옮겨 적어요 · v3.7.202) */
+  companyPaid?: number;
   /** 1~31 (31 = 말일) */
   day: number;
   category: string;

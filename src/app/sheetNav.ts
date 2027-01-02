@@ -28,6 +28,8 @@ export type SheetKind =
   | { type: "eventForm"; id?: string; event?: string }
   /** ₿ 비트코인 모으기 (홈 · 나 탭) · edit = 고치기 */
   | { type: "coin"; edit?: boolean }
+  /** 🏢 회사에서 받을 돈 (홈 · 태형만 · v3.7.202) */
+  | { type: "company" }
   | { type: "lottery" }
   | { type: "coupons" }
   | { type: "patchNotes" }

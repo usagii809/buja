@@ -132,9 +132,11 @@ export function cardView(c: PayCard, ym: string, pool: Transaction[], byId: ById
   const paysOf = (m: string): Pay[] => {
     const pays = new Map<string, Pay>();
     for (const t of mine) {
-      if (!(num(t.amount) > 0) || String(t.date).slice(0, 7) !== m) continue;
-      const back = refunds?.get(t.id) || 0, full = cardPaid(t, byId), key = t.splitId || t.id, was = pays.get(key);
-      const paid = back > 0 ? Math.round((full * Math.max(0, num(t.amount) - back)) / num(t.amount)) : full;
+      const mineOnly = num(t.amount), full = cardPaid(t, byId);
+      // 🏢 회사가 요금을 다 내준 결제는 내 부담이 0원이라도 카드로는 결제했어요
+      if (String(t.date).slice(0, 7) !== m || mineOnly < 0 || !(mineOnly > 0 || full > 0)) continue;
+      const back = refunds?.get(t.id) || 0, key = t.splitId || t.id, was = pays.get(key);
+      const paid = back > 0 && mineOnly > 0 ? Math.round((full * Math.max(0, mineOnly - back)) / mineOnly) : full;
       pays.set(key, was ? { ...was, paid: was.paid + paid } : { id: key, date: t.date, createdAt: num(t.createdAt), memo: t.memo || "", items: t.items || "", category: t.category, auto: !!t.auto, paid });
     }
     return [...pays.values()].sort(byDay);

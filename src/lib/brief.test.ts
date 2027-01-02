@@ -38,7 +38,7 @@ describe("📊 항목별 예산의 옅은 막대", () => {
   it("그 항목의 회사 돈 · 상품권 · 자기계발비만 · 이번 주면 그 날짜만", () => {
     const list = [tx("2026-12-01", "foodDining", 12000, { company: true }), tx("2026-12-22", "foodDining", 30000, { gift: true }),
       tx("2026-12-22", "foodDining", 5000), tx("2026-12-22", "livingOther", 7000, { gift: true }), tx("2026-12-23", "foodDining", 3000, { fullPrice: 10000 })];
-    expect(extraSpentOf(list.filter(extraPick("foodDining")))).toEqual({ company: 12000, gift: 30000, support: 7000, total: 49000 });
+    expect(extraSpentOf(list.filter(extraPick("foodDining")))).toEqual({ company: 12000, gift: 30000, support: 7000, help: 0, total: 49000 });
     expect(extraSpentOf(list.filter(extraPick("foodDining", { from: 21, to: 27 }))).total).toBe(37000);
   });
 });

@@ -1,6 +1,6 @@
 // 💳 카드 기본 계산: 어느 카드로 얼마 결제했는지 · 연회비 나가는 날 (혜택 · 목표는 benefits.ts, 카드별 규칙은 rules.ts)
 // - 예산 · 저축 계산과는 상관없어요 (가계부 숫자는 그대로 · 카드 칸만 이 파일을 써요)
-import { isSupported, paidPrice } from "../../lib/support";
+import { isShared, isSupported, paidPrice } from "../../lib/support";
 import { dateInMonth, daysInMonth, toDateStr } from "../../lib/dates";
 import { isGift, type PayCard, type Transaction } from "../../lib/types";
 
@@ -13,13 +13,13 @@ export const cardIdOf = (t: Transaction, byId?: ById): string => (originalOf(t, 
 
 /**
  * 카드로 결제된 금액 (환불은 음수)
- * - 🏢 회사 돈도 내 카드로 냈으면 들어가요 · 📚 자기계발비는 내 부담이 아니라 정가 · 🎁 상품권은 0
- * - 📚 자기계발비의 환불은 내 부담으로 적으니까, 그 비율만큼 정가로 되돌려요
+ * - 🏢 회사 돈도 내 카드로 냈으면 들어가요 · 📚 자기계발비는 내 부담이 아니라 정가 · 🏢 회사 지원은 전체 요금 · 🎁 상품권은 0
+ * - 그 둘의 환불은 내 부담으로 적으니까, 그 비율만큼 정가 · 전체 요금으로 되돌려요
  */
 export function cardPaid(t: Transaction, byId?: ById): number {
   if (isGift(t)) return 0;
   const o = originalOf(t, byId);
-  if (o && isSupported(o) && amt(o) > 0) return Math.round((amt(t) * Number(o.fullPrice)) / amt(o));
+  if (o && isShared(o) && amt(o) > 0) return Math.round((amt(t) * paidPrice(o)) / amt(o));
   return paidPrice(t);
 }
 

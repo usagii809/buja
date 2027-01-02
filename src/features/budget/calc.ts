@@ -1,4 +1,4 @@
-import { isSupported, netCompanyShare } from "../../lib/support";
+import { isHelped, isShared, isSupported, netCompanyShare } from "../../lib/support";
 import { CATEGORIES, CATEGORY_MAP, GROUPS, MONTH_ONLY, RESERVE_KEY, budgetOf, eventsAutoBudget, groupPlansOf, isReserveMember, remainderPlanFor, reserveMemberKeys, type Budget, type CategoryKey, type GroupPlan, fixedTotalOf, normalizeCategory, outsideAllowance, variableBudgetOf } from "../../lib/categories";
 import type { PeriodInfo } from "../../lib/dates";
 import { isFixedRecurring, isGift, isHousehold, isVariable, recurringIsFixed, type Transaction } from "../../lib/types";
@@ -268,20 +268,24 @@ export const totalSpentOf = (s: Pick<Summary, "fixedTotal" | "totalVariableSpent
 
 /**
  * 💳 전체 쓴 돈 창 · 보고서에만 더하는, 가계부 밖에서 쓴 돈 (v3.2.170 · 12/27 태형: "싹 다 볼 수 있게")
- * monthTxs = 그 달 기록 전체 (거르기 전) · support = 📚 자기계발비 중 회사가 내준 몫 (내 부담은 이미 항목에 있어요)
+ * monthTxs = 그 달 기록 전체 (거르기 전) · support = 📚 자기계발비 · help = 🏢 회사 지원(통신비 등) 중 회사가 내준 몫 (내 부담은 이미 항목에 있어요)
+ * pendingHelp = 아직 안 나간 정기 결제 중 회사 몫 (고정지출도 안 나간 것까지 세서 같이 · recurringForMonth)
  */
-export function extraSpentOf(monthTxs: Transaction[], refunds?: Map<string, number>) {
+export function extraSpentOf(monthTxs: Transaction[], refunds?: Map<string, number>, pendingHelp = 0) {
   const sum = (list: Transaction[]) => list.reduce((s, t) => s + (Number(t.amount) || 0), 0);
   const company = sum(monthTxs.filter((t) => t.company));
   const gift = sum(monthTxs.filter(isGift));
-  const support = monthTxs.reduce((s, t) => s + netCompanyShare(t, refunds), 0);
-  return { company, gift, support, total: company + gift + support };
+  const shareOf = (pick: (t: Transaction) => boolean) => monthTxs.reduce((s, t) => s + (pick(t) ? netCompanyShare(t, refunds) : 0), 0);
+  const support = shareOf(isSupported), help = shareOf(isHelped) + pendingHelp;
+  return { company, gift, support, help, total: company + gift + support + help };
 }
 export type ExtraSpent = ReturnType<typeof extraSpentOf>;
 
-/** 📊 항목별 예산에 옅게 보여주는 그 항목의 가계부 밖 기록 (회사 돈 · 상품권 · 자기계발비 · range = 이번 주 날짜) (v3.2.171) */
+/** 📊 항목별 예산에 옅게 보여주는 그 항목의 가계부 밖 기록 (회사 돈 · 상품권 · 자기계발비 · 회사 지원 · range = 이번 주 날짜) (v3.2.171) */
 export const extraPick = (key: string, range?: { from: number; to: number } | null) => (t: Transaction): boolean => {
-  if (normalizeCategory(t.category) !== key || (isHousehold(t) && !isSupported(t))) return false;
+  if (normalizeCategory(t.category) !== key || (isHousehold(t) && !isShared(t))) return false;
+  // 🔁 이번 주 보기엔 정기 결제 줄이 없어서, 정기 결제의 회사 지원도 안 보여요
+  if (range && t.auto && isHelped(t)) return false;
   const d = Number(String(t.date).slice(8, 10)) || 0;
   return !range || (d >= range.from && d <= range.to);
 };

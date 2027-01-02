@@ -38,7 +38,9 @@ import { CategoryTrendSheet, type CatTrendData } from "../features/trend/Categor
 import { YearSheet } from "../features/yearly/YearSheet";
 import { inAllowance, normalizeCategory, normalizeSpender, type CategoryKey } from "../lib/categories";
 import { shiftMonth, type PeriodInfo } from "../lib/dates";
-import { isSupported } from "../lib/support";
+import { isHelped, isSupported } from "../lib/support";
+import { companyPick, type CompanyMonth } from "../features/company/calc";
+import { CompanySheet } from "../features/company/CompanySheet";
 import { isGift, isHousehold, isVariable, type Inflow, type Profile, type Transaction } from "../lib/types";
 import { Sheet, SheetExitContext, SheetNavContext } from "../ui/Sheet";
 import { SheetLayers } from "../ui/SheetLayers";
@@ -67,6 +69,8 @@ export interface SheetsProps {
   /** 💳 카드마다 이번 달 실적 · 혜택 */
   cardViews: CardView[];
   benefitFor: (added: Transaction[]) => string | null;
+  /** 🏢 달마다 회사에서 받을 돈 */
+  companyList: CompanyMonth[];
   /** 📈 항목별 흐름 그래프에 쓰는 기록 */
   catTrend: CatTrendData;
   /** 보고 있는 달 예산 · 쓴 돈 요약 */
@@ -77,7 +81,7 @@ export interface SheetsProps {
   onGoMonth: (ym: string) => void;
 }
 
-export function Sheets({ nav, user, me, now, today, ym, setYm, period, month, shared, recMonth, history, refundIndex, bans, nameOf, budgetAlertFor, pinIfNeeded, noSpendStart, coupons, feed, feedLoaded, markFeedSeen, planned, inflows, catTrend, onGoMonth, summary, briefs, cardViews, benefitFor }: SheetsProps) {
+export function Sheets({ nav, user, me, now, today, ym, setYm, period, month, shared, recMonth, history, refundIndex, bans, nameOf, budgetAlertFor, pinIfNeeded, noSpendStart, coupons, feed, feedLoaded, markFeedSeen, planned, inflows, catTrend, onGoMonth, summary, briefs, cardViews, benefitFor, companyList }: SheetsProps) {
   const { sheet, view, setSheet, closeSheet, openOver, sheetNav } = nav;
   // 📊 예산 채우기용 평균 (예산 창을 열 때만 계산 · 카테고리가 바뀌면 다시)
   const budgetOpen = view?.type === "budget";
@@ -102,10 +106,11 @@ export function Sheets({ nav, user, me, now, today, ym, setYm, period, month, sh
       onOpenList={(t) => openOver({ type: "txlist", ym, ...t })} onGoMonth={onGoMonth} onClose={closeSheet} />
   )}
   {view.type === "total" && (
-    <TotalSheet budget={month.budget} s={summary} extra={extraSpentOf(month.txs, refundIndex.totals)} period={period} onClose={closeSheet}
+    <TotalSheet budget={month.budget} s={summary} extra={extraSpentOf(month.txs, refundIndex.totals, recMonth.pendingHelp)} period={period} onClose={closeSheet}
       onOpenExtra={(key, label) => {
         const base = { type: "txlist" as const, ym, title: label, subtitle: `${period.m}월` };
         if (key === "extraSupport") return openOver({ ...base, support: true });
+        if (key === "extraHelp") return openOver({ ...base, txs: month.txs.filter(isHelped), pick: isHelped, support: true });
         const pick = key === "extraCompany" ? (t: Transaction) => !!t.company : isGift;
         openOver({ ...base, txs: month.txs.filter(pick), pick });
       }}
@@ -202,6 +207,8 @@ export function Sheets({ nav, user, me, now, today, ym, setYm, period, month, sh
     : <CoinFormSheet coin={shared.coin} onClose={closeSheet} onDeleted={() => setSheet(null)} />)}
   {view.type === "lottery" && <LotterySheet uid={user.uid} myName={me?.name} today={today} onClose={closeSheet} onOpenCoupons={() => openOver({ type: "coupons" })} />}
   {view.type === "patchNotes" && <PatchNotesSheet onClose={closeSheet} />}
+  {view.type === "company" && <CompanySheet months={companyList} today={today} onClose={closeSheet}
+    onOpen={(m, part, label) => { const pick = companyPick(m.ym, part); openOver({ type: "txlist", ym, title: `${Number(m.ym.slice(5))}월 ${label}`, subtitle: "", txs: history.filter(pick), pick, support: part !== "company" }); }} />}
   {view.type === "ranks" && <RankSheet ranks={shared.ranks} loaded={shared.ranksLoaded} today={today} onClose={closeSheet} />}
   {view.type === "coupons" && <CouponSheet uid={user.uid} coupons={coupons} profiles={shared.profiles} onClose={closeSheet} />}
   {view.type === "feed" && <FeedSheet loading={!feedLoaded} uid={user.uid} items={feed} profiles={shared.profiles} lastSeen={view.lastSeen} onClose={() => { markFeedSeen(); closeSheet(); }}

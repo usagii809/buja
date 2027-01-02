@@ -1,7 +1,7 @@
 // 📋 날짜별로 묶은 기록 줄 (지출 내역 · 항목별 내역 · 그날 내역이 같이 써요)
 import { CATEGORY_MAP, categoryColor, normalizeCategory, normalizeSpender } from "../../lib/categories";
 import { isDiscounted } from "../../lib/discount";
-import { companyShare, isSupported, netCompanyShare } from "../../lib/support";
+import { companyShare, isHelped, isShared, isSupported, netCompanyShare, paidPrice } from "../../lib/support";
 import { formatDateHeader } from "../../lib/dates";
 import { formatKRW, formatShort, moneyTone } from "../../lib/format";
 import { isGift, isHousehold, isRefund, type Inflow, type Spender, type Transaction } from "../../lib/types";
@@ -44,7 +44,7 @@ export function TxDayGroups({ groups, now, refundIndex, onEdit, onEditInflow, is
   groups: TxDayGroup[]; now: Date; refundIndex?: RefundIndex; onEdit: (tx: Transaction) => void;
   onEditInflow?: (item: Inflow) => void;
   isFresh?: (x: { createdAt?: number }) => boolean; showDate?: boolean;
-  /** 🏢 회사가 낸 돈으로 보기: 📚 자기계발비를 내 부담 대신 회사 금액으로 (회사 돈 필터 · 홈 자기계발비) */
+  /** 🏢 회사가 낸 돈으로 보기: 📚 자기계발비 · 회사 지원을 내 부담 대신 회사 금액으로 (회사 돈 필터 · 홈 자기계발비) */
   companyView?: boolean;
   /** 📚 자기계발비 내역 창: 회사가 내준 돈이라 줄 금액에 마이너스를 안 붙여요 */
   plainAmount?: boolean;
@@ -91,7 +91,7 @@ export function TxDayGroups({ groups, now, refundIndex, onEdit, onEditInflow, is
                 const sp = normalizeSpender(tx.spender);
                 // ↩️ 환불 연결: 결제엔 "환불됨", 환불엔 "○/○ 결제 환불"
                 const rs = refundStatus(tx, refundIndex);
-                const byCompany = companyView && isSupported(tx);
+                const byCompany = companyView && isShared(tx);
                 const orig = tx.refundOf ? refundIndex?.byId.get(tx.refundOf) : undefined;
                 return (
                   <button key={tx.id} type="button" onClick={() => onEdit(tx)}
@@ -118,9 +118,10 @@ export function TxDayGroups({ groups, now, refundIndex, onEdit, onEditInflow, is
                       </div>
                     </div>
                     <span className="shrink-0 text-right">
-                      <span className={`block text-base font-bold num ${isRefund(tx) ? "text-toss-sub" : rs?.full ? "text-toss-muted line-through" : tx.company || byCompany ? "text-indigo-500" : isGift(tx) ? "text-pink-500" : moneyTone(Number(tx.amount))}`}>{isRefund(tx) ? "+" : byCompany && plainAmount ? "" : "-"}{formatKRW(byCompany ? companyShare(tx) : Math.abs(paidOf ? paidOf(tx) : Number(tx.amount) || 0))}</span>
-                      {(byCompany || (paidOf && isSupported(tx))) && <span className="block text-xs text-toss-sub num">내 부담 {formatKRW(Number(tx.amount) || 0)}</span>}
+                      <span className={`block text-base font-bold num ${isRefund(tx) ? "text-toss-sub" : rs?.full ? "text-toss-muted line-through" : tx.company || byCompany ? "text-indigo-500" : isGift(tx) ? "text-pink-500" : moneyTone(Number(tx.amount))}`}>{isRefund(tx) ? "+" : (byCompany && plainAmount) || (!byCompany && !paidOf && !Number(tx.amount)) ? "" : "-"}{formatKRW(byCompany ? companyShare(tx) : Math.abs(paidOf ? paidOf(tx) : Number(tx.amount) || 0))}</span>
+                      {(byCompany || (paidOf && isShared(tx))) && <span className="block text-xs text-toss-sub num">내 부담 {formatKRW(Number(tx.amount) || 0)}</span>}
                       {isSupported(tx) && !paidOf && <span className="block text-xs text-toss-sub num">정가 {formatKRW(Number(tx.fullPrice))}</span>}
+                      {isHelped(tx) && !paidOf && <span className="block text-xs text-toss-sub num">요금 {formatKRW(paidPrice(tx))}</span>}
                       {isDiscounted(tx) && <span className="block text-xs text-toss-sub num">정가 {formatKRW(Number(tx.listPrice))}</span>}
                       {rs && !rs.full && <span className="block text-xs text-toss-sub num">실제 {formatKRW(byCompany ? netCompanyShare(tx, refundIndex?.totals) : paidOf ? Math.round((paidOf(tx) * rs.remaining) / Number(tx.amount)) : rs.remaining)}</span>}
                     </span>

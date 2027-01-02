@@ -4,25 +4,26 @@ import { levelOf, RANK_WHO, type RankWho } from "../rank/calc";
 import { CATEGORY_MAP, normalizeCategory, normalizeSpender } from "../../lib/categories";
 import { formatKRW } from "../../lib/format";
 import type { PushMessage } from "../../lib/push";
-import { isSupported } from "../../lib/support";
+import { isHelped, isSupported, paidPrice } from "../../lib/support";
 import type { Goal, Inflow, LotteryTicket, Transaction } from "../../lib/types";
 import { normalizeInflowPerson } from "../inflow/calc";
 import { couponLabel } from "../lottery/coupons";
 import { prizeText, symbolsOf } from "../lottery/ticket";
 import type { ActivityItem, FeedItem } from "./calc";
 
-type TxLike = Pick<Transaction, "amount" | "category" | "memo" | "spender"> & Partial<Pick<Transaction, "company" | "gift" | "fullPrice">>;
+type TxLike = Pick<Transaction, "amount" | "category" | "memo" | "spender"> & Partial<Pick<Transaction, "company" | "gift" | "fullPrice" | "companyPaid">>;
 type GoalLike = Pick<Goal, "name" | "emoji"> & Partial<Pick<Goal, "target">>;
 
 const placeOf = (tx: TxLike) => tx.memo || CATEGORY_MAP[normalizeCategory(tx.category)].label;
 const nim = (who: string) => `${who} 님`;
-/** 기록 옆 꼬리표: 🏢 회사 돈 · 🎁 상품권 · 📚 자기계발비 */
-const tagOf = (tx: TxLike) => (tx.company ? "🏢 회사 돈" : tx.gift ? "🎁 상품권" : isSupported(tx) ? "📚 자기계발비" : "");
+/** 기록 옆 꼬리표: 🏢 회사 돈 · 🎁 상품권 · 📚 자기계발비 · 🏢 회사 지원 */
+const tagOf = (tx: TxLike) => (tx.company ? "🏢 회사 돈" : tx.gift ? "🎁 상품권" : isSupported(tx) ? "📚 자기계발비" : isHelped(tx) ? "🏢 회사 지원" : "");
 
 /** 새 기록: "경은 님이 동해식당에서 12,000원 썼어요" / "경은 님이 내 지출을 기록했어요" */
 export function recordMsg(who: string, tx: TxLike): PushMessage {
   const place = placeOf(tx);
-  const amount = Number(tx.amount) || 0;
+  // 회사 지원은 전체 요금으로 (회사가 다 내주면 내 부담은 0원이라)
+  const amount = isHelped(tx) ? paidPrice(tx) : Number(tx.amount) || 0;
   const cat = CATEGORY_MAP[normalizeCategory(tx.category)].short;
   const body = [`${place} ${formatKRW(Math.abs(amount))}`, cat, tagOf(tx)].filter(Boolean).join(" · ");
   if (amount < 0) return { kind: "record", title: `↩️ ${nim(who)}이 ${place}에서 ${formatKRW(-amount)} 환불받았어요`, body: cat };

@@ -19,6 +19,15 @@ export const PATCH_KIND_LABEL: Record<PatchKind, string> = { add: "추가", chan
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.7.202",
+    date: "2027-01-02",
+    title: "🏢 회사 지원",
+    items: [
+      { kind: "add", text: "정기 결제에 '회사 지원' 칸: 전체 요금과 회사가 내주는 금액을 적으면 내 부담만 지출로, 카드 실적은 전체 요금으로 계산" },
+      { kind: "add", text: "홈에 '회사에서 받을 돈': 달마다 금액 확인, 받으면 체크 (태형)" }
+    ]
+  },
+  {
     version: "3.6.201", date: "2027-01-02",
     items: [
       { kind: "change", text: "복권을 긁으면 홈 카드와 쿠폰 수가 바로 바뀌어요" }

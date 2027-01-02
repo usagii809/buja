@@ -142,7 +142,7 @@ export function SearchSheet({ initial, now, recent, recentLoaded, recentStart, o
                       </p>
                     </div>
                     <span className={`text-sm font-bold num shrink-0 ${refund ? "text-toss-sub" : tx.company ? "text-indigo-500" : isGift(tx) ? "text-pink-500" : moneyTone(Number(tx.amount))}`}>
-                      {refund ? "↩️ +" : "-"}{formatKRW(Math.abs(Number(tx.amount) || 0))}
+                      {refund ? "↩️ +" : Number(tx.amount) ? "-" : ""}{formatKRW(Math.abs(Number(tx.amount) || 0))}
                     </span>
                   </button>
                 );

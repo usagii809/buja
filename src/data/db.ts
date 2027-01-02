@@ -67,7 +67,7 @@ export const monthQuery = (ym: string) => query(refs.transactions(), where("year
 export const withId = <T>(id: string, data: DocumentData) => ({ id, ...data }) as T;
 
 // ── 지출 ──
-export type ExpenseInput = Pick<Transaction, "date" | "category" | "spender" | "amount" | "memo" | "items" | "company" | "gift" | "refundOf" | "fullPrice" | "listPrice" | "card">;
+export type ExpenseInput = Pick<Transaction, "date" | "category" | "spender" | "amount" | "memo" | "items" | "company" | "gift" | "refundOf" | "fullPrice" | "companyPaid" | "listPrice" | "card">;
 
 /** Firestore는 undefined 값을 못 받아서 빼고 보내요 */
 const clean = <T extends object>(o: T) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T;
@@ -122,21 +122,23 @@ export function addSplitExpense(inputs: ExpenseInput[], uid: string) {
   inputs.forEach((input, i) => batch.set(doc(refs.transactions()), { ...clean(input), splitId, yearMonth: input.date.slice(0, 7), createdBy: uid, createdAt: at - i }));
   return batch.commit();
 }
-/** 고치기. refundOf가 빈 문자열이면 원래 결제와의 연결을 끊고, fullPrice · listPrice가 0이면 자기계발비 · 바우처 표시를, card가 빈 문자열이면 결제 카드를 지워요 */
+/** 고치기. refundOf가 빈 문자열이면 원래 결제와의 연결을 끊고, fullPrice · companyPaid · listPrice가 0이면 자기계발비 · 회사 지원 · 바우처 표시를, card가 빈 문자열이면 결제 카드를 지워요 */
 export function updateExpense(id: string, input: ExpenseInput, prev?: Transaction) {
   const batch = writeBatch(db);
   staleInBatch(batch, [input.date, prev?.date]);
-  const { refundOf, fullPrice, listPrice, card, ...rest } = input;
+  const { refundOf, fullPrice, companyPaid, listPrice, card, ...rest } = input;
   const link = refundOf ? { refundOf } : refundOf === "" ? { refundOf: deleteField() } : {};
   const full = fullPrice ? { fullPrice } : fullPrice === 0 ? { fullPrice: deleteField() } : {};
+  const help = companyPaid ? { companyPaid } : companyPaid === 0 ? { companyPaid: deleteField() } : {};
   const list = listPrice ? { listPrice } : listPrice === 0 ? { listPrice: deleteField() } : {};
   const cardPatch = card ? { card } : card === "" ? { card: deleteField() } : {};
-  batch.update(refs.transaction(id), { ...clean(rest), ...link, ...full, ...list, ...cardPatch, yearMonth: input.date.slice(0, 7), updatedAt: Date.now() });
+  batch.update(refs.transaction(id), { ...clean(rest), ...link, ...full, ...help, ...list, ...cardPatch, yearMonth: input.date.slice(0, 7), updatedAt: Date.now() });
   const write = batch.commit();
   if (!prev) return write;
   const after: Transaction = { ...prev, ...clean(rest), yearMonth: input.date.slice(0, 7) };
   if (refundOf) after.refundOf = refundOf; else if (refundOf === "") delete after.refundOf;
   if (fullPrice) after.fullPrice = fullPrice; else if (fullPrice === 0) delete after.fullPrice;
+  if (companyPaid) after.companyPaid = companyPaid; else if (companyPaid === 0) delete after.companyPaid;
   if (listPrice) after.listPrice = listPrice; else if (listPrice === 0) delete after.listPrice;
   if (card) after.card = card; else if (card === "") delete after.card;
   return rememberEdits([[id, after]], write);
@@ -690,7 +692,7 @@ export async function removeCategory(key: string, to: string, next: CategoryConf
 }
 
 // ── 매달 자동 기록 ──
-export type RecurringInput = Pick<RecurringRule, "memo" | "amount" | "day" | "category" | "spender" | "card">;
+export type RecurringInput = Pick<RecurringRule, "memo" | "amount" | "companyPaid" | "day" | "category" | "spender" | "card">;
 
 /**
  * 이번 달 날짜가 이미 지났으면: postNow면 이번 달 것도 바로 기록, 아니면 이번 달은 건너뜀 (직접 기록했을 때)
@@ -700,7 +702,7 @@ export async function addRecurring(input: RecurringInput, postNow = false) {
   const ym = todayYm();
   const passed = dueDateInMonth(input.day, ym) < todayStr();
   const skip = passed && !postNow;
-  await addDoc(refs.recurring(), { ...clean({ ...input, card: input.card || undefined }), postedMonths: skip ? [ym] : [], createdAt: Date.now() });
+  await addDoc(refs.recurring(), { ...clean({ ...input, card: input.card || undefined, companyPaid: input.companyPaid || undefined }), postedMonths: skip ? [ym] : [], createdAt: Date.now() });
   return { startsNextMonth: skip, postedNow: passed && postNow };
 }
 /** 이번 달을 건너뛴 정기 결제를 지금 기록: '이번 달 남김' 표시를 지우면 자동 기록이 곧바로 남겨요 */
@@ -712,7 +714,7 @@ export const catchUpRecurring = (id: string) => updateDoc(refs.recurringRule(id)
  */
 export async function updateRecurring(id: string, input: RecurringInput) {
   const batch = writeBatch(db);
-  batch.update(refs.recurringRule(id), { ...input, card: input.card || deleteField() });
+  batch.update(refs.recurringRule(id), { ...input, card: input.card || deleteField(), companyPaid: input.companyPaid || deleteField() });
   await syncPostedThisMonth(batch, [id], { category: input.category, memo: input.memo, spender: input.spender, card: input.card || "" });
   await batch.commit();
 }
@@ -741,6 +743,11 @@ async function syncPostedThisMonth(batch: WriteBatch, ids: string[], patch: Part
     if (patch.category !== undefined && recurringTarget(patch.category) !== d.category) next.category = recurringTarget(patch.category);
     if (patch.memo !== undefined && patch.memo !== (d.memo || "")) next.memo = patch.memo;
     if (patch.spender !== undefined && normalizeSpender(patch.spender) !== d.spender) next.spender = normalizeSpender(patch.spender);
+    // 🏢 회사 지원은 태형만: 다른 사람으로 바꾸면 이번 달 기록도 전부 내 부담으로 (규칙과 같게 · 안 그러면 받을 돈에서만 빠져요)
+    if (next.spender && next.spender !== "태형" && Number(d.companyPaid) > 0) {
+      next.amount = (Number(d.amount) || 0) + Number(d.companyPaid);
+      next.companyPaid = deleteField();
+    }
     if (patch.card !== undefined && patch.card !== (d.card || "")) next.card = patch.card || deleteField();
     if (!Object.keys(next).length) return;
     batch.update(txRefs[i], { ...next, updatedAt: Date.now() });
@@ -784,6 +791,7 @@ export async function postRecurring(rules: RecurringRule[], uid: string, beforeF
             category: normalizeCategory(r.category),
             spender: normalizeSpender(r.spender),
             amount: Number(r.amount) || 0,
+            ...(Number(r.companyPaid) > 0 ? { companyPaid: Number(r.companyPaid) } : {}),
             memo: r.memo || "",
             ...(r.card ? { card: r.card } : {}),
             auto: true,
@@ -1015,8 +1023,8 @@ export function parseBackup(raw: unknown): ParsedBackup {
     months: p.months && typeof p.months === "object"
       ? Object.entries(p.months as Record<string, unknown>).filter(([ym]) => /^\d{4}-\d{2}$/.test(ym)).map(([ym, b]) => [ym, normalizeBudget(b)])
       : [],
-    // 0원이 아닌 기록 (음수 = 환불)
-    transactions: arr(p.transactions).filter((t) => t && t.date && Number(t.amount) && Number.isFinite(Number(t.amount))),
+    // 0원이 아닌 기록 (음수 = 환불 · 회사가 요금을 다 내준 기록은 내 부담이 0원)
+    transactions: arr(p.transactions).filter((t) => t && t.date && (Number(t.amount) || Number(t.companyPaid) > 0) && Number.isFinite(Number(t.amount))),
     recurring: arr(p.recurring).filter((r) => r && r.id),
     goals: arr(p.goals).filter((g) => g && g.id),
     inflows: arr(p.inflows).filter((x) => x && x.id && x.date && Number(x.amount) > 0),
@@ -1071,6 +1079,7 @@ export async function importBackup(b: ParsedBackup) {
       ...(item.company ? { company: true } : {}),
       ...(item.gift && !item.company ? { gift: true } : {}),
       ...(Number(item.fullPrice) > 0 ? { fullPrice: Number(item.fullPrice) } : {}),
+      ...(Number(item.companyPaid) > 0 ? { companyPaid: Number(item.companyPaid) } : {}),
       ...(Number(item.listPrice) > 0 ? { listPrice: Number(item.listPrice) } : {}),
       ...(item.card ? { card: String(item.card) } : {}),
       ...(item.auto ? { auto: true, recurringId: String(item.recurringId || "") } : {}),

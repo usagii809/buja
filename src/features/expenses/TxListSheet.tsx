@@ -20,14 +20,15 @@ export function TxListSheet({ title, subtitle, txs, now, refundIndex, onEdit, on
   // 🔁 고정지출로 치는 정기 결제는 목록엔 보이고, 합계에선 따로
   const household = sorted.filter((t) => isHousehold(t) && !isFixedRecurring(t));
   const recurringTotal = sorted.filter((t) => isHousehold(t) && isFixedRecurring(t)).reduce((s, t) => s + (Number(t.amount) || 0), 0);
+  const hasRecurring = sorted.some((t) => isHousehold(t) && isFixedRecurring(t));
   const company = sorted.filter((t) => t.company);
   const giftTotal = sorted.filter(isGift).reduce((s, t) => s + (Number(t.amount) || 0), 0);
   const paidTotal = paidOf ? sorted.reduce((s, t) => s + paidOf(t), 0) : 0;
   const total = household.reduce((s, t) => s + (Number(t.amount) || 0), 0);
   const companyTotal = company.reduce((s, t) => s + (Number(t.amount) || 0), 0);
-  const onlyRecurring = recurringTotal > 0 && household.length === 0;
+  const onlyRecurring = hasRecurring && household.length === 0;
   // 회사 돈 · 상품권만 있는 목록은 '0원 · ○○ 별도' 대신 그 합계를 크게
-  const onlyExtra = household.length === 0 && recurringTotal === 0 && !support && (company.length > 0 || giftTotal > 0);
+  const onlyExtra = household.length === 0 && !hasRecurring && !support && (company.length > 0 || giftTotal > 0);
   return (
     <Sheet title={title} subtitle={subtitle} onClose={onClose}>
       <div className="tx-list-summary flex items-baseline justify-between mb-3">
@@ -42,7 +43,7 @@ export function TxListSheet({ title, subtitle, txs, now, refundIndex, onEdit, on
             : <span className={moneyTone(total)}>{formatKRW(total)}</span>}
           {!paidOf && !onlyExtra && companyTotal > 0 && <span className="ml-1.5 text-xs font-semibold text-indigo-500">· 🏢 회사 돈 {formatKRW(companyTotal)} 별도</span>}
           {!paidOf && !onlyExtra && giftTotal > 0 && <span className="ml-1.5 text-xs font-semibold text-pink-500">· 🎁 상품권 {formatKRW(giftTotal)} 별도</span>}
-          {!paidOf && recurringTotal > 0 && !onlyRecurring && <span className="ml-1.5 text-xs font-semibold text-toss-green">· 🔁 정기 결제 {formatKRW(recurringTotal)} 별도</span>}
+          {!paidOf && !support && recurringTotal > 0 && !onlyRecurring && <span className="ml-1.5 text-xs font-semibold text-toss-green">· 🔁 정기 결제 {formatKRW(recurringTotal)} 별도</span>}
         </span>
       </div>
       {sorted.length === 0

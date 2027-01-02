@@ -92,6 +92,9 @@ const only = (x, path, patch = {}) => {
 const HOME = { spent: ".allowance", savings: ".savings-line" };
 const summary = (t, want) => t.text("내역 합계", t.cur.locator(".list-summary"), want);
 
+/** 🏢 점검 휴대폰: 요금 97,480원 중 회사 70,000원 */
+const companyHelp = (d) => { Object.assign(d["recurring/r1"], { amount: 27480, companyPaid: 70000, spender: "태형", card: "c1" }); Object.assign(d["transactions/rec_r1_2027-01"], { amount: 27480, companyPaid: 70000, spender: "태형", card: "c1" }); };
+
 /**
  * 단계 하나 = { name, run(t) }. t에 있는 것은 verify.mjs runStep
  * changes: 이 단계에서 바뀌어도 되는 문서 (경로 그대로 또는 정규식). 적지 않은 문서가 하나라도 바뀌면 실패예요 → 경은 기록을 잘못 건드리는 걸 잡아요
@@ -964,5 +967,19 @@ export const STEPS = [
       await t.tab("나");
       await t.shot("나");
     }
-  }
+  },
+  { name: "회사 지원 · 정기 결제", changes: ["recurring/r1", "transactions/rec_r1_2027-01"],
+    run: async (t) => {
+      await t.tab("나"); await t.tap(t.cur.getByText("🔁 정기 결제").first());
+      await t.tap(t.sheet.locator(".rec-rule button").first());
+      await t.sheet.locator("#recAmount").fill("97480");
+      await t.sheet.locator("select").nth(2).selectOption("태형");
+      await t.sheet.locator("#recHelp").fill("70000");
+      await t.shot("회사 지원 적은 모습", { full: true });
+      await t.tap("수정하기"); await t.ask("회사 지원 없음 → 70,000원", "수정하기");
+      await t.saved("내 부담과 회사 몫", (d) => d.recurring.r1.amount === 27480 && d.recurring.r1.companyPaid === 70000 && d.recurring.r1.day === 5 && d.recurring.r1.memo === "점검 휴대폰");
+      await t.saved("이번 달 기록 금액은 그대로", (d) => d.transactions["rec_r1_2027-01"].amount === 55000 && !d.transactions["rec_r1_2027-01"].companyPaid);
+    } },
+  { name: "회사에서 받을 돈", state: companyHelp, changes: [],
+    run: async (t) => { await t.see("회사에서 받을 돈", t.cur); await t.text("받을 돈", t.cur.locator(".company-due"), "110,000원"); await t.bring(t.cur.locator(".company-due")); await t.shot("홈 받을 돈"); await t.tap(t.cur.locator(".company-due")); await t.shot("받을 돈 창"); } }
 ];

@@ -25,13 +25,13 @@ export function useBriefs({ shared, defaultBudget, now, today, offline, setSheet
   const { history, recurring, firstRecord, categoryVersion } = shared;
   const source = useMemo<BriefSource>(() => {
     const txs = history.filter(isHousehold);
-    const pending = recurringForMonth(getPeriodInfo(cur, now), recurring, txs.filter((t) => t.date.slice(0, 7) === cur)).pending;
+    const { pending, pendingHelp } = recurringForMonth(getPeriodInfo(cur, now), recurring, txs.filter((t) => t.date.slice(0, 7) === cur));
     const over: Record<string, Budget | null> = { [cur]: curBudget.override, [prev]: prevBudget.override };
     const inflow: Record<string, number> = { [cur]: inflowTotal(curIn.list), [prev]: inflowTotal(prevIn.list) };
     const refunds = buildRefundIndex(history).totals;
     return {
       txs, firstRecord,
-      extraOf: (ym) => extraSpentOf(history.filter((t) => t.date.slice(0, 7) === ym), refunds).total,
+      extraOf: (ym) => extraSpentOf(history.filter((t) => t.date.slice(0, 7) === ym), refunds, ym === cur ? pendingHelp : 0).total,
       budgetOfMonth: (ym) => ({ ...defaultBudget, ...(over[ym] || {}) }),
       inflowOf: (ym) => inflow[ym] || 0,
       pendingOf: (ym) => (ym === cur ? pending : 0)

@@ -62,14 +62,15 @@
 - ✉️ 경조사비(`livingEvents`)는 예산은 그 달에만(`MONTH_ONLY`). 2027년 1월부터 💸 지출에 넣고 쓴 만큼 그 달 예산도 저절로 늘어요(`withEventBudget` · 계산만 하고 저장 안 함 → 화면엔 `month.budget` 말고 `summary.budget` · 하루 기준은 안 나눔), 2026년 12월까지는 따로 (`inAllowance(key, ym)` · 달을 꼭 넘기기)
 - 📱 통신비처럼 '예산 없이 정기 결제만' 항목은 `config/categories.noBudget`
 - 📦 묶음 예산(`grp_…`): 나머지 = 묶음 − 세부 예산, 넘쳐도 묶음 안에서 메워요 (`groupPlanOf` · `variableBudgetOf`). 💰 예비비는 `reserveFrom` 항목 지출까지 합쳐서 (`pooledSpent`)
-- 📚 자기계발비: `amount` = 내 부담 30%, `fullPrice` = 원래 가격 (`lib/support.ts`). 🏢 회사 돈을 켰을 때만 · 태형만. 회사 지원은 한 달 10만원까지(`SUPPORT_LIMIT`), 넘으면 내 부담
-- 💳 카드 실적: `tx.card` = `cards` 문서 id. 카드에 결제된 금액은 `cardPaid()`(회사 돈 · 자기계발비 정가 포함 · 상품권 빼고), 어느 카드인지는 `cardIdOf()`(연결된 환불은 원래 결제를 따라감) · `features/cards/calc.ts`. 혜택 · 실적 조건은 `rules.ts`에만(바뀌면 여기 + 확인한 날 · 한도형 할인은 `areas` 표 하나에서 계산과 설명이 같이), 목표 · 남은 혜택 계산은 `benefits.ts`. 🎁 이벤트로 받을 돈은 카드 문서의 `events`(`events.ts`)이고 '받은 혜택'에만 더해요. 이번 달 쓴 돈 = **다음 달** 혜택. 예산 계산과는 따로
+- 📚 자기계발비: `amount` = 내 부담 30%, `fullPrice` = 원래 가격 (`lib/support.ts`). 🏢 회사 돈을 켰을 때만 · 태형만. 이 지원만 한 달 10만원까지(`SUPPORT_LIMIT`), 넘으면 내 부담
+- 🏢 회사 지원(통신비 등): `amount` = 내 부담, `companyPaid` = 회사 몫, 전체 요금 = `paidPrice()`. 정기 결제 규칙도 같아요. 한도(`supportUsed`)엔 안 세요. 회사에서 받을 돈(`features/company/`)은 표시만 · 부가 수입에 안 더해요
+- 💳 카드 실적: `tx.card` = `cards` 문서 id. 카드에 결제된 금액은 `cardPaid()`(회사 돈 · 자기계발비 정가 · 회사 지원 포함 · 상품권 빼고), 어느 카드인지는 `cardIdOf()`(연결된 환불은 원래 결제를 따라감) · `features/cards/calc.ts`. 혜택 · 실적 조건은 `rules.ts`에만(바뀌면 여기 + 확인한 날 · 한도형 할인은 `areas` 표 하나에서 계산과 설명이 같이), 목표 · 남은 혜택 계산은 `benefits.ts`. 🎁 이벤트로 받을 돈은 카드 문서의 `events`(`events.ts`)이고 '받은 혜택'에만 더해요. 이번 달 쓴 돈 = **다음 달** 혜택. 예산 계산과는 따로
 - ₿ 비트코인(`config/coin`)은 지출 · 예산 · 저축 계산에 안 넣어요. 업비트는 브라우저에서 10초에 한 번만 부를 수 있어서 꼭 `features/coin/upbit.ts`로만 (따로 `fetch`하지 않기)
 - 🎟️ 바우처 · 할인: `amount` = 실제로 낸 돈, `listPrice` = 원래 가격 (`lib/discount.ts` · 표시용이라 계산엔 안 써요)
 - 💵 부가 수입(`inflows` · v3.2.176까지 '들어온 돈' · 화면 문구는 '지출' / '부가 수입')은 지출과 따로: 💸 지출 예산에 더하고, 저축은 기본 수입 + 부가 수입
 - ↩️ 환불은 결제에서 시작 (`refundOf`). 같은 날 연결된 환불은 결제 한 줄로, 무지출 상쇄도 같은 날만
 - 🧾 나눠 적기는 따로 된 기록 + 같은 `splitId`. 📝 예산은 기본 예산 / 그 달 예산 두 가지
-- 💳 전체 쓴 돈 = `totalSpentOf()` (변동지출 + 고정지출 전부) + `extraSpentOf().total` (회사 돈 · 상품권 · 자기계발 지원). 📮 보고서 문장 · 숫자는 `features/brief/calc.ts` 한 곳에서 (Worker엔 계산을 넣지 않아요)
+- 💳 전체 쓴 돈 = `totalSpentOf()` (변동지출 + 고정지출 전부) + `extraSpentOf().total` (회사 돈 · 상품권 · 자기계발 지원 · 회사 지원). 📮 보고서 문장 · 숫자는 `features/brief/calc.ts` 한 곳에서 (Worker엔 계산을 넣지 않아요)
 - 비교 문구엔 기간을 넣어요 ("지난달 1~15일보다"). 카테고리 비교는 지난달 한 달 전체가 기준
 
 **화면 구조**

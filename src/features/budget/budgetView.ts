@@ -49,7 +49,7 @@ export function budgetView({ budget, s, period, txs, prevTxs, recurring, scope, 
   const rowMarker = scoped ? weekMarker : period.state === "current" ? period.elapsedPct : null;
   const statusPeriod: PeriodInfo = scoped && weekMarker !== null ? { ...period, elapsedPct: weekMarker } : period;
 
-  // 회사 돈 · 상품권 · 자기계발 지원: 막대 뒤에 옅게만 (예산 · 남음 · %엔 안 들어가요)
+  // 회사 돈 · 상품권 · 자기계발 지원 · 회사 지원: 막대 뒤에 옅게만 (예산 · 남음 · %엔 안 들어가요)
   const extraPickOf = (key: string) => extraPick(key, scoped ? weekRange : null);
   const extraBy = new Map(CATEGORIES.map((c) => [c.key as string, extraSpentOf(monthTxs.filter(extraPickOf(c.key)), refunds)]));
 

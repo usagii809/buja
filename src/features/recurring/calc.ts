@@ -18,10 +18,12 @@ export interface RecurringMonth {
   items: RecurringItem[];
   /** 아직 안 나간 정기 결제 합계 (computeSummary의 pendingRecurring) */
   pending: number;
+  /** 🏢 아직 안 나간 정기 결제 중 회사가 내줄 금액 (전체 지출에만 더해요 · 예산 · 저축엔 안 넣기) */
+  pendingHelp: number;
   total: number;
 }
 
-const EMPTY: RecurringMonth = { items: [], pending: 0, total: 0 };
+const EMPTY: RecurringMonth = { items: [], pending: 0, pendingHelp: 0, total: 0 };
 
 /**
  * 그 달의 정기 결제 (2026년 12월부터만 고정지출로 쳐요)
@@ -36,7 +38,7 @@ export function recurringForMonth(period: Pick<PeriodInfo, "key" | "state">, rul
   const posted = txs.filter(isFixedRecurring);
   const byRule = new Map(posted.filter((t) => t.recurringId).map((t) => [t.recurringId as string, t]));
   const labelOf = (memo: string | undefined, category: string) => memo || CATEGORY_MAP[normalizeCategory(category)]?.label || "정기 결제";
-  let pending = 0;
+  let pending = 0, pendingHelp = 0;
   if (period.state !== "past") {
     for (const r of rules) {
       const tx = byRule.get(r.id);
@@ -44,6 +46,7 @@ export function recurringForMonth(period: Pick<PeriodInfo, "key" | "state">, rul
       if (period.state === "current" && (r.postedMonths || []).includes(period.key)) continue;
       const amount = Number(r.amount) || 0;
       pending += amount;
+      pendingHelp += Number(r.companyPaid) || 0;
       items.push({ label: labelOf(r.memo, r.category), category: normalizeCategory(r.category), amount, day: Math.min(31, Number(r.day) || 1), posted: false });
     }
   }
@@ -51,7 +54,7 @@ export function recurringForMonth(period: Pick<PeriodInfo, "key" | "state">, rul
     items.push({ label: labelOf(t.memo, t.category), category: normalizeCategory(t.category), amount: Number(t.amount) || 0, day: Number(String(t.date).slice(8, 10)) || 1, posted: true });
   }
   items.sort((a, b) => a.day - b.day);
-  return { items, pending, total: items.reduce((s, i) => s + i.amount, 0) };
+  return { items, pending, pendingHelp, total: items.reduce((s, i) => s + i.amount, 0) };
 }
 
 /** 못 남긴 지난 달을 몇 달 전까지 챙길지 */

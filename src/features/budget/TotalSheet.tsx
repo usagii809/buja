@@ -9,8 +9,8 @@ import type { ExtraSpent, Summary } from "./calc";
 
 const FIXED_GROUP = "FIXED";
 const EXTRA_GROUP = "EXTRA";
-export type ExtraKey = "extraCompany" | "extraGift" | "extraSupport";
-const EXTRAS: [ExtraKey, keyof ExtraSpent, string, string][] = [["extraCompany", "company", "회사 돈", "#6366F1"], ["extraGift", "gift", "상품권", "#EC4899"], ["extraSupport", "support", "자기계발 지원", "#A855F7"]];
+export type ExtraKey = "extraCompany" | "extraGift" | "extraSupport" | "extraHelp";
+const EXTRAS: [ExtraKey, keyof ExtraSpent, string, string][] = [["extraCompany", "company", "회사 돈", "#6366F1"], ["extraGift", "gift", "상품권", "#EC4899"], ["extraSupport", "support", "자기계발 지원", "#A855F7"], ["extraHelp", "help", "회사 지원", "#0EA5E9"]];
 export const FIXED_RECURRING = "fixedRecurring";
 /** 고정지출 색: 항목 색(파랑 · 빨강 …)과 안 겹치게 갈색 계열 */
 const FIXED_COLORS: Record<string, string> = { fixedLoan: "#8A7562", fixedMaintenance: "#B09A84", fixedEvents: "#6F5B4A", [FIXED_RECURRING]: "#D3C2B0" };
@@ -29,7 +29,7 @@ export function totalParts(budget: Budget, s: Summary, extra?: ExtraSpent): Donu
 
 export function TotalSheet({ budget, s, extra, period, onOpenExtra, onOpenCategory, onOpenRecurring, onOpenBudget, onClose }: {
   budget: Budget; s: Summary; extra: ExtraSpent; period: PeriodInfo;
-  /** 회사 돈 · 상품권 · 자기계발 지원 조각을 누르면 그 기록 */
+  /** 회사 돈 · 상품권 · 자기계발 지원 · 회사 지원 조각을 누르면 그 기록 */
   onOpenExtra: (key: ExtraKey, label: string) => void;
   /** 조각을 누르면: 항목은 쓴 내역 · 정기 결제는 정기 결제 창 · 대출금 · 관리비는 그 달 예산 */
   onOpenCategory: (key: string, label: string) => void; onOpenRecurring: () => void; onOpenBudget: () => void; onClose: () => void;
