@@ -3,6 +3,7 @@ from playwright.async_api import async_playwright
 # 🎟️ 실시간 연결이 막혀도 긁은 복권이 홈에 바로 (v3.6.201)
 URL = os.environ.get("BUJA_URL", "http://localhost:4173/")
 LAUNCH = {"args": ["--no-sandbox"], **({"executable_path": os.environ["CHROME"]} if os.environ.get("CHROME") else {})}
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "out"); os.makedirs(OUT, exist_ok=True)
 results = []
 def log(name, ok, info=""):
     results.append((name, ok)); print(("✅" if ok else "❌"), name, info, flush=True)
@@ -57,6 +58,36 @@ async def main():
         await pg.get_by_text("한 번에 열기").tap(); await pg.wait_for_timeout(300)
         await close(pg); await pg.wait_for_timeout(500)
         log("저장이 거절되면 긁기 전으로", "긁다 만 복권" in await card.inner_text())
+
+        # ⏳ 답이 안 올 때 [다시 시도] (v3.7.203). HOLD: 서버 답을 붙잡아 두고, __free(i, 실패?)로 나중에 보내기
+        for late_fail in (False, True):
+            tag = "늦은 실패" if late_fail else "늦은 답"
+            pg, card = await open_app()
+            await pg.evaluate("""() => { const st = window.setTimeout; window.__held = []; window.__hold = true;
+              window.setTimeout = (f, ms, ...a) => window.__hold && ms === 30 ? window.__held.push(f) : st(f, ms, ...a);
+              const get = window.__store.get.bind(window.__store);
+              window.__store.get = (k) => { if (window.__bad && String(k).includes('/lottery/')) throw new Error('net'); return get(k); };
+              window.__free = (i, bad) => { window.__bad = bad; window.__held[i](); st(() => { window.__bad = false; }, 20); }; }""")
+            retry = pg.get_by_role("button", name="다시 시도")
+            await card.get_by_text("긁기", exact=True).tap(); await pg.wait_for_timeout(8500)
+            log(f"[{tag}] 10초 전엔 버튼 없음", await retry.count() == 0 and await pg.get_by_text("꺼내는 중").count() == 1)
+            await pg.wait_for_timeout(2200)
+            log(f"[{tag}] 10초 넘으면 [다시 시도]", await retry.count() == 1)
+            await pg.screenshot(path=f"{OUT}/lottery_retry.png")
+            await retry.tap(); await pg.wait_for_timeout(300)
+            log(f"[{tag}] 누르면 다시 꺼내는 중", await retry.count() == 0 and await pg.evaluate("window.__held.length") == 2)
+            await pg.wait_for_timeout(10300)
+            log(f"[{tag}] 또 안 나오면 버튼이 다시", await retry.count() == 1)
+            await pg.evaluate("window.__hold = false")
+            await retry.tap(); await pg.wait_for_timeout(500)
+            log(f"[{tag}] 답이 오면 복권이 나옴", await pg.locator("canvas").count() == 1 and await retry.count() == 0)
+            await pg.get_by_text("한 번에 열기").tap(); await pg.wait_for_timeout(500)
+            mine = await pg.evaluate(MINE)
+            await pg.evaluate("(bad) => { window.__free(0, bad); window.__free(1, bad); }", late_fail); await pg.wait_for_timeout(700)
+            after = await pg.evaluate("() => [...window.__store].filter(([k]) => k.includes('/lottery/') && k.endsWith('_u1')).map(([, v]) => v)")
+            log(f"[{tag}] 창 · 긁은 결과 그대로", await pg.locator(".lottery-result").count() == 1 and await pg.locator("canvas").count() == 0)
+            log(f"[{tag}] 복권은 처음 그 한 장", after == [mine] and mine["revealed"] is True)
+            log(f"[{tag}] 페이지 오류 없음", not pg.errs, " | ".join(pg.errs)[:200])
         await b.close()
     bad = [r[0] for r in results if not r[1]]
     print("\nFAILED:", bad)

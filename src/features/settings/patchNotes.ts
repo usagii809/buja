@@ -19,6 +19,12 @@ export const PATCH_KIND_LABEL: Record<PatchKind, string> = { add: "추가", chan
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.7.203",
+    date: "2027-01-02",
+    title: "🎟️ 복권",
+    items: [{ kind: "add", text: "복권이 오래 안 나오면 '다시 시도' 버튼" }]
+  },
+  {
     version: "3.7.202",
     date: "2027-01-02",
     title: "🏢 회사 지원",

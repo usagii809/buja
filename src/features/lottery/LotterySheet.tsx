@@ -19,6 +19,9 @@ interface Props {
   onOpenCoupons?: () => void;
 }
 
+/** 이만큼 지나도 안 나오면 [다시 시도] */
+const SLOW_MS = 10_000;
+
 /** 마지막으로 본 복권: 쿠폰함에서 밀어서 뒤로 갈 때 뒤에 바로 보여줘요 */
 let lastTicket: { key: string; t: LotteryTicket } | null = null;
 
@@ -31,19 +34,39 @@ export function LotterySheet({ uid, myName, today, onClose, onOpenCoupons }: Pro
   const [showTable, setShowTable] = useState(false);
   const [tableBox, revealTable] = useReveal();
   const [resultBox, revealResult] = useReveal();
+  const [slow, setSlow] = useState(false);
+  /** 꺼내는 중인 일과 몇 번째 시도인지 (꺼냈거나 · 창을 닫았거나 · 날이 바뀌면 비워서, 그 뒤에 온 답은 안 봐요) */
+  const trying = useRef<{ nth: number } | null>(null);
+  const slowTimer = useRef<number | undefined>(undefined);
+  const stop = () => { trying.current = null; window.clearTimeout(slowTimer.current); };
 
-  useEffect(() => {
-    if (peek) return;
-    let alive = true;
+  /** 복권 꺼내기. 여러 번 물어봐도 서버엔 한 장뿐이라 먼저 온 답 하나만 써요 */
+  const load = () => {
+    const job = (trying.current ??= { nth: 0 });
+    const nth = ++job.nth;
+    setSlow(false);
+    window.clearTimeout(slowTimer.current);
+    slowTimer.current = window.setTimeout(() => setSlow(true), SLOW_MS);
     getOrCreateTicket(uid, today, () => drawTicket(), myName)
-      .then((t) => { if (alive) { lastTicket = { key: `${uid}_${today}`, t }; setTicket(t); setRevealed(t.revealed); } })
+      .then((t) => {
+        if (trying.current !== job) return; // 늦게 온 답이 이미 긁은 복권을 안 긁은 걸로 되돌리지 않게
+        stop();
+        lastTicket = { key: `${uid}_${today}`, t };
+        setTicket(t);
+        setRevealed(t.revealed);
+      })
       .catch((err) => {
         console.error("복권 오류:", err);
-        if (!alive) return; // 이미 닫은 창의 늦은 실패가 새로 연 창까지 닫지 않게
+        if (trying.current !== job || job.nth !== nth) return; // 닫은 창 · 먼저 눌렀던 시도의 늦은 실패가 지금 창을 닫지 않게
+        stop();
         toast(isOffline() ? OFFLINE_MSG : "복권을 불러오지 못했어요. 잠시 후 다시 해주세요");
         onClose();
       });
-    return () => { alive = false; };
+  };
+  useEffect(() => {
+    if (peek) return;
+    load();
+    return stop;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [uid, today, peek]);
 
@@ -79,6 +102,10 @@ export function LotterySheet({ uid, myName, today, onClose, onOpenCoupons }: Pro
             <Skeleton className="w-16 h-20 rounded-xl" /><Skeleton className="w-16 h-20 rounded-xl" /><Skeleton className="w-16 h-20 rounded-xl" />
           </div>
           <LoadingDots>복권을 꺼내는 중이에요</LoadingDots>
+          {slow && (
+            <button type="button" onClick={() => { if (!offlineBlocked()) load(); }}
+              className="w-full py-3 rounded-2xl bg-toss-bg text-toss-text text-sm font-bold">다시 시도</button>
+          )}
         </div>
       ) : (
         <div className="space-y-4">
